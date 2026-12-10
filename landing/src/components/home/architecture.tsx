@@ -1,7 +1,9 @@
 "use client";
 
-import { ArrowDown, ArrowRight } from "lucide-react";
+import { useState } from "react";
+import { ArrowDown, ArrowRight, Check, Copy } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useToast } from "@/components/ui/toast-provider";
 import styles from "@/app/page.module.css";
 
 const UPSTREAM_PRESET_ICONS = [
@@ -22,23 +24,47 @@ const UPSTREAM_PRESET_ICONS = [
 const CLIENTS = ["Cursor", "Claude Code", "Codex", "OpenCode", "Any SDK"] as const;
 
 export function HomeArchitecture() {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const { showSuccess, showError } = useToast();
   const english = i18n.language.startsWith("en");
+  const [copiedUrl, setCopiedUrl] = useState(false);
+
+  async function copyGatewayUrl() {
+    try {
+      await navigator.clipboard.writeText("http://127.0.0.1:27483/v1");
+      setCopiedUrl(true);
+      showSuccess(t("home.copySuccess"));
+      setTimeout(() => setCopiedUrl(false), 1800);
+    } catch {
+      showError(t("home.copyFailed"));
+    }
+  }
 
   return (
     <section id="architecture" className="relative z-[1] border-t border-border/60 px-5 py-14 sm:px-6 md:py-20">
       <div className="mx-auto max-w-6xl">
-        <h2 className="text-2xl font-medium leading-[1.4] tracking-[0.01em] text-foreground sm:text-3xl">
+        <h2
+          className={
+            english
+              ? "text-2xl font-medium leading-[1.22] tracking-[-0.02em] text-foreground sm:text-[1.95rem]"
+              : "text-2xl font-medium leading-[1.38] tracking-[0.015em] text-foreground sm:text-[1.95rem]"
+          }
+        >
           {english ? "Multiple upstreams, one local gateway" : "多路模型供给，汇入一个本地入口"}
         </h2>
-        <p className="mt-3 max-w-2xl text-sm leading-[1.85] tracking-[0.015em] text-muted-foreground sm:text-base">
+        <p
+          className={
+            english
+              ? "mt-3 max-w-2xl text-sm leading-[1.68] tracking-[-0.005em] text-muted-foreground sm:text-base"
+              : "mt-3 max-w-2xl text-sm leading-[1.85] tracking-[0.015em] text-muted-foreground sm:text-base"
+          }
+        >
           {english
             ? "Route deterministically with provider/model, or pass a bare model ID for automatic priority failover. Every request is bridged and logged locally."
             : "通过 provider/model 精确指定上游，或直接传裸模型名按优先级自动故障转移。所有协议转换与请求日志均在本地完成。"}
         </p>
 
         <div className="mt-10 grid grid-cols-1 items-stretch gap-4 lg:grid-cols-[minmax(0,1.08fr)_auto_minmax(0,1.1fr)_auto_minmax(0,0.85fr)]">
-          {/* Column 1: Upstreams */}
           <div className="flex flex-col justify-between gap-3 rounded-lg border border-border/70 bg-card p-5">
             <div>
               <h3 className="text-sm font-semibold text-foreground">
@@ -46,10 +72,10 @@ export function HomeArchitecture() {
               </h3>
               <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                 {english
-                  ? "OpenAI, Anthropic, Gemini, DeepSeek, Kimi, GLM, Ark, Qwen, OpenRouter, SiliconFlow, Groq, xAI"
+                  ? "OpenAI, Anthropic, Gemini, DeepSeek, Kimi, Zhipu GLM, Volcengine Ark, Qwen, OpenRouter, SiliconFlow, Groq, xAI"
                   : "OpenAI、Anthropic、Gemini、DeepSeek、Kimi、智谱 GLM、火山方舟、Qwen、OpenRouter、SiliconFlow、Groq、xAI"}
               </p>
-              <div className="mt-3.5 grid grid-cols-6 gap-2 sm:grid-cols-6">
+              <div className="mt-3.5 grid grid-cols-6 gap-2">
                 {UPSTREAM_PRESET_ICONS.map((item) => (
                   <div
                     key={item.name}
@@ -85,11 +111,20 @@ export function HomeArchitecture() {
             <ArrowDown className="size-5 lg:hidden" />
           </div>
 
-          {/* Column 2: Unified Gateway */}
           <div className="flex flex-col justify-between rounded-lg border border-foreground/30 bg-muted/40 p-5 sm:p-6">
             <div>
-              <p className="font-mono text-xs text-muted-foreground">clovapi</p>
-              <h3 className="mt-1 font-mono text-lg font-medium tracking-tight text-foreground sm:text-xl">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-xs text-muted-foreground">clovapi</span>
+                <button
+                  type="button"
+                  onClick={() => void copyGatewayUrl()}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded border border-border/70 bg-background px-2 py-0.5 text-[0.7rem] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                >
+                  {copiedUrl ? <Check className="size-3" aria-hidden /> : <Copy className="size-3" aria-hidden />}
+                  <span>{copiedUrl ? (english ? "Copied" : "已复制") : t("home.copy")}</span>
+                </button>
+              </div>
+              <h3 className="mt-1.5 font-mono text-lg font-medium tracking-tight text-foreground sm:text-xl">
                 127.0.0.1:27483/v1
               </h3>
               <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
@@ -125,7 +160,6 @@ export function HomeArchitecture() {
             <ArrowDown className="size-5 lg:hidden" />
           </div>
 
-          {/* Column 3: Clients & Agents */}
           <div className="flex flex-col justify-between rounded-lg border border-border/70 bg-card p-5">
             <div>
               <h3 className="text-sm font-semibold text-foreground">
@@ -144,7 +178,13 @@ export function HomeArchitecture() {
                   key={client}
                   className="flex items-center justify-between rounded border border-border/60 bg-background px-3 py-2 font-medium text-foreground"
                 >
-                  <span>{client === "Any SDK" ? (english ? "Any OpenAI / Claude / Gemini SDK" : "任意 OpenAI / Claude / Gemini SDK") : client}</span>
+                  <span>
+                    {client === "Any SDK"
+                      ? english
+                        ? "Any OpenAI / Claude / Gemini SDK"
+                        : "任意 OpenAI / Claude / Gemini SDK"
+                      : client}
+                  </span>
                   <span className="font-mono text-[0.6875rem] text-muted-foreground">/v1</span>
                 </li>
               ))}

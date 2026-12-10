@@ -54,9 +54,9 @@ const en = {
           "Expose official Claude and Codex OAuth subscriptions alongside local Ollama models through the exact same localhost gateway.",
       },
       privacyLogs: {
-        title: "Local Privacy & SQLite Logs",
+        title: "Local Privacy, Web UI & SQLite Logs",
         description:
-          "Profiles and keys stay in ~/.config/clovapi/profiles.json (%APPDATA%\\clovapi\\profiles.json on Windows) with local SQLite call and system logs.",
+          "Profiles stay in local profiles.json and logs in local SQLite. Run clovapi serve for the four-tab Web UI (Providers, Call Logs, System Logs, Settings).",
       },
     },
     downloadMac: "Download for macOS",

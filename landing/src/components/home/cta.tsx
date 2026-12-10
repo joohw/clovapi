@@ -21,10 +21,22 @@ export function HomeCta() {
   return (
     <section className="relative z-[1] border-t border-border/60 px-5 py-14 sm:px-6 md:py-20">
       <div className="mx-auto max-w-4xl rounded-xl border border-border/80 bg-card px-6 py-10 text-center sm:px-10 sm:py-14">
-        <h2 className="text-2xl font-medium leading-[1.4] tracking-[0.01em] text-foreground sm:text-3xl">
+        <h2
+          className={
+            english
+              ? "text-2xl font-medium leading-[1.22] tracking-[-0.02em] text-foreground sm:text-[1.95rem]"
+              : "text-2xl font-medium leading-[1.38] tracking-[0.015em] text-foreground sm:text-[1.95rem]"
+          }
+        >
           {t("home.ctaTitle")}
         </h2>
-        <p className="mx-auto mt-3 max-w-2xl text-sm leading-[1.85] tracking-[0.015em] text-muted-foreground sm:text-base">
+        <p
+          className={
+            english
+              ? "mx-auto mt-3 max-w-2xl text-sm leading-[1.68] tracking-[-0.005em] text-muted-foreground sm:text-base"
+              : "mx-auto mt-3 max-w-2xl text-sm leading-[1.85] tracking-[0.015em] text-muted-foreground sm:text-base"
+          }
+        >
           {t("home.ctaSubtitle")}
         </p>
 

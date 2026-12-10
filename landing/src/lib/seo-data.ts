@@ -112,7 +112,7 @@ export const FAQ_ITEMS: Record<AppLanguage, FaqItem[]> = {
     {
       question: "有哪些使用方式？需要下载桌面端还是 CLI？",
       answer:
-        "你可以按习惯任选其一：通过 npm i -g @clovapi/cli 安装 Go CLI，运行 clovapi serve 在 http://127.0.0.1:27484 打开内置 Web 管理界面；也可以直接下载 Electron 桌面应用「Clov API代理」（macOS / Windows）。",
+        "你可以按习惯任选其一：通过 npm i -g @clovapi/cli 安装 Go CLI，运行 clovapi serve 在 http://127.0.0.1:27484 打开「供应商 / 调用日志 / 系统日志 / 设置」四栏内置 Web 管理界面；也可以直接下载 Electron 桌面应用「Clov API代理」（macOS / Windows）。",
     },
   ],
   en: [
@@ -139,7 +139,7 @@ export const FAQ_ITEMS: Record<AppLanguage, FaqItem[]> = {
     {
       question: "How do I manage providers and start the gateway?",
       answer:
-        "Install the CLI with npm i -g @clovapi/cli and run clovapi serve to open the embedded web UI at http://127.0.0.1:27484, use CLI commands directly, or download the Clov API代理 Electron desktop app for macOS or Windows.",
+        "Install the CLI with npm i -g @clovapi/cli and run clovapi serve to open the embedded four-tab Web UI (Providers, Call Logs, System Logs, Settings) at http://127.0.0.1:27484, use CLI commands directly, or download the Clov API代理 Electron desktop app for macOS or Windows.",
     },
   ],
 };

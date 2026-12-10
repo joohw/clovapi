@@ -1,5 +1,3 @@
-import { apiUrl } from "@/lib/api";
-
 function normalizeVendorKey(value: string): string {
   return String(value || "")
     .trim()
@@ -126,7 +124,7 @@ export function resolveVendorIcon(vendorIcon?: string, vendorName?: string, mode
     return mapped;
   }
   if (mapped.startsWith("/")) {
-    return apiUrl(mapped);
+    return mapped;
   }
-  return apiUrl(`/vendor-icons/${mapped}.svg`);
+  return `/vendor-icons/${mapped}.svg`;
 }

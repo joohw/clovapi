@@ -54,9 +54,9 @@ const zhCN = {
           "将 Claude / Codex 官方 OAuth 订阅与本机 Ollama 运行时一并接入统一网关，无需为每个工具重复配 Key。",
       },
       privacyLogs: {
-        title: "本地隐私与 SQLite 日志",
+        title: "本地隐私、Web 控制台与 SQLite 日志",
         description:
-          "所有凭据保存在 ~/.config/clovapi/profiles.json（Windows 为 %APPDATA%\\clovapi\\profiles.json），每次调用记录留存本地 SQLite 数据库。",
+          "凭据保存在本机 profiles.json，调用与系统日志写入本地 SQLite；运行 clovapi serve 即可打开「供应商 / 调用日志 / 系统日志 / 设置」四栏管理界面。",
       },
     },
     downloadMac: "下载 macOS 版",

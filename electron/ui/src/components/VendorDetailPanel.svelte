@@ -1,12 +1,21 @@
 <script lang="ts">
   import { Button } from "$lib/components/ui/button/index.js";
+  import {
+    buildUnifiedModelId,
+    canManuallyManageVendorModels,
+    isDefaultCustomApiProfile,
+    providerIdForVendor,
+  } from "../lib/helpers";
   import { displayVendorName, i18n, t } from "../lib/i18n";
   import type { Vendor } from "../global";
   import {
+    openModelDialog,
     removeSubscriptionAccount,
+    removeVendorModel,
     reorderSubscriptionAccount,
     isSubscriptionAccountUsageLoading,
     querySubscriptionAccountUsage,
+    store,
     subscriptionAccountUsageSummary,
     subscriptionAccountsForProvider,
   } from "../lib/store.svelte";
@@ -16,14 +25,20 @@
   const subscriptionAccounts = $derived(
     vendor.kind === "subscription" ? subscriptionAccountsForProvider(vendor.subscriptionProviderId) : [],
   );
+  const providerId = $derived(providerIdForVendor(vendor));
+  const canManageModels = $derived(canManuallyManageVendorModels(vendor));
   const copy = $derived.by(() => {
     void i18n.locale;
     return {
       cancel: t("common.cancel"),
+      edit: t("common.edit"),
+      delete: t("common.delete"),
       noSubscriptions: t("vendorDetail.noSubscriptions"),
       removeSubscription: t("vendorDetail.removeSubscription"),
       allowance: t("vendorDetail.allowance"),
       loading: t("common.loading"),
+      emptyCustom: t("vendorDetail.emptyCustom"),
+      emptyMixed: t("vendorDetail.emptyMixed"),
     };
   });
 
@@ -55,9 +70,7 @@
 </script>
 
 <div class="ml-[4.25rem] mr-4 px-0">
-  {#if vendor.kind !== "subscription"}
-    <div class="min-h-6"></div>
-  {:else}
+  {#if vendor.kind === "subscription"}
     <div class="w-full divide-y divide-border" role="list">
       {#if subscriptionAccounts.length === 0}
         <div class="py-2 text-xs text-muted-foreground">
@@ -91,5 +104,46 @@
         {/each}
       {/if}
     </div>
+  {:else if vendor.kind === "api"}
+    {#if vendor.models.length === 0}
+      <div class="py-2 text-xs text-muted-foreground">
+        {isDefaultCustomApiProfile(vendor.name) ? copy.emptyCustom : copy.emptyMixed}
+      </div>
+    {:else}
+      <div class="w-full divide-y divide-border" role="list">
+        {#each vendor.models as model (model.id)}
+          <div role="listitem" class="flex items-center justify-between gap-3 py-2.5">
+            <div class="min-w-0 flex-1">
+              <div class="truncate text-sm font-medium">{model.label || model.id}</div>
+              <div class="mt-0.5 truncate font-mono text-xs text-muted-foreground">
+                {buildUnifiedModelId(providerId, model.id)} · {model.apiStyle}
+              </div>
+            </div>
+            {#if canManageModels}
+              <div class="flex shrink-0 items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={store.running}
+                  onclick={() => openModelDialog("edit", vendor.name, model.id)}
+                >
+                  {copy.edit}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={store.running}
+                  onclick={() => void removeVendorModel(vendor.name, model.id)}
+                >
+                  {copy.delete}
+                </Button>
+              </div>
+            {/if}
+          </div>
+        {/each}
+      </div>
+    {/if}
+  {:else}
+    <div class="min-h-4"></div>
   {/if}
 </div>

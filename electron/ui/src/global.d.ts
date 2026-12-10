@@ -432,14 +432,17 @@ export type ModelListItem = {
   vendorKind: VendorKind;
   providerId: string;
   modelId: string;
+  unifiedModelId?: string;
   label: string;
   apiStyle: string;
   proxyBaseUrl?: string;
+  gatewayUrl?: string;
 };
 
 type ModelListResult = {
   ok?: boolean;
   error?: string;
+  gatewayUrl?: string;
   models?: ModelListItem[];
 };
 

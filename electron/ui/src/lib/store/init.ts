@@ -2,6 +2,7 @@ import { detectOllamaInstalled, setRunning } from "./local-runtime";
 import { loadVendorCatalog } from "./catalog";
 import { loadModelTests } from "./model-tests";
 import { setActiveTab } from "./navigation";
+import { loadPresets } from "./presets";
 import { refreshModelList } from "./model-list";
 import { loadProfilesFromDisk } from "./profiles";
 import { refreshProxyLogs, refreshProxyStatus, refreshSystemLogs, startProxyStatusPolling, autoUpdateCoreOnStartup } from "./proxy";
@@ -34,6 +35,7 @@ export async function initApp() {
   await refreshAppVersion();
   startAppUpdatePolling();
   store.modelTests = loadModelTests();
+  await loadPresets();
   await loadVendorCatalog();
   await loadProfilesFromDisk();
   await refreshSubscriptions();

@@ -50,9 +50,13 @@ function formatProxyIngressDisplayPath(providerSegment: string, suffix: string):
 }
 
 export function proxyLogVendorName(entry: ProxyLogEntry): string {
+  const routeProvider = String(entry.route?.providerId || "").trim();
+  if (routeProvider) return routeProvider;
   const path = proxyLogIngressPath(entry.request?.url || "");
-  const [, vendor = ""] = path.match(/^\/([^/]+)/) || [];
-  return vendor;
+  const [, segment = ""] = path.match(/^\/([^/]+)/) || [];
+  const lower = segment.toLowerCase();
+  if (!segment || lower === "v1" || lower === "v1beta") return "";
+  return segment;
 }
 
 export function proxyLogInboundRequestLine(entry: ProxyLogEntry): string {

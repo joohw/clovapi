@@ -1,8 +1,9 @@
 <script lang="ts">
   import { Button } from "$lib/components/ui/button/index.js";
   import {
-    buildProxyIngressBaseURL,
     canManuallyManageVendorModels,
+    isDefaultCustomApiProfile,
+    isNamedApiVendor,
     isOllamaVendor,
     managedVendorList,
     providerIdForVendor,
@@ -13,9 +14,13 @@
   import {
     addSubscriptionAccount,
     cancelSubscriptionLogin,
+    canFetchVendorModels,
+    fetchVendorModels,
     isSubscriptionLogging,
+    isVendorFetching,
     openModelDialog,
     openProfileDialog,
+    removeProfile,
     store,
     vendorUsageSummaryForVendor,
   } from "../lib/store.svelte";
@@ -31,30 +36,39 @@
     return {
       title: t("profiles.title"),
       description: t("profiles.description"),
+      addProvider: t("profiles.addProvider"),
       addSubscription: t("vendorDetail.addSubscription"),
       editConnection: t("vendorDetail.editConnection"),
       addModel: t("common.addModel"),
+      fetchModels: t("common.fetchModels"),
+      fetching: t("common.fetching"),
+      edit: t("common.edit"),
+      delete: t("common.delete"),
       cancel: t("common.cancel"),
     };
   });
 
   function summaryLine(vendor: (typeof vendorList)[number]) {
-    const proxyUrl = vendorProxyBaseUrl(vendor);
-    if (proxyUrl) return proxyUrl;
+    const providerId = providerIdForVendor(vendor);
     const sub = subscriptionStatusForVendor(vendor, store.subscriptions);
     const base = vendorSummaryLine(vendor, sub, store.ollamaInstalled);
     const usage = vendorUsageSummaryForVendor(vendor, store.subscriptions);
-    return usage ? `${base} · ${usage}` : base;
-  }
-
-  function vendorProxyBaseUrl(vendor: (typeof vendorList)[number]) {
-    const providerId = providerIdForVendor(vendor);
-    if (!providerId) return "";
-    return buildProxyIngressBaseURL(store.proxyPort, providerId, store.proxyHost);
+    const details = usage ? `${base} · ${usage}` : base;
+    return providerId ? `${providerId} · ${details}` : details;
   }
 </script>
 
 <SectionCard title={copy.title} description={copy.description} fill>
+  {#snippet actions()}
+    <Button
+      size="sm"
+      disabled={store.running}
+      onclick={() => openProfileDialog("create")}
+    >
+      {copy.addProvider}
+    </Button>
+  {/snippet}
+
   {#each vendorList as vendor (vendor.name)}
     <div class="border-b border-border last:border-b-0">
       <ListRow
@@ -85,7 +99,7 @@
             >
               {copy.editConnection}
             </Button>
-          {:else if canManuallyManageVendorModels(vendor)}
+          {:else if isDefaultCustomApiProfile(vendor.name)}
             <Button
               size="sm"
               variant="outline"
@@ -93,6 +107,43 @@
               onclick={() => openModelDialog("create", vendor.name)}
             >
               {copy.addModel}
+            </Button>
+          {:else if isNamedApiVendor(vendor)}
+            {#if canFetchVendorModels(vendor)}
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={store.running || isVendorFetching(vendor.name)}
+                onclick={() => void fetchVendorModels(vendor.name)}
+              >
+                {isVendorFetching(vendor.name) ? copy.fetching : copy.fetchModels}
+              </Button>
+            {/if}
+            {#if canManuallyManageVendorModels(vendor)}
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={store.running}
+                onclick={() => openModelDialog("create", vendor.name)}
+              >
+                {copy.addModel}
+              </Button>
+            {/if}
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={store.running}
+              onclick={() => openProfileDialog("edit", vendor.name)}
+            >
+              {copy.edit}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={store.running}
+              onclick={() => void removeProfile(vendor.name)}
+            >
+              {copy.delete}
             </Button>
           {/if}
         {/snippet}

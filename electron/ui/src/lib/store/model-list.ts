@@ -17,6 +17,7 @@ export async function refreshModelList(options: { silent?: boolean } = {}) {
       return;
     }
     store.modelList = Array.isArray(result.models) ? result.models : [];
+    store.modelListGatewayUrl = String(result.gatewayUrl || "").trim();
   } catch (error) {
     if (!options.silent) {
       toast.error(error instanceof Error ? error.message : t("toast.modelListLoadFailed"));

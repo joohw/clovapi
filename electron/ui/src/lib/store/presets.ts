@@ -18,11 +18,15 @@ export async function loadPresets() {
 }
 
 export function applyPresetToForm(presetId: string) {
+  store.presetId = presetId;
   const preset = store.presets.find((item) => item.id === presetId);
   if (!preset) return;
-  store.formName = preset.apiName || "";
+  store.formName = preset.id === CUSTOM_PRESET_ID ? "" : preset.apiName || "";
   store.formBaseUrl = preset.baseUrl || "";
   store.formModelAdapter = preset.modelAdapter || "openai-compatible";
+  store.formModelName = preset.defaultModel || "";
+  store.formModelLabel = preset.defaultModel || "";
+  store.formModelApiStyle = preset.apiStyle || "responses";
 }
 
 export function applyPresetToModelForm(presetId: string) {

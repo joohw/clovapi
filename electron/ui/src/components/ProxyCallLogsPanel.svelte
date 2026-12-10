@@ -76,11 +76,16 @@
   }
 
   function providerIdForLog(entry: (typeof store.proxyLogs)[number]): string {
+    const routeProvider = String(entry.route?.providerId || "").trim().toLowerCase();
+    if (routeProvider) {
+      if (routeProvider === "claude") return "claude-code";
+      return routeProvider;
+    }
     const vendor = proxyLogVendorName(entry).toLowerCase();
     if (vendor === "codex") return "codex";
     if (vendor === "claude" || vendor === "claude-code") return "claude-code";
     if (vendor === "ollama") return "ollama";
-    return "custom";
+    return vendor || "custom";
   }
 
   function apiKeyAggregateTitle(aggregate: ProxyLogAPIKeyAggregate): string {

@@ -1,5 +1,5 @@
-import { FIXED_PROVIDER_IDS } from "../constants";
-import type { ModelAdapterDef, ModelListItem, ModelTestEntry, ProxyLogAPIKeyAggregate, ProxyLogEntry, ProxySystemLogEntry, ProviderDef, RouteBackend, SubscriptionAccount, SubscriptionItem, Vendor } from "../../global";
+import { CUSTOM_PRESET_ID, FIXED_PROVIDER_IDS } from "../constants";
+import type { ModelAdapterDef, ModelListItem, ModelTestEntry, Preset, ProxyLogAPIKeyAggregate, ProxyLogEntry, ProxySystemLogEntry, ProviderDef, RouteBackend, SubscriptionAccount, SubscriptionItem, Vendor } from "../../global";
 
 export type TabId = "profiles" | "models" | "call-logs" | "system-logs" | "settings";
 
@@ -70,6 +70,9 @@ export const store = $state({
   modelAdapters: [] as ModelAdapterDef[],
   providers: [] as ProviderDef[],
   fixedProviderIds: [...FIXED_PROVIDER_IDS] as string[],
+  presets: [] as Preset[],
+  presetId: CUSTOM_PRESET_ID,
   modelList: [] as ModelListItem[],
+  modelListGatewayUrl: "",
   modelListLoading: false,
 });

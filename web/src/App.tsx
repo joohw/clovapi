@@ -71,7 +71,7 @@ export default function App() {
         {loading ? <div className="loading-skeleton" aria-label={tr('加载中', 'Loading')}><div /><div /><div /></div> : <>
           {page === 'providers' && <Providers />}
           {page === 'routing' && <Routing />}
-          {page === 'agents' && <Agents onGoToRouting={() => navigate('routing')} />}
+          {page === 'agents' && <Agents />}
           {page === 'quick-start' && <QuickStart />}
           {page === 'call-logs' && <Logs key="calls" scope="calls" />}
           {page === 'system-logs' && <Logs key="system" scope="system" />}

@@ -107,3 +107,28 @@ func TestBindRejectsNonRoutingGroupAndAllowsValidGroupWithBackupRestore(t *testi
 		t.Fatalf("expected newly-created codex config.toml to be removed on restore, stat err=%v", err)
 	}
 }
+
+func TestAutoGroupMembersPrioritizesCurrentModel(t *testing.T) {
+	store := profile.NormalizeDesktopStore(&profile.Store{
+		List: []profile.Profile{
+			{
+				Name:    "OpenAI",
+				Kind:    "api",
+				BaseURL: "https://api.openai.com/v1",
+				APIKey:  "sk-oai",
+				Models:  []profile.Model{{ID: "gpt-4.1", Model: "gpt-4.1", APIStyle: "responses"}},
+			},
+			{
+				Name:    "DeepSeek",
+				Kind:    "api",
+				BaseURL: "https://api.deepseek.com/v1",
+				APIKey:  "sk-ds",
+				Models:  []profile.Model{{ID: "deepseek-chat", Model: "deepseek-chat", APIStyle: "chat"}},
+			},
+		},
+	})
+	members := AutoGroupMembers(store, "claude-code", "deepseek-chat")
+	if len(members) != 2 || members[0].ProviderID != "deepseek" || members[0].ModelID != "deepseek-chat" {
+		t.Fatalf("expected deepseek-chat first when matched raw model, got %+v", members)
+	}
+}

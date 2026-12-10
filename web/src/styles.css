@@ -186,12 +186,22 @@
 .routing-member-info span{white-space:nowrap;flex-shrink:0;font-size:var(--type-caption)}
 .routing-editor-members{display:flex;flex-direction:column;gap:4px;max-height:240px;overflow:auto;border:1px solid var(--border);border-radius:8px;padding:6px 12px}
 
-.agents-list{display:flex;flex-direction:column;gap:14px;padding:2px}
-.agent-card-head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 16px;flex-wrap:wrap}
-.agent-identity{display:flex;align-items:center;gap:12px;flex:1;min-width:240px}
-.agent-identity>div{min-width:0}
-.agent-identity h2{font-size:var(--type-body);font-weight:600}
-.agent-path{margin-top:4px;font-size:var(--type-caption);overflow-wrap:anywhere}
-.agent-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.agent-controls select{min-width:220px;max-width:100%;height:34px;padding:4px 10px;font-size:var(--type-caption)}
+.agents-panel{display:flex;flex-direction:column}
+.agent-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 18px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.agent-row:last-child{border-bottom:0}
+.agent-identity{display:flex;align-items:center;gap:12px;flex:1;min-width:220px}
+.agent-meta{min-width:0}
+.agent-title-line strong{font-size:var(--type-body);font-weight:600}
+.agent-status-line{display:flex;align-items:center;gap:7px;margin-top:3px;font-size:var(--type-caption)}
+.agent-actions{display:flex;align-items:center;gap:14px;flex-shrink:0}
+.agent-group-select{min-width:200px;max-width:280px;height:34px;padding:4px 10px;font-size:var(--type-caption);border-radius:8px;background:var(--secondary)}
+.switch-toggle{position:relative;display:inline-flex;align-items:center;width:42px;height:24px;padding:2px;border:0;border-radius:999px;background:var(--muted-foreground);opacity:.45;transition:background .15s,opacity .15s;flex-shrink:0}
+.switch-toggle.on{background:var(--primary);opacity:1}
+.switch-toggle:disabled{opacity:.3;cursor:not-allowed}
+.switch-thumb{display:block;width:20px;height:20px;border-radius:50%;background:var(--background);transition:transform .15s}
+.switch-toggle.on .switch-thumb{transform:translateX(18px)}
+.agents-footer{display:flex;justify-content:center;padding:8px 14px;border-top:1px solid var(--border)}
+.agents-expand-btn{display:inline-flex;align-items:center;gap:5px;border:0;background:transparent;color:var(--muted-foreground);font-size:var(--type-caption);padding:4px 8px;border-radius:6px}
+.agents-expand-btn:hover{color:var(--foreground);background:var(--secondary)}
+.rotate-180{transform:rotate(180deg)}
 

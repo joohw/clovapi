@@ -119,6 +119,96 @@ func isAgentInstalled(def agentDef, cfgPath string, opts Options) bool {
 	return false
 }
 
+// AutoGroupMembers builds an initial ordered member list for an auto-created
+// agent routing group, putting any model matching rawModel first, followed by
+// native-protocol matches and other available backends.
+func AutoGroupMembers(store *profile.Store, agentID, rawModel string) []profile.RoutingGroupMember {
+	if store == nil {
+		return nil
+	}
+	backends := store.DerivedRouteBackends()
+	if len(backends) == 0 {
+		return nil
+	}
+	cleanRaw := strings.TrimSpace(rawModel)
+	if after, ok := strings.CutPrefix(strings.ToLower(cleanRaw), "magpie/"); ok {
+		cleanRaw = strings.TrimSpace(cleanRaw[len(cleanRaw)-len(after):])
+	}
+	if after, ok := strings.CutPrefix(strings.ToLower(cleanRaw), "clovapi/"); ok {
+		cleanRaw = strings.TrimSpace(cleanRaw[len(cleanRaw)-len(after):])
+	}
+
+	preferredStyle := ""
+	switch agentID {
+	case "claude-code":
+		preferredStyle = "message"
+	case "codex":
+		preferredStyle = "responses"
+	case "gemini-cli":
+		preferredStyle = "gemini"
+	case "opencode":
+		preferredStyle = "chat"
+	}
+
+	type ranked struct {
+		backend profile.DerivedRouteBackend
+		rank    int
+	}
+	var candidates []ranked
+	seen := map[string]bool{}
+	for _, b := range backends {
+		if !b.Enabled {
+			continue
+		}
+		key := strings.ToLower(b.ProviderID + "/" + b.ModelID)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+
+		rank := 3
+		if cleanRaw != "" && (strings.EqualFold(key, cleanRaw) || strings.EqualFold(b.ModelID, cleanRaw) || strings.EqualFold(b.UpstreamModel, cleanRaw)) {
+			rank = 0
+		} else if preferredStyle != "" && strings.EqualFold(string(b.APIStyle), preferredStyle) {
+			rank = 1
+		} else if b.SourceType == "subscription" {
+			rank = 2
+		}
+		candidates = append(candidates, ranked{backend: b, rank: rank})
+	}
+	slices.SortStableFunc(candidates, func(a, b ranked) int {
+		if a.rank != b.rank {
+			return a.rank - b.rank
+		}
+		return a.backend.Priority - b.backend.Priority
+	})
+
+	limit := len(candidates)
+	if limit > 8 {
+		limit = 8
+	}
+	members := make([]profile.RoutingGroupMember, 0, limit)
+	for i := 0; i < limit; i++ {
+		b := candidates[i].backend
+		members = append(members, profile.RoutingGroupMember{
+			ID:         b.ProviderID + "/" + b.ModelID,
+			ProviderID: b.ProviderID,
+			ModelID:    b.ModelID,
+			Enabled:    true,
+			Weight:     1,
+		})
+	}
+	return members
+}
+
+// AgentDisplayName returns the human name for a supported agent ID.
+func AgentDisplayName(agentID string) string {
+	if d, ok := findAgentDef(agentID); ok {
+		return d.Name
+	}
+	return agentID
+}
+
 // List returns live status for all supported local Agents.
 func List(store *profile.Store, opts Options) []AgentStatus {
 	opts = defaultOptions(opts)
@@ -207,7 +297,8 @@ func Bind(store *profile.Store, agentID, groupID string, opts Options) (AgentSta
 	}, nil
 }
 
-// Restore reverts an Agent's config file from clovapi's pre-bind backup.
+// Restore reverts an Agent's config file from clovapi's pre-bind backup,
+// or detaches clovapi overrides if no backup exists.
 func Restore(store *profile.Store, agentID string, opts Options) (AgentStatus, error) {
 	opts = defaultOptions(opts)
 	def, ok := findAgentDef(agentID)
@@ -215,10 +306,16 @@ func Restore(store *profile.Store, agentID string, opts Options) (AgentStatus, e
 		return AgentStatus{}, fmt.Errorf("unsupported agent %q", agentID)
 	}
 	cfgPath := agentConfigPath(def.ID, opts)
-	if err := restoreBackup(def.ID, cfgPath, opts); err != nil {
-		return AgentStatus{}, err
-	}
 	port, _ := proxyPortAndURL(store)
+	if hasBackup(def.ID, opts) {
+		if err := restoreBackup(def.ID, cfgPath, opts); err != nil {
+			return AgentStatus{}, err
+		}
+	} else if connected, _, _ := inspectAgentConfig(def.ID, cfgPath, port); connected {
+		if err := detachAgentConfig(def.ID, cfgPath); err != nil {
+			return AgentStatus{}, err
+		}
+	}
 	connected, resolvedGroup, rawModel := inspectAgentConfig(def.ID, cfgPath, port)
 	return AgentStatus{
 		ID:              def.ID,
@@ -230,6 +327,89 @@ func Restore(store *profile.Store, agentID string, opts Options) (AgentStatus, e
 		CurrentModelRaw: rawModel,
 		HasBackup:       hasBackup(def.ID, opts),
 	}, nil
+}
+
+func detachAgentConfig(id, cfgPath string) error {
+	data, err := os.ReadFile(cfgPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	switch id {
+	case "claude-code":
+		var doc map[string]any
+		if json.Unmarshal(data, &doc) != nil {
+			return nil
+		}
+		if env, ok := doc["env"].(map[string]any); ok {
+			delete(env, "ANTHROPIC_BASE_URL")
+			if tok, _ := env["ANTHROPIC_AUTH_TOKEN"].(string); tok == "clovapi" {
+				delete(env, "ANTHROPIC_AUTH_TOKEN")
+			}
+			if m, _ := env["ANTHROPIC_MODEL"].(string); extractGroupID(m) != "" {
+				delete(env, "ANTHROPIC_MODEL")
+			}
+			if len(env) == 0 {
+				delete(doc, "env")
+			}
+		}
+		return writePrettyJSON(cfgPath, doc)
+	case "opencode":
+		var doc map[string]any
+		if json.Unmarshal(data, &doc) != nil {
+			return nil
+		}
+		if m, _ := doc["model"].(string); strings.HasPrefix(strings.ToLower(m), "clovapi/") {
+			delete(doc, "model")
+		}
+		if prov, ok := doc["provider"].(map[string]any); ok {
+			delete(prov, "clovapi")
+			if len(prov) == 0 {
+				delete(doc, "provider")
+			}
+		}
+		return writePrettyJSON(cfgPath, doc)
+	case "codex":
+		lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
+		out := make([]string, 0, len(lines))
+		inClovapi := false
+		for _, line := range lines {
+			trimmed := strings.TrimSpace(line)
+			if strings.HasPrefix(trimmed, "[") {
+				inClovapi = strings.EqualFold(trimmed, "[model_providers.clovapi]")
+				if inClovapi {
+					continue
+				}
+			}
+			if inClovapi {
+				continue
+			}
+			if strings.HasPrefix(trimmed, "model_provider") && strings.Contains(trimmed, `"clovapi"`) {
+				continue
+			}
+			if strings.HasPrefix(trimmed, "model") && strings.Contains(trimmed, `"group/`) {
+				continue
+			}
+			out = append(out, line)
+		}
+		return os.WriteFile(cfgPath, []byte(strings.Join(out, "\n")), 0o600)
+	case "gemini-cli":
+		lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
+		out := make([]string, 0, len(lines))
+		for _, line := range lines {
+			trimmed := strings.TrimSpace(line)
+			if strings.HasPrefix(trimmed, "GOOGLE_GEMINI_BASE_URL=") ||
+				strings.HasPrefix(trimmed, "GEMINI_MODEL=group/") ||
+				trimmed == "GEMINI_API_KEY=clovapi" {
+				continue
+			}
+			out = append(out, line)
+		}
+		return os.WriteFile(cfgPath, []byte(strings.Join(out, "\n")), 0o600)
+	}
+	return nil
 }
 
 func findAgentDef(id string) (agentDef, bool) {

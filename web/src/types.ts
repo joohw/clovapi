@@ -364,6 +364,7 @@ export type AgentActionResult = {
   ok?: boolean;
   agent?: AgentStatus;
   agents?: AgentStatus[];
+  routingGroups?: RoutingGroup[];
   error?: string;
 };
 

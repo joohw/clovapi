@@ -132,3 +132,48 @@ func TestAutoGroupMembersPrioritizesCurrentModel(t *testing.T) {
 		t.Fatalf("expected deepseek-chat first when matched raw model, got %+v", members)
 	}
 }
+
+func TestTwentyFourAgentsSupportedAndBindable(t *testing.T) {
+	home := t.TempDir()
+	backupRoot := filepath.Join(t.TempDir(), "agent-backups")
+	store := profile.NormalizeDesktopStore(&profile.Store{
+		Proxy: profile.ProxyConfig{Enabled: true, Host: "127.0.0.1", Port: 27483},
+		RoutingGroups: []profile.RoutingGroup{
+			{
+				ID:       "coding",
+				Name:     "Coding",
+				Strategy: profile.RoutingStrategyPriority,
+				Enabled:  true,
+				Members:  []profile.RoutingGroupMember{{ProviderID: "deepseek", ModelID: "deepseek-chat", Enabled: true}},
+			},
+		},
+	})
+	opts := Options{
+		HomeDir:    home,
+		EnvLookup:  func(string) string { return "" },
+		LookPath:   func(string) (string, error) { return "", os.ErrNotExist },
+		BackupRoot: backupRoot,
+	}
+
+	all := List(store, opts)
+	if len(all) < 20 {
+		t.Fatalf("expected at least 20 mainstream agents, got %d", len(all))
+	}
+
+	for _, id := range []string{"antigravity", "cursor", "openclaw", "cline", "zed", "kimi-code", "qwen-code"} {
+		st, err := Bind(store, id, "coding", opts)
+		if err != nil {
+			t.Fatalf("Bind(%s) failed: %v", id, err)
+		}
+		if !st.Connected || st.GroupID != "coding" {
+			t.Fatalf("Bind(%s) status not connected: %+v", id, st)
+		}
+		restored, err := Restore(store, id, opts)
+		if err != nil {
+			t.Fatalf("Restore(%s) failed: %v", id, err)
+		}
+		if restored.Connected {
+			t.Fatalf("Restore(%s) still connected: %+v", id, restored)
+		}
+	}
+}

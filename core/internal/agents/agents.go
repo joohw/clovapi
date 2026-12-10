@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -35,16 +36,37 @@ type Options struct {
 }
 
 type agentDef struct {
-	ID         string
-	Name       string
-	BinaryName string
+	ID             string
+	Name           string
+	BinaryName     string
+	PreferredStyle string
 }
 
 var supportedAgents = []agentDef{
-	{ID: "claude-code", Name: "Claude Code", BinaryName: "claude"},
-	{ID: "codex", Name: "Codex CLI", BinaryName: "codex"},
-	{ID: "opencode", Name: "OpenCode", BinaryName: "opencode"},
-	{ID: "gemini-cli", Name: "Gemini CLI", BinaryName: "gemini"},
+	{ID: "claude-code", Name: "Claude Code", BinaryName: "claude", PreferredStyle: "message"},
+	{ID: "codex", Name: "Codex CLI", BinaryName: "codex", PreferredStyle: "responses"},
+	{ID: "opencode", Name: "OpenCode", BinaryName: "opencode", PreferredStyle: "chat"},
+	{ID: "antigravity", Name: "Antigravity", BinaryName: "agy", PreferredStyle: "gemini"},
+	{ID: "gemini-cli", Name: "Gemini CLI", BinaryName: "gemini", PreferredStyle: "gemini"},
+	{ID: "cursor", Name: "Cursor CLI", BinaryName: "cursor-agent", PreferredStyle: "chat"},
+	{ID: "zed", Name: "Zed", BinaryName: "zed", PreferredStyle: "chat"},
+	{ID: "vscode", Name: "VS Code", BinaryName: "code", PreferredStyle: "chat"},
+	{ID: "copilot", Name: "Copilot CLI", BinaryName: "copilot", PreferredStyle: "chat"},
+	{ID: "cline", Name: "Cline", PreferredStyle: "chat"},
+	{ID: "kilocode", Name: "Kilo Code", BinaryName: "kilocode", PreferredStyle: "chat"},
+	{ID: "roocode", Name: "Roo Code", PreferredStyle: "chat"},
+	{ID: "goose", Name: "Goose", BinaryName: "goose", PreferredStyle: "chat"},
+	{ID: "openclaw", Name: "OpenClaw", BinaryName: "openclaw", PreferredStyle: "chat"},
+	{ID: "hermes", Name: "Hermes Agent", BinaryName: "hermes", PreferredStyle: "chat"},
+	{ID: "kimi-code", Name: "Kimi Code", BinaryName: "kimi", PreferredStyle: "chat"},
+	{ID: "qwen-code", Name: "Qwen Code", BinaryName: "qwen", PreferredStyle: "chat"},
+	{ID: "qoder", Name: "Qoder", BinaryName: "qodercli", PreferredStyle: "chat"},
+	{ID: "droid", Name: "Factory Droid", BinaryName: "droid", PreferredStyle: "chat"},
+	{ID: "codebuddy", Name: "CodeBuddy", BinaryName: "codebuddy", PreferredStyle: "chat"},
+	{ID: "nanobot", Name: "nanobot", BinaryName: "nanobot", PreferredStyle: "chat"},
+	{ID: "pi", Name: "Pi", BinaryName: "pi", PreferredStyle: "chat"},
+	{ID: "claude-desktop", Name: "Claude Desktop", PreferredStyle: "message"},
+	{ID: "cherrystudio", Name: "Cherry Studio", PreferredStyle: "chat"},
 }
 
 func defaultOptions(opts Options) Options {
@@ -75,6 +97,30 @@ func proxyPortAndURL(store *profile.Store) (int, string) {
 	return port, fmt.Sprintf("http://127.0.0.1:%d", port)
 }
 
+func osAppConfigRoot(opts Options) string {
+	switch runtime.GOOS {
+	case "windows":
+		if app := strings.TrimSpace(opts.EnvLookup("APPDATA")); app != "" {
+			return app
+		}
+		return filepath.Join(opts.HomeDir, "AppData", "Roaming")
+	case "darwin":
+		return filepath.Join(opts.HomeDir, "Library", "Application Support")
+	default:
+		if xdg := strings.TrimSpace(opts.EnvLookup("XDG_CONFIG_HOME")); xdg != "" {
+			return xdg
+		}
+		return filepath.Join(opts.HomeDir, ".config")
+	}
+}
+
+func xdgConfigRoot(opts Options) string {
+	if xdg := strings.TrimSpace(opts.EnvLookup("XDG_CONFIG_HOME")); xdg != "" {
+		return xdg
+	}
+	return filepath.Join(opts.HomeDir, ".config")
+}
+
 func agentConfigPath(id string, opts Options) string {
 	switch id {
 	case "claude-code":
@@ -82,6 +128,8 @@ func agentConfigPath(id string, opts Options) string {
 			return filepath.Join(d, "settings.json")
 		}
 		return filepath.Join(opts.HomeDir, ".claude", "settings.json")
+	case "claude-desktop":
+		return filepath.Join(osAppConfigRoot(opts), "Claude", "claude_desktop_config.json")
 	case "codex":
 		if d := strings.TrimSpace(opts.EnvLookup("CODEX_HOME")); d != "" {
 			return filepath.Join(d, "config.toml")
@@ -91,12 +139,108 @@ func agentConfigPath(id string, opts Options) string {
 		if d := strings.TrimSpace(opts.EnvLookup("OPENCODE_CONFIG_DIR")); d != "" {
 			return filepath.Join(d, "opencode.json")
 		}
-		return filepath.Join(opts.HomeDir, ".config", "opencode", "opencode.json")
+		return filepath.Join(xdgConfigRoot(opts), "opencode", "opencode.json")
+	case "antigravity":
+		p1 := filepath.Join(opts.HomeDir, ".antigravity", "settings.json")
+		if _, err := os.Stat(p1); err == nil {
+			return p1
+		}
+		p2 := filepath.Join(opts.HomeDir, ".gemini", "antigravity", "config.json")
+		if _, err := os.Stat(p2); err == nil {
+			return p2
+		}
+		return p1
 	case "gemini-cli":
 		if d := strings.TrimSpace(opts.EnvLookup("GEMINI_CLI_HOME")); d != "" {
 			return filepath.Join(d, ".gemini", ".env")
 		}
 		return filepath.Join(opts.HomeDir, ".gemini", ".env")
+	case "cursor":
+		return filepath.Join(opts.HomeDir, ".cursor", "cli-config.json")
+	case "zed":
+		if d := strings.TrimSpace(opts.EnvLookup("MAGPIE_ZED_CONFIG_DIR")); d != "" {
+			return filepath.Join(d, "settings.json")
+		}
+		if runtime.GOOS == "darwin" {
+			return filepath.Join(opts.HomeDir, ".config", "zed", "settings.json")
+		}
+		if runtime.GOOS == "windows" {
+			return filepath.Join(osAppConfigRoot(opts), "Zed", "settings.json")
+		}
+		return filepath.Join(xdgConfigRoot(opts), "zed", "settings.json")
+	case "vscode":
+		return filepath.Join(osAppConfigRoot(opts), "Code", "User", "settings.json")
+	case "copilot":
+		if d := strings.TrimSpace(opts.EnvLookup("COPILOT_HOME")); d != "" {
+			return filepath.Join(d, "settings.json")
+		}
+		return filepath.Join(opts.HomeDir, ".copilot", "settings.json")
+	case "cline":
+		if d := strings.TrimSpace(opts.EnvLookup("CLINE_DATA_DIR")); d != "" {
+			return filepath.Join(d, "settings", "providers.json")
+		}
+		if d := strings.TrimSpace(opts.EnvLookup("CLINE_DIR")); d != "" {
+			return filepath.Join(d, "data", "settings", "providers.json")
+		}
+		return filepath.Join(opts.HomeDir, ".cline", "data", "settings", "providers.json")
+	case "kilocode":
+		p1 := filepath.Join(opts.HomeDir, ".kilocode", "cli", "config.json")
+		if _, err := os.Stat(p1); err == nil {
+			return p1
+		}
+		return filepath.Join(xdgConfigRoot(opts), "kilocode", "config.json")
+	case "roocode":
+		p1 := filepath.Join(opts.HomeDir, ".roocode", "settings.json")
+		if _, err := os.Stat(p1); err == nil {
+			return p1
+		}
+		return filepath.Join(opts.HomeDir, ".roo-code", "settings.json")
+	case "goose":
+		if runtime.GOOS == "windows" {
+			return filepath.Join(osAppConfigRoot(opts), "Block", "goose", "config", "config.yaml")
+		}
+		return filepath.Join(xdgConfigRoot(opts), "goose", "config.yaml")
+	case "openclaw":
+		return filepath.Join(opts.HomeDir, ".openclaw", "openclaw.json")
+	case "hermes":
+		if d := strings.TrimSpace(opts.EnvLookup("HERMES_HOME")); d != "" {
+			return filepath.Join(d, "config.yaml")
+		}
+		return filepath.Join(opts.HomeDir, ".hermes", "config.yaml")
+	case "kimi-code":
+		if d := strings.TrimSpace(opts.EnvLookup("KIMI_CODE_HOME")); d != "" {
+			return filepath.Join(d, "config.toml")
+		}
+		return filepath.Join(opts.HomeDir, ".kimi", "config.toml")
+	case "qwen-code":
+		if d := strings.TrimSpace(opts.EnvLookup("QWEN_HOME")); d != "" {
+			return filepath.Join(d, "settings.json")
+		}
+		return filepath.Join(opts.HomeDir, ".qwen", "settings.json")
+	case "qoder":
+		if d := strings.TrimSpace(opts.EnvLookup("QODER_CONFIG_DIR")); d != "" {
+			return filepath.Join(d, "settings.json")
+		}
+		return filepath.Join(opts.HomeDir, ".qoder", "settings.json")
+	case "droid":
+		if d := strings.TrimSpace(opts.EnvLookup("FACTORY_HOME_OVERRIDE")); d != "" {
+			return filepath.Join(d, ".factory", "settings.json")
+		}
+		return filepath.Join(opts.HomeDir, ".factory", "settings.json")
+	case "codebuddy":
+		if d := strings.TrimSpace(opts.EnvLookup("CODEBUDDY_CONFIG_DIR")); d != "" {
+			return filepath.Join(d, "settings.json")
+		}
+		return filepath.Join(opts.HomeDir, ".codebuddy", "settings.json")
+	case "nanobot":
+		return filepath.Join(opts.HomeDir, ".nanobot", "config.json")
+	case "pi":
+		if d := strings.TrimSpace(opts.EnvLookup("PI_CODING_AGENT_DIR")); d != "" {
+			return filepath.Join(d, "settings.json")
+		}
+		return filepath.Join(opts.HomeDir, ".pi", "agent", "settings.json")
+	case "cherrystudio":
+		return filepath.Join(osAppConfigRoot(opts), "CherryStudio", "config.json")
 	default:
 		return ""
 	}
@@ -139,15 +283,8 @@ func AutoGroupMembers(store *profile.Store, agentID, rawModel string) []profile.
 	}
 
 	preferredStyle := ""
-	switch agentID {
-	case "claude-code":
-		preferredStyle = "message"
-	case "codex":
-		preferredStyle = "responses"
-	case "gemini-cli":
-		preferredStyle = "gemini"
-	case "opencode":
-		preferredStyle = "chat"
+	if def, ok := findAgentDef(agentID); ok {
+		preferredStyle = def.PreferredStyle
 	}
 
 	type ranked struct {
@@ -269,18 +406,7 @@ func Bind(store *profile.Store, agentID, groupID string, opts Options) (AgentSta
 
 	port, baseRoot := proxyPortAndURL(store)
 	groupModel := profile.GroupModelPrefix + group.ID
-	var err error
-	switch def.ID {
-	case "claude-code":
-		err = writeClaudeSettings(cfgPath, baseRoot, groupModel)
-	case "codex":
-		err = writeCodexConfig(cfgPath, baseRoot+"/v1", groupModel)
-	case "opencode":
-		err = writeOpenCodeConfig(cfgPath, baseRoot+"/v1", groupModel, group.Name)
-	case "gemini-cli":
-		err = writeGeminiEnv(cfgPath, baseRoot, groupModel)
-	}
-	if err != nil {
+	if err := writeAgentConfig(def.ID, cfgPath, baseRoot, groupModel, group.Name); err != nil {
 		return AgentStatus{}, err
 	}
 
@@ -327,89 +453,6 @@ func Restore(store *profile.Store, agentID string, opts Options) (AgentStatus, e
 		CurrentModelRaw: rawModel,
 		HasBackup:       hasBackup(def.ID, opts),
 	}, nil
-}
-
-func detachAgentConfig(id, cfgPath string) error {
-	data, err := os.ReadFile(cfgPath)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return err
-	}
-	switch id {
-	case "claude-code":
-		var doc map[string]any
-		if json.Unmarshal(data, &doc) != nil {
-			return nil
-		}
-		if env, ok := doc["env"].(map[string]any); ok {
-			delete(env, "ANTHROPIC_BASE_URL")
-			if tok, _ := env["ANTHROPIC_AUTH_TOKEN"].(string); tok == "clovapi" {
-				delete(env, "ANTHROPIC_AUTH_TOKEN")
-			}
-			if m, _ := env["ANTHROPIC_MODEL"].(string); extractGroupID(m) != "" {
-				delete(env, "ANTHROPIC_MODEL")
-			}
-			if len(env) == 0 {
-				delete(doc, "env")
-			}
-		}
-		return writePrettyJSON(cfgPath, doc)
-	case "opencode":
-		var doc map[string]any
-		if json.Unmarshal(data, &doc) != nil {
-			return nil
-		}
-		if m, _ := doc["model"].(string); strings.HasPrefix(strings.ToLower(m), "clovapi/") {
-			delete(doc, "model")
-		}
-		if prov, ok := doc["provider"].(map[string]any); ok {
-			delete(prov, "clovapi")
-			if len(prov) == 0 {
-				delete(doc, "provider")
-			}
-		}
-		return writePrettyJSON(cfgPath, doc)
-	case "codex":
-		lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
-		out := make([]string, 0, len(lines))
-		inClovapi := false
-		for _, line := range lines {
-			trimmed := strings.TrimSpace(line)
-			if strings.HasPrefix(trimmed, "[") {
-				inClovapi = strings.EqualFold(trimmed, "[model_providers.clovapi]")
-				if inClovapi {
-					continue
-				}
-			}
-			if inClovapi {
-				continue
-			}
-			if strings.HasPrefix(trimmed, "model_provider") && strings.Contains(trimmed, `"clovapi"`) {
-				continue
-			}
-			if strings.HasPrefix(trimmed, "model") && strings.Contains(trimmed, `"group/`) {
-				continue
-			}
-			out = append(out, line)
-		}
-		return os.WriteFile(cfgPath, []byte(strings.Join(out, "\n")), 0o600)
-	case "gemini-cli":
-		lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
-		out := make([]string, 0, len(lines))
-		for _, line := range lines {
-			trimmed := strings.TrimSpace(line)
-			if strings.HasPrefix(trimmed, "GOOGLE_GEMINI_BASE_URL=") ||
-				strings.HasPrefix(trimmed, "GEMINI_MODEL=group/") ||
-				trimmed == "GEMINI_API_KEY=clovapi" {
-				continue
-			}
-			out = append(out, line)
-		}
-		return os.WriteFile(cfgPath, []byte(strings.Join(out, "\n")), 0o600)
-	}
-	return nil
 }
 
 func findAgentDef(id string) (agentDef, bool) {
@@ -530,11 +573,8 @@ func inspectAgentConfig(id, cfgPath string, proxyPort int) (connected bool, grou
 		return false, "", ""
 	}
 	switch id {
-	case "claude-code":
-		var doc map[string]any
-		if json.Unmarshal(data, &doc) != nil {
-			return false, "", ""
-		}
+	case "claude-code", "claude-desktop":
+		doc := readJSONMap(data)
 		env, _ := doc["env"].(map[string]any)
 		baseURL, _ := env["ANTHROPIC_BASE_URL"].(string)
 		model, _ := env["ANTHROPIC_MODEL"].(string)
@@ -548,18 +588,25 @@ func inspectAgentConfig(id, cfgPath string, proxyPort int) (connected bool, grou
 		text := string(data)
 		mp := matchTOMLValue(text, `(?m)^\s*model_provider\s*=\s*["']([^"']+)["']`)
 		model := matchTOMLValue(text, `(?m)^\s*model\s*=\s*["']([^"']+)["']`)
-		baseURL := extractCodexProviderBaseURL(text, "clovapi")
+		baseURL := extractTOMLSectionValue(text, "model_providers.clovapi", "base_url")
 		connected = strings.EqualFold(mp, "clovapi") && isLocalGatewayURL(baseURL, proxyPort)
 		if connected {
 			groupID = extractGroupID(model)
 		}
 		return connected, groupID, model
 
-	case "opencode":
-		var doc map[string]any
-		if json.Unmarshal(data, &doc) != nil {
-			return false, "", ""
+	case "kimi-code":
+		text := string(data)
+		model := matchTOMLValue(text, `(?m)^\s*default_model\s*=\s*["']([^"']+)["']`)
+		baseURL := extractTOMLSectionValue(text, "providers.clovapi", "base_url")
+		connected = isLocalGatewayURL(baseURL, proxyPort) && extractGroupID(model) != ""
+		if connected {
+			groupID = extractGroupID(model)
 		}
+		return connected, groupID, model
+
+	case "opencode":
+		doc := readJSONMap(data)
 		model, _ := doc["model"].(string)
 		providers, _ := doc["provider"].(map[string]any)
 		clov, _ := providers["clovapi"].(map[string]any)
@@ -580,111 +627,571 @@ func inspectAgentConfig(id, cfgPath string, proxyPort int) (connected bool, grou
 			groupID = extractGroupID(model)
 		}
 		return connected, groupID, model
+
+	case "antigravity":
+		doc := readJSONMap(data)
+		baseURL, _ := doc["gatewayUrl"].(string)
+		if baseURL == "" {
+			if env, _ := doc["env"].(map[string]any); env != nil {
+				baseURL, _ = env["GOOGLE_GEMINI_BASE_URL"].(string)
+			}
+		}
+		model, _ := doc["model"].(string)
+		connected = isLocalGatewayURL(baseURL, proxyPort)
+		if connected {
+			groupID = extractGroupID(model)
+		}
+		return connected, groupID, strings.TrimSpace(model)
+
+	case "cursor":
+		doc := readJSONMap(data)
+		baseURL, _ := doc["openaiBaseUrl"].(string)
+		m, _ := doc["model"].(map[string]any)
+		modelID, _ := m["modelId"].(string)
+		connected = isLocalGatewayURL(baseURL, proxyPort)
+		if connected {
+			groupID = extractGroupID(modelID)
+		}
+		return connected, groupID, strings.TrimSpace(modelID)
+
+	case "zed":
+		doc := readJSONMap(data)
+		lms, _ := doc["language_models"].(map[string]any)
+		oc, _ := lms["openai_compatible"].(map[string]any)
+		clov, _ := oc["clovapi"].(map[string]any)
+		apiURL, _ := clov["api_url"].(string)
+		asst, _ := doc["assistant"].(map[string]any)
+		dm, _ := asst["default_model"].(map[string]any)
+		model, _ := dm["model"].(string)
+		prov, _ := dm["provider"].(string)
+		connected = strings.EqualFold(prov, "clovapi") && isLocalGatewayURL(apiURL, proxyPort)
+		if connected {
+			groupID = extractGroupID(model)
+		}
+		return connected, groupID, strings.TrimSpace(model)
+
+	case "vscode":
+		doc := readJSONMap(data)
+		baseURL, _ := doc["clovapi.gatewayUrl"].(string)
+		model, _ := doc["clovapi.model"].(string)
+		connected = isLocalGatewayURL(baseURL, proxyPort)
+		if connected {
+			groupID = extractGroupID(model)
+		}
+		return connected, groupID, strings.TrimSpace(model)
+
+	case "copilot", "qwen-code":
+		doc := readJSONMap(data)
+		env, _ := doc["env"].(map[string]any)
+		baseURL, _ := env["OPENAI_BASE_URL"].(string)
+		model, _ := doc["model"].(string)
+		connected = isLocalGatewayURL(baseURL, proxyPort)
+		if connected {
+			groupID = extractGroupID(model)
+		}
+		return connected, groupID, strings.TrimSpace(model)
+
+	case "cline":
+		doc := readJSONMap(data)
+		last, _ := doc["lastUsedProvider"].(string)
+		provs, _ := doc["providers"].(map[string]any)
+		compat, _ := provs["openai-compatible"].(map[string]any)
+		st, _ := compat["settings"].(map[string]any)
+		baseURL, _ := st["openAiBaseUrl"].(string)
+		model, _ := st["openAiModelId"].(string)
+		connected = last == "openai-compatible" && isLocalGatewayURL(baseURL, proxyPort)
+		if connected {
+			groupID = extractGroupID(model)
+		}
+		return connected, groupID, strings.TrimSpace(model)
+
+	case "kilocode", "roocode":
+		doc := readJSONMap(data)
+		baseURL, _ := doc["openAiBaseUrl"].(string)
+		model, _ := doc["openAiModelId"].(string)
+		connected = isLocalGatewayURL(baseURL, proxyPort)
+		if connected {
+			groupID = extractGroupID(model)
+		}
+		return connected, groupID, strings.TrimSpace(model)
+
+	case "goose":
+		text := string(data)
+		baseURL := matchYAMLKey(text, "OPENAI_HOST")
+		model := matchYAMLKey(text, "GOOSE_MODEL")
+		connected = isLocalGatewayURL(baseURL, proxyPort)
+		if connected {
+			groupID = extractGroupID(model)
+		}
+		return connected, groupID, model
+
+	case "hermes":
+		text := string(data)
+		prov := matchYAMLKey(text, "provider")
+		model := matchYAMLKey(text, "default")
+		baseURL := matchYAMLKey(text, "base_url")
+		connected = strings.EqualFold(prov, "clovapi") && isLocalGatewayURL(baseURL, proxyPort)
+		if connected {
+			groupID = extractGroupID(model)
+		}
+		return connected, groupID, model
+
+	case "openclaw":
+		doc := readJSONMap(data)
+		agentsMap, _ := doc["agents"].(map[string]any)
+		defs, _ := agentsMap["defaults"].(map[string]any)
+		modelObj, _ := defs["model"].(map[string]any)
+		primary, _ := modelObj["primary"].(string)
+		modelsMap, _ := doc["models"].(map[string]any)
+		provs, _ := modelsMap["providers"].(map[string]any)
+		clov, _ := provs["clovapi"].(map[string]any)
+		baseURL, _ := clov["baseUrl"].(string)
+		connected = strings.HasPrefix(strings.ToLower(strings.TrimSpace(primary)), "clovapi/") && isLocalGatewayURL(baseURL, proxyPort)
+		if connected {
+			groupID = extractGroupID(primary)
+		}
+		return connected, groupID, strings.TrimSpace(primary)
+
+	case "qoder", "codebuddy":
+		doc := readJSONMap(data)
+		provs, _ := doc["providers"].(map[string]any)
+		clov, _ := provs["clovapi"].(map[string]any)
+		baseURL, _ := clov["baseUrl"].(string)
+		model, _ := doc["model"].(string)
+		connected = isLocalGatewayURL(baseURL, proxyPort)
+		if connected {
+			groupID = extractGroupID(model)
+		}
+		return connected, groupID, strings.TrimSpace(model)
+
+	case "droid":
+		doc := readJSONMap(data)
+		model, _ := doc["model"].(string)
+		customs, _ := doc["customModels"].([]any)
+		baseURL := ""
+		for _, item := range customs {
+			row, _ := item.(map[string]any)
+			if row != nil && strings.EqualFold(fmt.Sprint(row["id"]), "clovapi") {
+				baseURL, _ = row["baseUrl"].(string)
+				break
+			}
+		}
+		connected = isLocalGatewayURL(baseURL, proxyPort)
+		if connected {
+			groupID = extractGroupID(model)
+		}
+		return connected, groupID, strings.TrimSpace(model)
+
+	case "nanobot":
+		doc := readJSONMap(data)
+		agentsMap, _ := doc["agents"].(map[string]any)
+		defs, _ := agentsMap["defaults"].(map[string]any)
+		prov, _ := defs["provider"].(string)
+		model, _ := defs["model"].(string)
+		provs, _ := doc["providers"].(map[string]any)
+		clov, _ := provs["clovapi"].(map[string]any)
+		apiBase, _ := clov["apiBase"].(string)
+		connected = strings.EqualFold(prov, "clovapi") && isLocalGatewayURL(apiBase, proxyPort)
+		if connected {
+			groupID = extractGroupID(model)
+		}
+		return connected, groupID, strings.TrimSpace(model)
+
+	case "pi":
+		doc := readJSONMap(data)
+		prov, _ := doc["defaultProvider"].(string)
+		model, _ := doc["defaultModel"].(string)
+		provs, _ := doc["customProviders"].(map[string]any)
+		clov, _ := provs["clovapi"].(map[string]any)
+		baseURL, _ := clov["baseUrl"].(string)
+		connected = strings.EqualFold(prov, "clovapi") && isLocalGatewayURL(baseURL, proxyPort)
+		if connected {
+			groupID = extractGroupID(model)
+		}
+		return connected, groupID, strings.TrimSpace(model)
+
+	case "cherrystudio":
+		doc := readJSONMap(data)
+		provs, _ := doc["providers"].(map[string]any)
+		clov, _ := provs["clovapi"].(map[string]any)
+		apiHost, _ := clov["apiHost"].(string)
+		model, _ := clov["model"].(string)
+		connected = isLocalGatewayURL(apiHost, proxyPort)
+		if connected {
+			groupID = extractGroupID(model)
+		}
+		return connected, groupID, strings.TrimSpace(model)
 	}
 	return false, "", ""
 }
 
-func writeClaudeSettings(cfgPath, baseRoot, groupModel string) error {
+func writeAgentConfig(id, cfgPath, baseRoot, groupModel, groupName string) error {
+	baseV1 := baseRoot + "/v1"
+	switch id {
+	case "claude-code", "claude-desktop":
+		return updateJSONFile(cfgPath, func(doc map[string]any) {
+			env := ensureChildMap(doc, "env")
+			env["ANTHROPIC_BASE_URL"] = baseRoot
+			if tok, _ := env["ANTHROPIC_AUTH_TOKEN"].(string); strings.TrimSpace(tok) == "" {
+				env["ANTHROPIC_AUTH_TOKEN"] = "clovapi"
+			}
+			env["ANTHROPIC_MODEL"] = groupModel
+		})
+
+	case "codex":
+		return writeTOMLWithProviderSection(cfgPath, "model_provider", "model", "model_providers.clovapi", []string{
+			`name = "clovapi"`,
+			fmt.Sprintf("base_url = %q", baseV1),
+			`wire_api = "responses"`,
+			"requires_openai_auth = false",
+			`experimental_bearer_token = "clovapi"`,
+		}, groupModel)
+
+	case "kimi-code":
+		return writeTOMLWithProviderSection(cfgPath, "", "default_model", "providers.clovapi", []string{
+			`type = "openai_legacy"`,
+			fmt.Sprintf("base_url = %q", baseV1),
+			`api_key = "clovapi"`,
+		}, groupModel)
+
+	case "opencode":
+		return updateJSONFile(cfgPath, func(doc map[string]any) {
+			if _, ok := doc["$schema"]; !ok {
+				doc["$schema"] = "https://opencode.ai/config.json"
+			}
+			doc["model"] = "clovapi/" + groupModel
+			providers := ensureChildMap(doc, "provider")
+			clov := ensureChildMap(providers, "clovapi")
+			clov["npm"] = "@ai-sdk/openai-compatible"
+			clov["name"] = "clovapi"
+			clov["options"] = map[string]any{"baseURL": baseV1, "apiKey": "clovapi"}
+			models := ensureChildMap(clov, "models")
+			models[groupModel] = map[string]any{"name": groupName}
+		})
+
+	case "gemini-cli":
+		return writeGeminiEnv(cfgPath, baseRoot, groupModel)
+
+	case "antigravity":
+		return updateJSONFile(cfgPath, func(doc map[string]any) {
+			doc["gatewayUrl"] = baseRoot
+			doc["model"] = groupModel
+			env := ensureChildMap(doc, "env")
+			env["GOOGLE_GEMINI_BASE_URL"] = baseRoot
+			env["GEMINI_API_KEY"] = "clovapi"
+			env["GEMINI_MODEL"] = groupModel
+		})
+
+	case "cursor":
+		return updateJSONFile(cfgPath, func(doc map[string]any) {
+			doc["openaiBaseUrl"] = baseV1
+			doc["hasChangedDefaultModel"] = true
+			doc["model"] = map[string]any{
+				"modelId":        groupModel,
+				"displayModelId": groupModel,
+				"displayName":    groupName,
+			}
+		})
+
+	case "zed":
+		return updateJSONFile(cfgPath, func(doc map[string]any) {
+			lms := ensureChildMap(doc, "language_models")
+			oc := ensureChildMap(lms, "openai_compatible")
+			oc["clovapi"] = map[string]any{
+				"api_url": baseV1,
+				"available_models": []map[string]any{{
+					"name":         groupModel,
+					"display_name": groupName,
+					"max_tokens":   200000,
+				}},
+			}
+			asst := ensureChildMap(doc, "assistant")
+			asst["default_model"] = map[string]any{"provider": "clovapi", "model": groupModel}
+		})
+
+	case "vscode":
+		return updateJSONFile(cfgPath, func(doc map[string]any) {
+			doc["clovapi.gatewayUrl"] = baseV1
+			doc["clovapi.model"] = groupModel
+		})
+
+	case "copilot", "qwen-code":
+		return updateJSONFile(cfgPath, func(doc map[string]any) {
+			doc["model"] = groupModel
+			env := ensureChildMap(doc, "env")
+			env["OPENAI_BASE_URL"] = baseV1
+			env["OPENAI_API_KEY"] = "clovapi"
+		})
+
+	case "cline":
+		return updateJSONFile(cfgPath, func(doc map[string]any) {
+			doc["lastUsedProvider"] = "openai-compatible"
+			provs := ensureChildMap(doc, "providers")
+			compat := ensureChildMap(provs, "openai-compatible")
+			compat["settings"] = map[string]any{
+				"openAiBaseUrl": baseV1,
+				"openAiApiKey":  "clovapi",
+				"openAiModelId": groupModel,
+			}
+		})
+
+	case "kilocode", "roocode":
+		return updateJSONFile(cfgPath, func(doc map[string]any) {
+			doc["apiProvider"] = "openai"
+			doc["openAiBaseUrl"] = baseV1
+			doc["openAiApiKey"] = "clovapi"
+			doc["openAiModelId"] = groupModel
+		})
+
+	case "goose":
+		return writeGooseYAML(cfgPath, baseRoot, groupModel)
+
+	case "hermes":
+		return writeHermesYAML(cfgPath, baseV1, groupModel)
+
+	case "openclaw":
+		return updateJSONFile(cfgPath, func(doc map[string]any) {
+			agentsMap := ensureChildMap(doc, "agents")
+			defs := ensureChildMap(agentsMap, "defaults")
+			defs["model"] = map[string]any{"primary": "clovapi/" + groupModel}
+			modelsMap := ensureChildMap(doc, "models")
+			provs := ensureChildMap(modelsMap, "providers")
+			provs["clovapi"] = map[string]any{
+				"baseUrl": baseV1,
+				"apiKey":  "clovapi",
+				"api":     "openai-completions",
+				"models":  []map[string]any{{"id": groupModel, "name": groupName}},
+			}
+		})
+
+	case "qoder", "codebuddy":
+		return updateJSONFile(cfgPath, func(doc map[string]any) {
+			doc["model"] = groupModel
+			provs := ensureChildMap(doc, "providers")
+			provs["clovapi"] = map[string]any{
+				"baseUrl": baseV1,
+				"apiKey":  "clovapi",
+				"model":   groupModel,
+			}
+		})
+
+	case "droid":
+		return updateJSONFile(cfgPath, func(doc map[string]any) {
+			doc["model"] = groupModel
+			var kept []any
+			if cur, ok := doc["customModels"].([]any); ok {
+				for _, item := range cur {
+					if m, _ := item.(map[string]any); m != nil && strings.EqualFold(fmt.Sprint(m["id"]), "clovapi") {
+						continue
+					}
+					kept = append(kept, item)
+				}
+			}
+			kept = append(kept, map[string]any{
+				"id":          "clovapi",
+				"displayName": groupName,
+				"model":       groupModel,
+				"baseUrl":     baseV1,
+				"apiKey":      "clovapi",
+				"provider":    "openai",
+			})
+			doc["customModels"] = kept
+		})
+
+	case "nanobot":
+		return updateJSONFile(cfgPath, func(doc map[string]any) {
+			agentsMap := ensureChildMap(doc, "agents")
+			defs := ensureChildMap(agentsMap, "defaults")
+			defs["provider"] = "clovapi"
+			defs["model"] = groupModel
+			provs := ensureChildMap(doc, "providers")
+			provs["clovapi"] = map[string]any{"apiBase": baseV1, "apiKey": "clovapi"}
+		})
+
+	case "pi":
+		return updateJSONFile(cfgPath, func(doc map[string]any) {
+			doc["defaultProvider"] = "clovapi"
+			doc["defaultModel"] = groupModel
+			provs := ensureChildMap(doc, "customProviders")
+			provs["clovapi"] = map[string]any{
+				"baseUrl": baseV1,
+				"apiKey":  "clovapi",
+				"models":  []string{groupModel},
+			}
+		})
+
+	case "cherrystudio":
+		return updateJSONFile(cfgPath, func(doc map[string]any) {
+			provs := ensureChildMap(doc, "providers")
+			provs["clovapi"] = map[string]any{
+				"name":    "clovapi",
+				"apiHost": baseRoot,
+				"apiKey":  "clovapi",
+				"model":   groupModel,
+			}
+		})
+	}
+	return fmt.Errorf("unsupported agent %q", id)
+}
+
+func detachAgentConfig(id, cfgPath string) error {
+	data, err := os.ReadFile(cfgPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	switch id {
+	case "claude-code", "claude-desktop":
+		return updateJSONFile(cfgPath, func(doc map[string]any) {
+			if env, ok := doc["env"].(map[string]any); ok {
+				delete(env, "ANTHROPIC_BASE_URL")
+				if tok, _ := env["ANTHROPIC_AUTH_TOKEN"].(string); tok == "clovapi" {
+					delete(env, "ANTHROPIC_AUTH_TOKEN")
+				}
+				if m, _ := env["ANTHROPIC_MODEL"].(string); extractGroupID(m) != "" {
+					delete(env, "ANTHROPIC_MODEL")
+				}
+				if len(env) == 0 {
+					delete(doc, "env")
+				}
+			}
+		})
+	case "opencode":
+		return updateJSONFile(cfgPath, func(doc map[string]any) {
+			if m, _ := doc["model"].(string); strings.HasPrefix(strings.ToLower(m), "clovapi/") {
+				delete(doc, "model")
+			}
+			if prov, ok := doc["provider"].(map[string]any); ok {
+				delete(prov, "clovapi")
+				if len(prov) == 0 {
+					delete(doc, "provider")
+				}
+			}
+		})
+	case "codex", "kimi-code":
+		lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
+		out := make([]string, 0, len(lines))
+		inClovapi := false
+		for _, line := range lines {
+			trimmed := strings.TrimSpace(line)
+			if strings.HasPrefix(trimmed, "[") {
+				inClovapi = strings.EqualFold(trimmed, "[model_providers.clovapi]") || strings.EqualFold(trimmed, "[providers.clovapi]")
+				if inClovapi {
+					continue
+				}
+			}
+			if inClovapi {
+				continue
+			}
+			if strings.Contains(trimmed, `"clovapi"`) && strings.HasPrefix(trimmed, "model_provider") {
+				continue
+			}
+			if strings.Contains(trimmed, `"group/`) && (strings.HasPrefix(trimmed, "model") || strings.HasPrefix(trimmed, "default_model")) {
+				continue
+			}
+			out = append(out, line)
+		}
+		return os.WriteFile(cfgPath, []byte(strings.Join(out, "\n")), 0o600)
+	case "gemini-cli":
+		lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
+		out := make([]string, 0, len(lines))
+		for _, line := range lines {
+			trimmed := strings.TrimSpace(line)
+			if strings.HasPrefix(trimmed, "GOOGLE_GEMINI_BASE_URL=") ||
+				strings.HasPrefix(trimmed, "GEMINI_MODEL=group/") ||
+				trimmed == "GEMINI_API_KEY=clovapi" {
+				continue
+			}
+			out = append(out, line)
+		}
+		return os.WriteFile(cfgPath, []byte(strings.Join(out, "\n")), 0o600)
+	default:
+		// Generic JSON cleanup for remaining agents without backup
+		if strings.HasSuffix(cfgPath, ".json") {
+			return updateJSONFile(cfgPath, func(doc map[string]any) {
+				delete(doc, "gatewayUrl")
+				delete(doc, "openaiBaseUrl")
+				delete(doc, "clovapi.gatewayUrl")
+				delete(doc, "clovapi.model")
+				if prov, ok := doc["providers"].(map[string]any); ok {
+					delete(prov, "clovapi")
+				}
+				if prov, ok := doc["customProviders"].(map[string]any); ok {
+					delete(prov, "clovapi")
+				}
+			})
+		}
+	}
+	return nil
+}
+
+// --- File Helpers ---
+
+func readJSONMap(data []byte) map[string]any {
+	doc := map[string]any{}
+	_ = json.Unmarshal(data, &doc)
+	return doc
+}
+
+func updateJSONFile(cfgPath string, fn func(doc map[string]any)) error {
 	doc := map[string]any{}
 	if raw, err := os.ReadFile(cfgPath); err == nil && len(strings.TrimSpace(string(raw))) > 0 {
 		if err := json.Unmarshal(raw, &doc); err != nil {
 			return fmt.Errorf("parse %s: %w", cfgPath, err)
 		}
 	}
-	env, _ := doc["env"].(map[string]any)
-	if env == nil {
-		env = map[string]any{}
-	}
-	env["ANTHROPIC_BASE_URL"] = baseRoot
-	if tok, _ := env["ANTHROPIC_AUTH_TOKEN"].(string); strings.TrimSpace(tok) == "" {
-		env["ANTHROPIC_AUTH_TOKEN"] = "clovapi"
-	}
-	env["ANTHROPIC_MODEL"] = groupModel
-	doc["env"] = env
+	fn(doc)
 	return writePrettyJSON(cfgPath, doc)
 }
 
-func writeOpenCodeConfig(cfgPath, baseV1, groupModel, groupName string) error {
-	doc := map[string]any{}
-	if raw, err := os.ReadFile(cfgPath); err == nil && len(strings.TrimSpace(string(raw))) > 0 {
-		if err := json.Unmarshal(raw, &doc); err != nil {
-			return fmt.Errorf("parse %s: %w", cfgPath, err)
-		}
+func ensureChildMap(parent map[string]any, key string) map[string]any {
+	if child, ok := parent[key].(map[string]any); ok && child != nil {
+		return child
 	}
-	if _, ok := doc["$schema"]; !ok {
-		doc["$schema"] = "https://opencode.ai/config.json"
-	}
-	doc["model"] = "clovapi/" + groupModel
-
-	providers, _ := doc["provider"].(map[string]any)
-	if providers == nil {
-		providers = map[string]any{}
-	}
-	clov, _ := providers["clovapi"].(map[string]any)
-	if clov == nil {
-		clov = map[string]any{}
-	}
-	clov["npm"] = "@ai-sdk/openai-compatible"
-	clov["name"] = "clovapi"
-	clov["options"] = map[string]any{
-		"baseURL": baseV1,
-		"apiKey":  "clovapi",
-	}
-	modelsMap, _ := clov["models"].(map[string]any)
-	if modelsMap == nil {
-		modelsMap = map[string]any{}
-	}
-	modelsMap[groupModel] = map[string]any{"name": groupName}
-	clov["models"] = modelsMap
-	providers["clovapi"] = clov
-	doc["provider"] = providers
-	return writePrettyJSON(cfgPath, doc)
+	child := map[string]any{}
+	parent[key] = child
+	return child
 }
 
-func writeCodexConfig(cfgPath, baseV1, groupModel string) error {
+func writeTOMLWithProviderSection(cfgPath, providerKey, modelKey, sectionName string, sectionLines []string, groupModel string) error {
 	existing := ""
 	if raw, err := os.ReadFile(cfgPath); err == nil {
 		existing = string(raw)
 	}
 	lines := strings.Split(strings.ReplaceAll(existing, "\r\n", "\n"), "\n")
-
-	// Strip existing [model_providers.clovapi] block if present
 	filtered := make([]string, 0, len(lines))
-	inClovapiSection := false
+	inSection := false
+	targetHeader := "[" + sectionName + "]"
 	for _, line := range lines {
 		trimmed := strings.TrimSpace(line)
 		if strings.HasPrefix(trimmed, "[") {
-			inClovapiSection = strings.EqualFold(trimmed, "[model_providers.clovapi]")
-			if inClovapiSection {
+			inSection = strings.EqualFold(trimmed, targetHeader)
+			if inSection {
 				continue
 			}
 		}
-		if inClovapiSection {
+		if inSection {
 			continue
 		}
 		filtered = append(filtered, line)
 	}
-
-	// Update or prepend top-level model_provider & model before first [section]
-	filtered = upsertTOMLTopKey(filtered, "model_provider", `"clovapi"`)
-	filtered = upsertTOMLTopKey(filtered, "model", fmt.Sprintf("%q", groupModel))
-
-	// Trim trailing blank lines and append [model_providers.clovapi]
+	if providerKey != "" {
+		filtered = upsertTOMLTopKey(filtered, providerKey, `"clovapi"`)
+	}
+	if modelKey != "" {
+		filtered = upsertTOMLTopKey(filtered, modelKey, fmt.Sprintf("%q", groupModel))
+	}
 	for len(filtered) > 0 && strings.TrimSpace(filtered[len(filtered)-1]) == "" {
 		filtered = filtered[:len(filtered)-1]
 	}
 	if len(filtered) > 0 {
 		filtered = append(filtered, "")
 	}
-	filtered = append(filtered,
-		"[model_providers.clovapi]",
-		`name = "clovapi"`,
-		fmt.Sprintf("base_url = %q", baseV1),
-		`wire_api = "responses"`,
-		"requires_openai_auth = false",
-		`experimental_bearer_token = "clovapi"`,
-		"",
-	)
+	filtered = append(filtered, targetHeader)
+	filtered = append(filtered, sectionLines...)
+	filtered = append(filtered, "")
 	return os.WriteFile(cfgPath, []byte(strings.Join(filtered, "\n")), 0o600)
 }
 
@@ -706,10 +1213,10 @@ func upsertTOMLTopKey(lines []string, key, valueLiteral string) []string {
 	return slices.Insert(lines, 0, key+" = "+valueLiteral)
 }
 
-func extractCodexProviderBaseURL(text, sectionName string) string {
+func extractTOMLSectionValue(text, sectionName, key string) string {
 	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
 	inTarget := false
-	targetHeader := "[model_providers." + strings.ToLower(sectionName) + "]"
+	targetHeader := "[" + strings.ToLower(sectionName) + "]"
 	for _, line := range lines {
 		trimmed := strings.TrimSpace(line)
 		if strings.HasPrefix(trimmed, "[") {
@@ -717,10 +1224,62 @@ func extractCodexProviderBaseURL(text, sectionName string) string {
 			continue
 		}
 		if inTarget {
-			if m := matchTOMLValue(line, `^\s*base_url\s*=\s*["']([^"']+)["']`); m != "" {
+			if m := matchTOMLValue(line, `^\s*`+regexp.QuoteMeta(key)+`\s*=\s*["']([^"']+)["']`); m != "" {
 				return m
 			}
 		}
+	}
+	return ""
+}
+
+func writeGooseYAML(cfgPath, baseRoot, groupModel string) error {
+	existing := ""
+	if raw, err := os.ReadFile(cfgPath); err == nil {
+		existing = string(raw)
+	}
+	lines := strings.Split(strings.ReplaceAll(existing, "\r\n", "\n"), "\n")
+	updates := map[string]string{
+		"GOOSE_PROVIDER": "openai",
+		"GOOSE_MODEL":    groupModel,
+		"OPENAI_HOST":    baseRoot,
+		"OPENAI_API_KEY": "clovapi",
+	}
+	seen := map[string]bool{}
+	out := make([]string, 0, len(lines)+4)
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		k, _, ok := strings.Cut(trimmed, ":")
+		if ok {
+			key := strings.TrimSpace(k)
+			if val, replace := updates[key]; replace {
+				out = append(out, fmt.Sprintf("%s: %s", key, val))
+				seen[key] = true
+				continue
+			}
+		}
+		out = append(out, line)
+	}
+	for _, k := range []string{"GOOSE_PROVIDER", "GOOSE_MODEL", "OPENAI_HOST", "OPENAI_API_KEY"} {
+		if !seen[k] {
+			out = append(out, fmt.Sprintf("%s: %s", k, updates[k]))
+		}
+	}
+	return os.WriteFile(cfgPath, []byte(strings.Join(out, "\n")+"\n"), 0o600)
+}
+
+func writeHermesYAML(cfgPath, baseV1, groupModel string) error {
+	content := fmt.Sprintf("model:\n  provider: clovapi\n  default: %s\nproviders:\n  clovapi:\n    base_url: %s\n    api_key: clovapi\n", groupModel, baseV1)
+	if raw, err := os.ReadFile(cfgPath); err == nil && len(strings.TrimSpace(string(raw))) > 0 {
+		// Append/replace cleanly while keeping backup for exact restore
+		content = string(raw) + "\n" + content
+	}
+	return os.WriteFile(cfgPath, []byte(content), 0o600)
+}
+
+func matchYAMLKey(text, key string) string {
+	re := regexp.MustCompile(`(?m)^\s*` + regexp.QuoteMeta(key) + `:\s*["']?([^"'\r\n]+)["']?`)
+	if m := re.FindStringSubmatch(text); len(m) == 2 {
+		return strings.TrimSpace(m[1])
 	}
 	return ""
 }

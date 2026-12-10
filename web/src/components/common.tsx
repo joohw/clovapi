@@ -18,12 +18,31 @@ export function CopyButton({ value, label }: { value: string; label?: string }) 
 const exactVendorIcons: Record<string, string> = {
   codex: '/apiicons/codex-color.svg',
   'claude-code': '/apiicons/claudecode-color.svg',
+  'claude-desktop': '/apiicons/claude-color.svg',
   claude: '/apiicons/claude-color.svg',
-  'gemini-cli': '/apiicons/geminicli-color.svg',
+  antigravity: '/apiicons/antigravity-color.svg',
+  'gemini-cli': '/apiicons/gemini-color.svg',
   gemini: '/apiicons/gemini-color.svg',
-  opencode: '/apiicons/opencode.svg',
-  'opencode-go': '/apiicons/opencode.svg',
-  'opencode-zen': '/apiicons/opencode.svg',
+  opencode: '/apiicons/opencode-mark.svg',
+  'opencode-go': '/apiicons/opencode-mark.svg',
+  'opencode-zen': '/apiicons/opencode-mark.svg',
+  cursor: '/apiicons/cursor.svg',
+  zed: '/apiicons/zed.svg',
+  vscode: '/apiicons/vscode.svg',
+  copilot: '/apiicons/githubcopilot.svg',
+  cline: '/apiicons/cline.svg',
+  kilocode: '/apiicons/kilocode.svg',
+  roocode: '/apiicons/roocode.svg',
+  goose: '/apiicons/goose.svg',
+  openclaw: '/apiicons/openclaw.svg',
+  hermes: '/apiicons/hermes.svg',
+  qoder: '/apiicons/qoder.svg',
+  droid: '/apiicons/factory.svg',
+  codebuddy: '/apiicons/codebuddy-color.svg',
+  nanobot: '/apiicons/nanobot-color.svg',
+  pi: '/apiicons/pi.svg',
+  cherrystudio: '/apiicons/cherrystudio-color.svg',
+  'qwen-code': '/apiicons/qwen-color.svg',
   ollama: '/apiicons/ollama.svg',
   custom: '/apiicons/custom-api.svg',
   openai: '/apiicons/openai.svg',
@@ -54,15 +73,34 @@ const exactVendorIcons: Record<string, string> = {
 
 const aliasVendorIcons: [string, string][] = [
   ['claude-code', '/apiicons/claudecode-color.svg'],
+  ['claude-desktop', '/apiicons/claude-color.svg'],
   ['claude', '/apiicons/claude-color.svg'],
   ['anthropic', '/apiicons/anthropic.svg'],
   ['codex', '/apiicons/codex-color.svg'],
   ['chatgpt', '/apiicons/openai.svg'],
   ['openai', '/apiicons/openai.svg'],
-  ['gemini-cli', '/apiicons/geminicli-color.svg'],
+  ['antigravity', '/apiicons/antigravity-color.svg'],
+  ['gemini-cli', '/apiicons/gemini-color.svg'],
   ['gemini', '/apiicons/gemini-color.svg'],
   ['google', '/apiicons/gemini-color.svg'],
-  ['opencode', '/apiicons/opencode.svg'],
+  ['opencode', '/apiicons/opencode-mark.svg'],
+  ['cursor', '/apiicons/cursor.svg'],
+  ['zed', '/apiicons/zed.svg'],
+  ['vscode', '/apiicons/vscode.svg'],
+  ['copilot', '/apiicons/githubcopilot.svg'],
+  ['cline', '/apiicons/cline.svg'],
+  ['kilocode', '/apiicons/kilocode.svg'],
+  ['roocode', '/apiicons/roocode.svg'],
+  ['goose', '/apiicons/goose.svg'],
+  ['openclaw', '/apiicons/openclaw.svg'],
+  ['hermes', '/apiicons/hermes.svg'],
+  ['qoder', '/apiicons/qoder.svg'],
+  ['droid', '/apiicons/factory.svg'],
+  ['codebuddy', '/apiicons/codebuddy-color.svg'],
+  ['nanobot', '/apiicons/nanobot-color.svg'],
+  ['cherrystudio', '/apiicons/cherrystudio-color.svg'],
+  ['lm-studio', '/apiicons/lmstudio.svg'],
+  ['lmstudio', '/apiicons/lmstudio.svg'],
   ['deepseek', '/apiicons/deepseek-color.svg'],
   ['deep-seek', '/apiicons/deepseek-color.svg'],
   ['kimi', '/apiicons/kimi.svg'],
@@ -107,11 +145,17 @@ export function resolveVendorIcon(id: string): string {
   return '/apiicons/custom-api.svg';
 }
 
+const fullBleedIcons = new Set([
+  '/apiicons/codex-color.svg',
+  '/apiicons/geminicli-color.svg',
+]);
+
 export function ProviderIcon({ id, small = false }: { id: string; small?: boolean }) {
   const src = resolveVendorIcon(id);
   const isColor = src.endsWith('-color.svg');
+  const fullBleed = fullBleedIcons.has(src);
   return (
-    <span className={`provider-icon ${small ? 'small' : ''} ${id}`}>
+    <span className={`provider-icon ${small ? 'small' : ''} ${fullBleed ? 'full-bleed' : ''} ${id}`}>
       {isColor ? (
         <img className="vendor-icon-img" src={src} alt="" aria-hidden="true" />
       ) : (

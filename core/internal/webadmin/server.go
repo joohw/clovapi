@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/clovapi/switcher/internal/buildinfo"
 	"github.com/clovapi/switcher/internal/desktop"
@@ -119,7 +120,7 @@ func isApplicationRoute(path string) bool {
 		return true
 	}
 	switch strings.TrimSuffix(path, "/") {
-	case "/models", "/providers", "/quick-start", "/call-logs", "/system-logs", "/settings":
+	case "/models", "/providers", "/routing", "/quick-start", "/call-logs", "/system-logs", "/settings":
 		return true
 	default:
 		return false
@@ -186,6 +187,8 @@ func (s *Server) dispatch(r *http.Request, body []byte) (any, error) {
 		return desktop.ScanLocalSources(), nil
 	case "/api/admin/discovery/import":
 		return desktop.ImportLocalSources(p.IDs), nil
+	case "/api/admin/routing/health":
+		return routingHealthFromProxy(), nil
 	case "/api/admin/profiles/list-models":
 		return desktop.ListVendorModelsWithCredential(p.Vendor, p.CredentialRef), nil
 	case "/api/admin/profiles/usage":
@@ -224,4 +227,26 @@ func (s *Server) dispatch(r *http.Request, body []byte) (any, error) {
 	default:
 		return nil, fmt.Errorf("unknown management endpoint")
 	}
+}
+
+func routingHealthFromProxy() map[string]any {
+	cfgRes := desktop.LoadProxyConfig()
+	port := 27483
+	if cfgRes.OK && cfgRes.Proxy.Port > 0 {
+		port = cfgRes.Proxy.Port
+	}
+	client := &http.Client{Timeout: 800 * time.Millisecond}
+	resp, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/__debug/routing-health", port))
+	if err != nil {
+		return map[string]any{"ok": true, "backends": []any{}}
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return map[string]any{"ok": true, "backends": []any{}}
+	}
+	var payload map[string]any
+	if json.NewDecoder(resp.Body).Decode(&payload) != nil {
+		return map[string]any{"ok": true, "backends": []any{}}
+	}
+	return payload
 }

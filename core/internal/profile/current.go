@@ -150,17 +150,26 @@ func (s *Store) FlatProfilesForProviderModel(providerID, modelID string) []Profi
 
 // FlatProfilesForUnifiedModel resolves an aggregate gateway model identifier.
 //
-// It first checks whether the string uses explicit `provider/model` syntax for a
-// known configured provider (splitting on the first slash so nested upstream
-// model names like `openrouter/anthropic/claude-sonnet-4` work naturally).
-// Otherwise it matches bare model IDs across all enabled providers and
-// subscription accounts in priority order.
+// Resolution order:
+// 1. Explicit `group/<id>` routing group prefix.
+// 2. Explicit `provider/model` syntax (splitting on the first slash so nested
+//    model names like `openrouter/anthropic/claude-sonnet-4` work naturally).
+// 3. Bare `<id>` matching an enabled RoutingGroup.
+// 4. Bare model IDs across all enabled providers and subscription accounts.
 func (s *Store) FlatProfilesForUnifiedModel(requested string) (resolvedProviderID string, resolvedModelID string, profiles []Profile) {
 	if s == nil {
 		return "", "", nil
 	}
 	req := strings.TrimSpace(requested)
 	if req == "" {
+		return "", "", nil
+	}
+	if strings.HasPrefix(strings.ToLower(req), GroupModelPrefix) {
+		if g, ok := s.FindRoutingGroup(req); ok {
+			if flats := s.FlatProfilesForRoutingGroup(g); len(flats) > 0 {
+				return "group", g.ID, flats
+			}
+		}
 		return "", "", nil
 	}
 	if prefix, rest, hasSlash := strings.Cut(req, "/"); hasSlash {
@@ -170,6 +179,11 @@ func (s *Store) FlatProfilesForUnifiedModel(requested string) (resolvedProviderI
 			if flats := s.FlatProfilesForProviderModel(prefix, rest); len(flats) > 0 {
 				return prefix, rest, flats
 			}
+		}
+	}
+	if g, ok := s.FindRoutingGroup(req); ok {
+		if flats := s.FlatProfilesForRoutingGroup(g); len(flats) > 0 {
+			return "group", g.ID, flats
 		}
 	}
 

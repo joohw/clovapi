@@ -1,8 +1,9 @@
 import { useEffect, useState, type MouseEvent } from 'react';
-import { Activity, Layers3, Menu, Rocket, ScrollText, Settings2, X, CircleAlert } from 'lucide-react';
+import { Activity, GitFork, Layers3, Menu, Rocket, ScrollText, Settings2, X, CircleAlert } from 'lucide-react';
 import { useApp } from './context';
 import { Button, Empty, IconButton, Toast } from './components/common';
 import { Providers } from './pages/Providers';
+import { Routing } from './pages/Routing';
 import { QuickStart } from './pages/QuickStart';
 import { Logs } from './pages/Logs';
 import { Settings } from './pages/Settings';
@@ -14,12 +15,13 @@ export default function App() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const names: Record<Page, string> = {
     providers: tr('供应商', 'Providers'),
+    routing: tr('路由', 'Routing'),
     'quick-start': tr('快速使用', 'Quick start'),
     'call-logs': tr('调用日志', 'Call logs'),
     'system-logs': tr('系统日志', 'System logs'),
     settings: tr('设置', 'Settings'),
   };
-  const icons = { providers: Layers3, 'quick-start': Rocket, 'call-logs': Activity, 'system-logs': ScrollText, settings: Settings2 };
+  const icons = { providers: Layers3, routing: GitFork, 'quick-start': Rocket, 'call-logs': Activity, 'system-logs': ScrollText, settings: Settings2 };
   useEffect(() => {
     const update = () => {
       const route = resolveRoute(window.location);
@@ -66,6 +68,7 @@ export default function App() {
         {error && <div className="error-banner" role="alert"><CircleAlert size={18} /><span>{error}</span><Button onClick={() => void run('refresh', refresh)}>{tr('重试', 'Retry')}</Button></div>}
         {loading ? <div className="loading-skeleton" aria-label={tr('加载中', 'Loading')}><div /><div /><div /></div> : <>
           {page === 'providers' && <Providers />}
+          {page === 'routing' && <Routing />}
           {page === 'quick-start' && <QuickStart />}
           {page === 'call-logs' && <Logs key="calls" scope="calls" />}
           {page === 'system-logs' && <Logs key="system" scope="system" />}

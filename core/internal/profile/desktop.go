@@ -898,6 +898,7 @@ func NormalizeDesktopStore(s *Store) *Store {
 		normalized[i] = NormalizeVendorProfile(p, i)
 	}
 	s.List = normalized
+	NormalizeRoutingGroups(s)
 	FinalizeDesktopStore(s)
 	return s
 }

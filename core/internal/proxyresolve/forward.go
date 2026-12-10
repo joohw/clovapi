@@ -19,6 +19,8 @@ type ForwardRoute struct {
 	SourceType     string
 	SourceID       string
 	SourceLabel    string
+	GroupID        string
+	GroupStrategy  string
 	IngressStyle   apistyle.Style
 	EgressStyle    apistyle.Style
 	EffectiveModel string
@@ -99,6 +101,12 @@ func ResolveUnifiedForwardRoutes(store *profile.Store, requestedModel, ingressAP
 		pathHint = strings.TrimSpace(pathSuffixHints[0])
 	}
 
+	var matchedGroup profile.RoutingGroup
+	var hasMatchedGroup bool
+	if resolvedProviderID == "group" && resolvedModelID != "" {
+		matchedGroup, hasMatchedGroup = store.FindRoutingGroup(resolvedModelID)
+	}
+
 	routes := make([]ForwardRoute, 0, len(flats))
 	for _, flat := range flats {
 		pid := resolvedProviderID
@@ -126,6 +134,10 @@ func ResolveUnifiedForwardRoutes(store *profile.Store, requestedModel, ingressAP
 			PathSuffix:   suffix,
 		}
 		if route, ok := forwardRouteFromFlat(ctx, flat); ok {
+			if hasMatchedGroup {
+				route.GroupID = matchedGroup.ID
+				route.GroupStrategy = matchedGroup.Strategy
+			}
 			routes = append(routes, route)
 		}
 	}

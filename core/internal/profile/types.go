@@ -92,6 +92,25 @@ type ProxyConfig struct {
 	DebugLocalOnly bool   `json:"debug_local_only,omitempty"`
 }
 
+type RoutingGroupMember struct {
+	ID         string `json:"id"`
+	ProviderID string `json:"provider_id"`
+	ModelID    string `json:"model_id"`
+	Enabled    bool   `json:"enabled"`
+	Weight     int    `json:"weight,omitempty"`
+}
+
+// RoutingGroup configures an ordered pool of models for Agents to call as one model ID (`group/<id>` or `<id>`).
+type RoutingGroup struct {
+	ID          string               `json:"id"`
+	Name        string               `json:"name"`
+	Description string               `json:"description,omitempty"`
+	Strategy    string               `json:"strategy"` // "priority" | "round_robin" | "manual"
+	Pick        string               `json:"pick,omitempty"`
+	Enabled     bool                 `json:"enabled"`
+	Members     []RoutingGroupMember `json:"members"`
+}
+
 // Store is persisted JSON.
 type Store struct {
 	Version             int                   `json:"version"`
@@ -99,6 +118,7 @@ type Store struct {
 	Subscriptions       []SubscriptionAccount `json:"subscriptions,omitempty"`
 	RouteBackends       []RouteBackend        `json:"route_backends,omitempty"`
 	Routes              []SmartRoute          `json:"routes,omitempty"`
+	RoutingGroups       []RoutingGroup        `json:"routing_groups,omitempty"`
 	Proxy               ProxyConfig           `json:"proxy"`
 	AutoImportedIDs     []string              `json:"auto_imported_ids,omitempty"`
 	IgnoredDiscoveryIDs []string              `json:"ignored_discovery_ids,omitempty"`

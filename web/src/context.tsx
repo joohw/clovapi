@@ -137,8 +137,11 @@ function useAppState(api: ManagementAPI, info: Info) {
       const fresh = normalizeConfiguration(checked(await api.profilesLoad()));
       const changed = change(fresh);
       const saved: ProfilesLoadResult = checked(await api.profilesSave({
-        profiles: changed.profiles, proxy: changed.proxy,
-        subscriptionAccounts: changed.subscriptionAccounts, routeBackends: changed.routeBackends,
+        profiles: changed.profiles,
+        proxy: changed.proxy,
+        subscriptionAccounts: changed.subscriptionAccounts,
+        routeBackends: changed.routeBackends,
+        routingGroups: changed.routingGroups,
       }));
       setConfig(normalizeConfiguration(saved));
       const checkedModels = checked(await api.profilesModels());

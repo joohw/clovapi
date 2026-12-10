@@ -334,6 +334,27 @@ func ListModels() ModelListResult {
 			ProxyBaseURL:   proxyBaseURL,
 		})
 	}
+	for _, g := range s.RoutingGroups {
+		if !g.Enabled {
+			continue
+		}
+		hasMember := false
+		for _, m := range g.Members {
+			if m.Enabled {
+				hasMember = true
+				break
+			}
+		}
+		if !hasMember {
+			continue
+		}
+		appendModel(g.Name, "group", "group", profile.Model{
+			ID:       g.ID,
+			Label:    g.Name,
+			Model:    g.ID,
+			APIStyle: "group",
+		})
+	}
 	for _, vendor := range s.List {
 		if strings.HasPrefix(strings.TrimSpace(vendor.Name), "__") {
 			continue

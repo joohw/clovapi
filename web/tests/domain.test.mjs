@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeConfiguration, saveModel, reorderAccounts, removeAccount, parseProxyAddress, proxyAddresses, providerSlug, providerId, upsertVendor, removeVendor } from '../src/domain.ts';
+import { normalizeConfiguration, saveModel, reorderAccounts, removeAccount, parseProxyAddress, proxyAddresses, providerSlug, providerId, upsertVendor, removeVendor, saveRoutingGroup, reorderGroupMember, pickGroupMember, removeRoutingGroup } from '../src/domain.ts';
 
 const model = { id: 'stable', label: 'Model', model: 'upstream', apiStyle: 'chat', apiKey: 'preserved-key', baseUrl: 'https://example.com/v1' };
 function configuration() {
@@ -99,5 +99,27 @@ test('named API providers derive deterministic slugs and preserve routes on edit
   assert.equal(cfg.profiles.some(p => p.name === 'DeepSeek Official'), true);
   cfg = removeVendor(cfg, 'DeepSeek Official');
   assert.equal(cfg.profiles.some(p => p.name === 'DeepSeek Official'), false);
+});
+
+test('routing group CRUD, member reordering, and manual pick work cleanly', () => {
+  let cfg = configuration();
+  cfg = saveRoutingGroup(cfg, {
+    id: '',
+    name: 'Coding Pool',
+    strategy: 'priority',
+    enabled: true,
+    members: [
+      { id: 'claude-code/claude-sonnet', providerId: 'claude-code', modelId: 'claude-sonnet', enabled: true },
+      { id: 'deepseek/deepseek-chat', providerId: 'deepseek', modelId: 'deepseek-chat', enabled: true },
+    ],
+  });
+  assert.equal(cfg.routingGroups.length, 1);
+  assert.equal(cfg.routingGroups[0].id, 'coding-pool');
+  cfg = reorderGroupMember(cfg, 'coding-pool', 1, 0);
+  assert.equal(cfg.routingGroups[0].members[0].id, 'deepseek/deepseek-chat');
+  cfg = pickGroupMember(cfg, 'coding-pool', 'claude-code/claude-sonnet');
+  assert.equal(cfg.routingGroups[0].pick, 'claude-code/claude-sonnet');
+  cfg = removeRoutingGroup(cfg, 'coding-pool');
+  assert.equal(cfg.routingGroups.length, 0);
 });
 

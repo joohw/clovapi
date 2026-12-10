@@ -11,8 +11,10 @@ export function QuickStart() {
   const [tab, setTab] = useState<SnippetTab>('curl');
   const rootUrl = proxyAddresses(status).baseUrl;
   const unifiedBaseUrl = gatewayUrl || `${rootUrl}/v1`;
-  const sampleModel = models[0]?.unifiedModelId || (models[0] ? `${models[0].providerId}/${models[0].modelId}` : 'deepseek/deepseek-chat');
-  const bareSampleModel = models[0]?.modelId || 'deepseek-chat';
+  const preferredGroup = models.find(item => item.providerId === 'group');
+  const firstModel = preferredGroup || models[0];
+  const sampleModel = firstModel?.unifiedModelId || (firstModel ? `${firstModel.providerId}/${firstModel.modelId}` : 'deepseek/deepseek-chat');
+  const bareSampleModel = firstModel?.modelId || 'deepseek-chat';
 
   const snippets: Record<SnippetTab, string> = {
     curl: `curl ${unifiedBaseUrl}/chat/completions \\

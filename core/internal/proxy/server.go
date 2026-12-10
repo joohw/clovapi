@@ -34,6 +34,7 @@ type Server struct {
 	Server     *http.Server
 	CallLogs   *CallLogStore
 	Usage      *UsagePoller
+	Health     *routeHealthTracker
 }
 
 type Health struct {
@@ -73,6 +74,7 @@ func NewServer(cfg profile.ProxyConfig) *Server {
 		ProfileLoader: profile.LoadDesktop,
 		CallLogs:      NewCallLogStore(),
 		HTTPClient:    defaultUpstreamHTTPClient(),
+		Health:        newRouteHealthTracker(),
 	}
 	s.Usage = NewUsagePoller(s)
 	mux := http.NewServeMux()
@@ -83,6 +85,7 @@ func NewServer(cfg profile.ProxyConfig) *Server {
 	mux.HandleFunc("/__debug/profiles", s.handleDebugProfiles)
 	mux.HandleFunc("/__debug/usage", s.handleUsage)
 	mux.HandleFunc("/__debug/routes", s.handleDebugRoutes)
+	mux.HandleFunc("/__debug/routing-health", s.handleDebugRoutingHealth)
 	mux.HandleFunc("/__debug/transform-request", s.handleDebugTransform)
 	mux.HandleFunc("/__debug/resolve-route", s.handleDebugResolveRoute)
 	mux.HandleFunc("/__debug/shutdown", s.handleDebugShutdown)
@@ -145,6 +148,17 @@ func (s *Server) handleDebugRoutes(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":       true,
 		"backends": backends,
+	})
+}
+
+func (s *Server) handleDebugRoutingHealth(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "GET only"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":       true,
+		"backends": s.Health.Snapshot(),
 	})
 }
 
@@ -738,6 +752,9 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if s.Health != nil {
+		routes = s.Health.OrderRoutes(routes)
+	}
 
 	contentType := strings.ToLower(strings.TrimSpace(r.Header.Get("Content-Type")))
 	if contentType != "" && !strings.Contains(contentType, "json") {
@@ -823,9 +840,13 @@ func (s *Server) tryProxyRoute(
 	upReq.Header.Set("Accept-Encoding", "identity")
 	trace.setUpstreamRequestHeaders(upReq)
 
+	upStart := time.Now()
 	upResp, err := s.upstreamHTTPForRoute(route).Do(upReq)
 	if err != nil {
 		failure := classifyUpstreamRequestFailure(r.Context(), err)
+		if failure.Status != 0 {
+			s.Health.MarkFailure(route, failure.Status, failure.Detail)
+		}
 		*lastErr = failure.Detail
 		trace.setError(failure.Detail)
 		trace.setErrorKind(failure.Kind)
@@ -839,13 +860,18 @@ func (s *Server) tryProxyRoute(
 		return true
 	}
 	trace.clearError()
-	if canRetry && isRetryableRouteStatus(upResp.StatusCode) {
-		*lastErr = fmt.Sprintf("upstream returned retryable status %d", upResp.StatusCode)
-		trace.setError(*lastErr)
-		trace.setErrorKind(proxyErrorKindUpstreamHTTP)
-		_, _ = io.Copy(io.Discard, io.LimitReader(upResp.Body, 1<<20))
-		_ = upResp.Body.Close()
-		return false
+	if isRetryableRouteStatus(upResp.StatusCode) {
+		s.Health.MarkFailure(route, upResp.StatusCode, fmt.Sprintf("HTTP %d", upResp.StatusCode))
+		if canRetry {
+			*lastErr = fmt.Sprintf("upstream returned retryable status %d", upResp.StatusCode)
+			trace.setError(*lastErr)
+			trace.setErrorKind(proxyErrorKindUpstreamHTTP)
+			_, _ = io.Copy(io.Discard, io.LimitReader(upResp.Body, 1<<20))
+			_ = upResp.Body.Close()
+			return false
+		}
+	} else if upResp.StatusCode < 400 {
+		s.Health.MarkSuccess(route, time.Since(upStart))
 	}
 	trace.setUpstreamResponse(upResp.StatusCode, upResp.Header, nil)
 

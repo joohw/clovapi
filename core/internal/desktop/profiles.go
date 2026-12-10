@@ -72,6 +72,24 @@ type UIRouteBackend struct {
 	Weight        int    `json:"weight"`
 }
 
+type UIRoutingGroupMember struct {
+	ID         string `json:"id"`
+	ProviderID string `json:"providerId"`
+	ModelID    string `json:"modelId"`
+	Enabled    bool   `json:"enabled"`
+	Weight     int    `json:"weight,omitempty"`
+}
+
+type UIRoutingGroup struct {
+	ID          string                 `json:"id"`
+	Name        string                 `json:"name"`
+	Description string                 `json:"description,omitempty"`
+	Strategy    string                 `json:"strategy"`
+	Pick        string                 `json:"pick,omitempty"`
+	Enabled     bool                   `json:"enabled"`
+	Members     []UIRoutingGroupMember `json:"members"`
+}
+
 type UIProxyConfig struct {
 	Enabled        bool   `json:"enabled"`
 	Host           string `json:"host"`
@@ -88,6 +106,7 @@ type LoadResult struct {
 	Profiles             []UIVendor              `json:"profiles,omitempty"`
 	SubscriptionAccounts []UISubscriptionAccount `json:"subscriptionAccounts,omitempty"`
 	RouteBackends        []UIRouteBackend        `json:"routeBackends,omitempty"`
+	RoutingGroups        []UIRoutingGroup        `json:"routingGroups,omitempty"`
 	Error                string                  `json:"error,omitempty"`
 }
 
@@ -96,6 +115,7 @@ type SaveInput struct {
 	Proxy                *UIProxyConfig          `json:"proxy"`
 	SubscriptionAccounts []UISubscriptionAccount `json:"subscriptionAccounts,omitempty"`
 	RouteBackends        []UIRouteBackend        `json:"routeBackends,omitempty"`
+	RoutingGroups        []UIRoutingGroup        `json:"routingGroups,omitempty"`
 }
 
 type SaveResult struct {
@@ -106,6 +126,7 @@ type SaveResult struct {
 	Profiles             []UIVendor              `json:"profiles,omitempty"`
 	SubscriptionAccounts []UISubscriptionAccount `json:"subscriptionAccounts,omitempty"`
 	RouteBackends        []UIRouteBackend        `json:"routeBackends,omitempty"`
+	RoutingGroups        []UIRoutingGroup        `json:"routingGroups,omitempty"`
 	Error                string                  `json:"error,omitempty"`
 }
 
@@ -299,6 +320,50 @@ func routeBackendToUI(backend profile.DerivedRouteBackend) UIRouteBackend {
 	}
 }
 
+func routingGroupToUI(g profile.RoutingGroup) UIRoutingGroup {
+	members := make([]UIRoutingGroupMember, 0, len(g.Members))
+	for _, m := range g.Members {
+		members = append(members, UIRoutingGroupMember{
+			ID:         m.ID,
+			ProviderID: m.ProviderID,
+			ModelID:    m.ModelID,
+			Enabled:    m.Enabled,
+			Weight:     m.Weight,
+		})
+	}
+	return UIRoutingGroup{
+		ID:          g.ID,
+		Name:        g.Name,
+		Description: g.Description,
+		Strategy:    g.Strategy,
+		Pick:        g.Pick,
+		Enabled:     g.Enabled,
+		Members:     members,
+	}
+}
+
+func routingGroupFromUI(g UIRoutingGroup) profile.RoutingGroup {
+	members := make([]profile.RoutingGroupMember, 0, len(g.Members))
+	for _, m := range g.Members {
+		members = append(members, profile.RoutingGroupMember{
+			ID:         strings.TrimSpace(m.ID),
+			ProviderID: strings.TrimSpace(m.ProviderID),
+			ModelID:    strings.TrimSpace(m.ModelID),
+			Enabled:    m.Enabled,
+			Weight:     m.Weight,
+		})
+	}
+	return profile.RoutingGroup{
+		ID:          strings.TrimSpace(g.ID),
+		Name:        strings.TrimSpace(g.Name),
+		Description: strings.TrimSpace(g.Description),
+		Strategy:    strings.TrimSpace(g.Strategy),
+		Pick:        strings.TrimSpace(g.Pick),
+		Enabled:     g.Enabled,
+		Members:     members,
+	}
+}
+
 func storeToUI(s *profile.Store) LoadResult {
 	path, _ := config.ProfilesPath()
 	profiles := make([]UIVendor, 0, len(s.List))
@@ -316,6 +381,10 @@ func storeToUI(s *profile.Store) LoadResult {
 	for _, backend := range s.DerivedRouteBackends() {
 		backends = append(backends, routeBackendToUI(backend))
 	}
+	groups := make([]UIRoutingGroup, 0, len(s.RoutingGroups))
+	for _, g := range s.RoutingGroups {
+		groups = append(groups, routingGroupToUI(g))
+	}
 	return LoadResult{
 		OK:      true,
 		Path:    path,
@@ -330,6 +399,7 @@ func storeToUI(s *profile.Store) LoadResult {
 		Profiles:             profiles,
 		SubscriptionAccounts: accounts,
 		RouteBackends:        backends,
+		RoutingGroups:        groups,
 	}
 }
 
@@ -425,6 +495,12 @@ func SaveProfiles(input SaveInput) SaveResult {
 				})
 			}
 		}
+		if input.RoutingGroups != nil {
+			current.RoutingGroups = make([]profile.RoutingGroup, 0, len(input.RoutingGroups))
+			for _, g := range input.RoutingGroups {
+				current.RoutingGroups = append(current.RoutingGroups, routingGroupFromUI(g))
+			}
+		}
 		profile.NormalizeDesktopStore(current)
 		if !autoSyncDisabled() {
 			discovery.ReconcileAfterUserSave(current, discovery.Options{DisableLocalHTTP: true})
@@ -447,6 +523,7 @@ func SaveProfiles(input SaveInput) SaveResult {
 		Profiles:             out.Profiles,
 		SubscriptionAccounts: out.SubscriptionAccounts,
 		RouteBackends:        out.RouteBackends,
+		RoutingGroups:        out.RoutingGroups,
 	}
 }
 

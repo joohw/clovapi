@@ -57,6 +57,21 @@ func buildAggregateModelsListBody(store *profile.Store) string {
 			"owned_by": "clovapi:" + providerID,
 		})
 	}
+	for _, g := range store.RoutingGroups {
+		if !g.Enabled {
+			continue
+		}
+		hasMember := false
+		for _, m := range g.Members {
+			if m.Enabled {
+				hasMember = true
+				break
+			}
+		}
+		if hasMember {
+			add("group", g.ID)
+		}
+	}
 	for _, backend := range store.DerivedRouteBackends() {
 		if !backend.Enabled {
 			continue

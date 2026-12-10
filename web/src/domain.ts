@@ -1,9 +1,10 @@
-import type { ProfilesLoadResult, ProxyStatusResult, SubscriptionAccount, Vendor, VendorModel } from './types';
+import type { ProfilesLoadResult, ProxyStatusResult, RoutingGroup, SubscriptionAccount, Vendor, VendorModel } from './types';
 
 export type Configuration = ProfilesLoadResult & {
   profiles: Vendor[];
   subscriptionAccounts: SubscriptionAccount[];
   routeBackends: NonNullable<ProfilesLoadResult['routeBackends']>;
+  routingGroups: RoutingGroup[];
 };
 
 export function normalizeConfiguration(value: ProfilesLoadResult): Configuration {
@@ -12,6 +13,7 @@ export function normalizeConfiguration(value: ProfilesLoadResult): Configuration
     profiles: (value.profiles || []).map(vendor => ({ ...vendor, models: vendor.models || [] })),
     subscriptionAccounts: value.subscriptionAccounts || [],
     routeBackends: value.routeBackends || [],
+    routingGroups: (value.routingGroups || []).map(group => ({ ...group, members: group.members || [] })),
   };
 }
 
@@ -134,4 +136,63 @@ export function pretty(value: unknown): string {
 
 export function compact(value: number | undefined): string {
   return new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(value || 0);
+}
+
+export function groupSlug(name: string): string {
+  return name.trim().toLowerCase().replace(/[^a-z0-9_.]+/g, '-').replace(/^[.-]+|[.-]+$/g, '') || 'group';
+}
+
+export function saveRoutingGroup(config: Configuration, group: RoutingGroup, originalId?: string): Configuration {
+  const name = group.name.trim();
+  const id = groupSlug(group.id || name);
+  if (!name) throw new Error('Group name is required');
+  if (!id) throw new Error('Group ID is required');
+  const duplicate = config.routingGroups.some(
+    item => item.id.toLowerCase() === id.toLowerCase() && item.id !== originalId,
+  );
+  if (duplicate) throw new Error('Routing group ID already exists');
+  const normalized: RoutingGroup = {
+    ...group,
+    id: originalId || id,
+    name,
+    description: group.description?.trim() || '',
+    members: group.members.map(m => ({ ...m, id: m.id || `${m.providerId}/${m.modelId}`, weight: m.weight || 1 })),
+  };
+  const exists = Boolean(originalId && config.routingGroups.some(item => item.id === originalId));
+  return {
+    ...config,
+    routingGroups: exists
+      ? config.routingGroups.map(item => item.id === originalId ? normalized : item)
+      : [...config.routingGroups, normalized],
+  };
+}
+
+export function removeRoutingGroup(config: Configuration, groupId: string): Configuration {
+  return {
+    ...config,
+    routingGroups: config.routingGroups.filter(item => item.id !== groupId),
+  };
+}
+
+export function reorderGroupMember(config: Configuration, groupId: string, from: number, to: number): Configuration {
+  return {
+    ...config,
+    routingGroups: config.routingGroups.map(group => {
+      if (group.id !== groupId) return group;
+      if (from < 0 || to < 0 || from >= group.members.length || to >= group.members.length || from === to) return group;
+      const members = [...group.members];
+      const [moved] = members.splice(from, 1);
+      members.splice(to, 0, moved);
+      return { ...group, members };
+    }),
+  };
+}
+
+export function pickGroupMember(config: Configuration, groupId: string, memberId: string): Configuration {
+  return {
+    ...config,
+    routingGroups: config.routingGroups.map(group =>
+      group.id === groupId ? { ...group, pick: memberId } : group,
+    ),
+  };
 }

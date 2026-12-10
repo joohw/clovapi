@@ -27,12 +27,14 @@ export type ManagementAPI = {
     proxy?: ProxyConfig;
     subscriptionAccounts?: SubscriptionAccount[];
     routeBackends?: RouteBackend[];
+    routingGroups?: RoutingGroup[];
   }): Promise<ProfilesSaveResult>;
   profilesTest(payload: string | ProfileTestPayload): Promise<ProfileTestResult>;
   profilesListModels(vendorName: string, credentialRef?: string): Promise<ListVendorModelsResult>;
   profilesModels(): Promise<ModelListResult>;
   profilesUsage(vendorName: string, credentialRef?: string): Promise<VendorUsageResult>;
   profilesCatalog(): Promise<ModelAdaptersResult>;
+  routingHealth(): Promise<RoutingHealthResult>;
   discoveryScan(): Promise<DiscoveryScanResult>;
   discoveryImport(ids?: string[]): Promise<DiscoveryImportResult>;
 
@@ -172,6 +174,7 @@ export type ProfilesLoadResult = {
   proxy?: ProxyConfig;
   subscriptionAccounts?: SubscriptionAccount[];
   routeBackends?: RouteBackend[];
+  routingGroups?: RoutingGroup[];
   usageCache?: VendorUsageCacheResult;
   path?: string;
 };
@@ -299,6 +302,42 @@ export type RouteBackend = {
   enabled: boolean;
   priority: number;
   weight: number;
+};
+
+export type RoutingStrategy = "priority" | "round_robin" | "manual";
+
+export type RoutingGroupMember = {
+  id: string;
+  providerId: string;
+  modelId: string;
+  enabled: boolean;
+  weight?: number;
+};
+
+export type RoutingGroup = {
+  id: string;
+  name: string;
+  description?: string;
+  strategy: RoutingStrategy;
+  pick?: string;
+  enabled: boolean;
+  members: RoutingGroupMember[];
+};
+
+export type BackendHealth = {
+  key: string;
+  state: "healthy" | "cooling";
+  lastStatus?: number;
+  lastError?: string;
+  latencyMs?: number;
+  updatedAt?: string;
+  cooldownUntil?: string;
+};
+
+export type RoutingHealthResult = {
+  ok?: boolean;
+  backends?: BackendHealth[];
+  error?: string;
 };
 
 export type VendorModel = {

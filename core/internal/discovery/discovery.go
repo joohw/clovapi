@@ -39,6 +39,7 @@ type Source struct {
 	APIKeyPreview string          `json:"apiKeyPreview,omitempty"`
 	Models        []profile.Model `json:"models,omitempty"`
 	AlreadyAdded  bool            `json:"alreadyAdded"`
+	Ignored       bool            `json:"ignored,omitempty"`
 
 	// internal unserialized secret for server-side import only
 	apiKey string
@@ -94,12 +95,21 @@ func Scan(store *profile.Store, opts Options) []Source {
 
 	var found []Source
 	seenIDs := map[string]bool{}
+	ignoredSet := map[string]bool{}
+	if store != nil {
+		for _, id := range store.IgnoredDiscoveryIDs {
+			if trimmed := strings.TrimSpace(id); trimmed != "" {
+				ignoredSet[trimmed] = true
+			}
+		}
+	}
 	appendSource := func(src Source) {
 		if src.ID == "" || seenIDs[src.ID] {
 			return
 		}
 		seenIDs[src.ID] = true
 		src.AlreadyAdded = isAlreadyInStore(store, src)
+		src.Ignored = !src.AlreadyAdded && ignoredSet[src.ID]
 		found = append(found, src)
 	}
 
@@ -151,8 +161,8 @@ func Scan(store *profile.Store, opts Options) []Source {
 	return found
 }
 
-// Import applies the selected discovered sources (or all unadded sources if ids is empty)
-// into the store without duplicating or overwriting native credential files.
+// Import applies the selected discovered sources (or all unadded, non-ignored
+// sources if ids is empty) into the store without duplicating native credential files.
 func Import(store *profile.Store, sources []Source, ids []string) (int, bool) {
 	if store == nil || len(sources) == 0 {
 		return 0, false
@@ -170,31 +180,91 @@ func Import(store *profile.Store, sources []Source, ids []string) (int, bool) {
 		if len(selected) > 0 && !selected[src.ID] {
 			continue
 		}
-		if len(selected) == 0 && src.AlreadyAdded {
+		if len(selected) == 0 && (src.AlreadyAdded || src.Ignored) {
 			continue
 		}
+		ok := false
 		switch src.Kind {
 		case "subscription":
-			if importSubscriptionSource(store, src) {
-				imported++
-				changed = true
-			}
+			ok = importSubscriptionSource(store, src)
 		case "api":
-			if importAPISource(store, src) {
-				imported++
-				changed = true
-			}
+			ok = importAPISource(store, src)
 		case "local":
-			if importLocalSource(store, src) {
-				imported++
-				changed = true
-			}
+			ok = importLocalSource(store, src)
+		}
+		if ok {
+			imported++
+			changed = true
+			addUniqueID(&store.AutoImportedIDs, src.ID)
+			removeID(&store.IgnoredDiscoveryIDs, src.ID)
+		} else if len(selected) > 0 && removeID(&store.IgnoredDiscoveryIDs, src.ID) {
+			changed = true
 		}
 	}
 	if changed {
 		profile.NormalizeDesktopStore(store)
 	}
 	return imported, changed
+}
+
+// ReconcileAfterUserSave checks which previously auto-imported sources were
+// explicitly removed by the user and records them in IgnoredDiscoveryIDs so
+// automatic startup scanning does not re-add them against the user's wishes.
+func ReconcileAfterUserSave(store *profile.Store, opts Options) bool {
+	if store == nil || len(store.AutoImportedIDs) == 0 {
+		return false
+	}
+	sources := Scan(store, opts)
+	byID := map[string]Source{}
+	for _, src := range sources {
+		byID[src.ID] = src
+	}
+	changed := false
+	kept := make([]string, 0, len(store.AutoImportedIDs))
+	for _, id := range store.AutoImportedIDs {
+		src, ok := byID[id]
+		if ok && !src.AlreadyAdded {
+			addUniqueID(&store.IgnoredDiscoveryIDs, id)
+			changed = true
+			continue
+		}
+		kept = append(kept, id)
+	}
+	if changed {
+		store.AutoImportedIDs = kept
+	}
+	return changed
+}
+
+func addUniqueID(list *[]string, id string) {
+	trimmed := strings.TrimSpace(id)
+	if trimmed == "" {
+		return
+	}
+	for _, item := range *list {
+		if item == trimmed {
+			return
+		}
+	}
+	*list = append(*list, trimmed)
+}
+
+func removeID(list *[]string, id string) bool {
+	trimmed := strings.TrimSpace(id)
+	if trimmed == "" || len(*list) == 0 {
+		return false
+	}
+	out := (*list)[:0]
+	removed := false
+	for _, item := range *list {
+		if item == trimmed {
+			removed = true
+			continue
+		}
+		out = append(out, item)
+	}
+	*list = out
+	return removed
 }
 
 func importSubscriptionSource(store *profile.Store, src Source) bool {

@@ -104,6 +104,7 @@ func cmdServe() *cobra.Command {
 			if port < 1 || port > 65535 {
 				return fmt.Errorf("invalid management port")
 			}
+			desktop.SyncLocalSources()
 			cfg, err := resolveProxyConfig("", 0)
 			if err != nil {
 				return err

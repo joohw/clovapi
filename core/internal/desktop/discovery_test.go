@@ -89,3 +89,83 @@ func TestImportLocalSourcesAndNonDestructiveRemoval(t *testing.T) {
 		t.Fatalf("expected managed credential file to be removed, stat err = %v", err)
 	}
 }
+
+func TestAutoSyncRespectsUserRemovalAndPrunesLoggedOutNativeAccount(t *testing.T) {
+	cfgDir := t.TempDir()
+	config.SetDirOverride(cfgDir)
+	t.Cleanup(func() { config.SetDirOverride("") })
+
+	home := t.TempDir()
+	codexDir := filepath.Join(home, ".codex")
+	if err := os.MkdirAll(codexDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	codexAuth := filepath.Join(codexDir, "auth.json")
+	if err := os.WriteFile(codexAuth, []byte(`{
+  "tokens": {
+    "access_token": "codex-native-token",
+    "account_id": "acct-native-1",
+    "email": "dev@example.com",
+    "plan": "pro"
+  }
+}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	opts := discovery.Options{
+		HomeDir:          home,
+		EnvLookup:        func(string) string { return "" },
+		DisableLocalHTTP: true,
+		ProxyPort:        27483,
+	}
+
+	// 1. Automatic sync picks up native Codex CLI login without manual import.
+	res := syncLocalSourcesWithOptions(opts, false)
+	if !res.OK || res.ImportedCount != 1 || len(res.SubscriptionAccounts) != 1 {
+		t.Fatalf("expected 1 auto-synced subscription account, got %+v", res)
+	}
+
+	// 2. User removes that account via SaveProfiles -> ReconcileAfterUserSave marks it ignored.
+	saved := SaveProfiles(SaveInput{
+		Profiles:             res.Profiles,
+		SubscriptionAccounts: []UISubscriptionAccount{},
+	})
+	if !saved.OK {
+		t.Fatalf("SaveProfiles failed: %+v", saved)
+	}
+	storeAfterDelete, err := profile.LoadDesktop()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !discovery.ReconcileAfterUserSave(storeAfterDelete, opts) {
+		t.Fatalf("expected ReconcileAfterUserSave to mark removed source ignored")
+	}
+	if err := profile.SaveDesktop(storeAfterDelete); err != nil {
+		t.Fatal(err)
+	}
+
+	// 3. Subsequent automatic sync respects user's removal and does NOT re-add it.
+	res2 := syncLocalSourcesWithOptions(opts, false)
+	if res2.ImportedCount != 0 || len(res2.SubscriptionAccounts) != 0 {
+		t.Fatalf("auto-sync should not re-add user-removed source: %+v", res2)
+	}
+	scan := scanLocalSourcesWithOptions(opts)
+	if len(scan.Sources) != 1 || !scan.Sources[0].Ignored {
+		t.Fatalf("expected source to be marked Ignored=true in scan: %+v", scan.Sources)
+	}
+
+	// 4. Explicit re-import by ID re-enables it.
+	reEnabled := importLocalSourcesWithOptions([]string{scan.Sources[0].ID}, opts, false)
+	if !reEnabled.OK || reEnabled.ImportedCount != 1 || len(reEnabled.SubscriptionAccounts) != 1 {
+		t.Fatalf("explicit re-enable failed: %+v", reEnabled)
+	}
+
+	// 5. If the user signs out of the native CLI (auth.json deleted), auto-sync prunes the stale link.
+	if err := os.Remove(codexAuth); err != nil {
+		t.Fatal(err)
+	}
+	pruned := syncLocalSourcesWithOptions(opts, false)
+	if !pruned.OK || len(pruned.SubscriptionAccounts) != 0 {
+		t.Fatalf("expected missing native auth.json to prune account, got %+v", pruned)
+	}
+}

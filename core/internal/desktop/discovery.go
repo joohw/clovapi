@@ -1,9 +1,14 @@
 package desktop
 
 import (
+	"flag"
 	"fmt"
+	"os"
 	"strings"
+	"sync"
+	"time"
 
+	"github.com/clovapi/switcher/internal/config"
 	"github.com/clovapi/switcher/internal/discovery"
 	"github.com/clovapi/switcher/internal/profile"
 )
@@ -22,6 +27,70 @@ type DiscoveryImportResult struct {
 	SubscriptionAccounts []UISubscriptionAccount `json:"subscriptionAccounts,omitempty"`
 	RouteBackends        []UIRouteBackend        `json:"routeBackends,omitempty"`
 	Error                string                  `json:"error,omitempty"`
+}
+
+var (
+	autoSyncMu     sync.Mutex
+	lastAutoSyncAt time.Time
+)
+
+const autoSyncTTL = 15 * time.Second
+
+func autoSyncDisabled() bool {
+	if config.IsDirOverridden() {
+		return true
+	}
+	if flag.Lookup("test.v") != nil {
+		return true
+	}
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("CLOVAPI_DISABLE_LOCAL_DISCOVERY"))) {
+	case "1", "true", "yes", "on":
+		return true
+	default:
+		return false
+	}
+}
+
+// SyncLocalSources automatically scans local CLI configs, native OAuth logins,
+// local runtimes, and env vars into profiles.json on startup/load (throttled).
+func SyncLocalSources() {
+	if autoSyncDisabled() {
+		return
+	}
+	autoSyncMu.Lock()
+	if !lastAutoSyncAt.IsZero() && time.Since(lastAutoSyncAt) < autoSyncTTL {
+		autoSyncMu.Unlock()
+		return
+	}
+	lastAutoSyncAt = time.Now()
+	autoSyncMu.Unlock()
+
+	_ = syncLocalSourcesWithOptions(discovery.Options{}, true)
+}
+
+func pruneMissingExternalSubscriptions(current *profile.Store) bool {
+	if current == nil || len(current.Subscriptions) == 0 {
+		return false
+	}
+	kept := current.Subscriptions[:0]
+	changed := false
+	for _, acc := range current.Subscriptions {
+		if isExternalCredentialRef(acc.CredentialRef) {
+			if _, err := os.Stat(acc.CredentialRef); err != nil && os.IsNotExist(err) {
+				changed = true
+				continue
+			}
+		}
+		kept = append(kept, acc)
+	}
+	if changed {
+		current.Subscriptions = kept
+	}
+	return changed
+}
+
+func syncLocalSourcesWithOptions(opts discovery.Options, syncModels bool) DiscoveryImportResult {
+	return importOrSyncWithOptions(nil, opts, syncModels, true)
 }
 
 // ScanLocalSources inspects the local machine (read-only) for reusable CLI OAuth
@@ -46,6 +115,10 @@ func ImportLocalSources(ids []string) DiscoveryImportResult {
 }
 
 func importLocalSourcesWithOptions(ids []string, opts discovery.Options, syncModels bool) DiscoveryImportResult {
+	return importOrSyncWithOptions(ids, opts, syncModels, false)
+}
+
+func importOrSyncWithOptions(ids []string, opts discovery.Options, syncModels bool, pruneMissing bool) DiscoveryImportResult {
 	var sources []discovery.Source
 	var importedCount int
 	type syncTarget struct {
@@ -55,15 +128,12 @@ func importLocalSourcesWithOptions(ids []string, opts discovery.Options, syncMod
 	var toSync []syncTarget
 
 	saved, err := profile.WithLockedDesktopStore(func(current *profile.Store) (bool, error) {
-		sources = discovery.Scan(current, opts)
-		selected := map[string]bool{}
-		for _, id := range ids {
-			if trimmed := strings.TrimSpace(id); trimmed != "" {
-				selected[trimmed] = true
-			}
+		pruned := false
+		if pruneMissing {
+			pruned = pruneMissingExternalSubscriptions(current)
 		}
+		sources = discovery.Scan(current, opts)
 
-		// Capture targets before Import modifies store
 		beforeVendors := map[string]bool{}
 		for _, p := range current.List {
 			beforeVendors[strings.ToLower(p.Name)] = true
@@ -75,8 +145,11 @@ func importLocalSourcesWithOptions(ids []string, opts discovery.Options, syncMod
 
 		count, changed := discovery.Import(current, sources, ids)
 		importedCount = count
-		if !changed {
+		if !changed && !pruned {
 			return false, nil
+		}
+		if pruned && !changed {
+			profile.NormalizeDesktopStore(current)
 		}
 		for _, acc := range current.Subscriptions {
 			if !beforeSubs[strings.ToLower(acc.CredentialRef)] {
@@ -100,17 +173,15 @@ func importLocalSourcesWithOptions(ids []string, opts discovery.Options, syncMod
 	}
 
 	var warnings []string
-	if syncModels {
+	if syncModels && len(toSync) > 0 {
 		for _, target := range toSync {
 			res := ListVendorModelsWithCredential(target.vendorName, target.credentialRef)
 			if !res.OK && strings.TrimSpace(res.Error) != "" {
 				warnings = append(warnings, fmt.Sprintf("%s: %s", target.vendorName, res.Error))
 			}
 		}
-		if len(toSync) > 0 {
-			if latest, loadErr := profile.LoadDesktop(); loadErr == nil {
-				saved = latest
-			}
+		if latest, loadErr := profile.LoadDesktop(); loadErr == nil {
+			saved = latest
 		}
 	}
 

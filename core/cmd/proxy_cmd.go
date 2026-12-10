@@ -17,6 +17,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/clovapi/switcher/internal/config"
+	"github.com/clovapi/switcher/internal/desktop"
 	"github.com/clovapi/switcher/internal/profile"
 	coreproxy "github.com/clovapi/switcher/internal/proxy"
 )
@@ -176,6 +177,7 @@ func runProxyForeground(cfg profile.ProxyConfig) error {
 }
 
 func runProxyStart(cfg profile.ProxyConfig, verbose bool) error {
+	desktop.SyncLocalSources()
 	ok, err := probeProxyHealth(cfg)
 	if err != nil {
 		return err

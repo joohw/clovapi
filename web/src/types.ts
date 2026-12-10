@@ -266,6 +266,7 @@ export type DiscoveredSource = {
   apiKeyPreview?: string;
   models?: VendorModel[];
   alreadyAdded: boolean;
+  ignored?: boolean;
 };
 
 export type DiscoveryScanResult = {

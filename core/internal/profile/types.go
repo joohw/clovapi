@@ -91,10 +91,12 @@ type ProxyConfig struct {
 
 // Store is persisted JSON.
 type Store struct {
-	Version       int                   `json:"version"`
-	List          []Profile             `json:"profiles"` // all saved vendor/API profiles
-	Subscriptions []SubscriptionAccount `json:"subscriptions,omitempty"`
-	RouteBackends []RouteBackend        `json:"route_backends,omitempty"`
-	Routes        []SmartRoute          `json:"routes,omitempty"`
-	Proxy         ProxyConfig           `json:"proxy"`
+	Version             int                   `json:"version"`
+	List                []Profile             `json:"profiles"` // all saved vendor/API profiles
+	Subscriptions       []SubscriptionAccount `json:"subscriptions,omitempty"`
+	RouteBackends       []RouteBackend        `json:"route_backends,omitempty"`
+	Routes              []SmartRoute          `json:"routes,omitempty"`
+	Proxy               ProxyConfig           `json:"proxy"`
+	AutoImportedIDs     []string              `json:"auto_imported_ids,omitempty"`
+	IgnoredDiscoveryIDs []string              `json:"ignored_discovery_ids,omitempty"`
 }

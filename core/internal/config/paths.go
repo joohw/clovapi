@@ -114,6 +114,11 @@ func SetDirOverride(dir string) {
 	overrideDir = dir
 }
 
+// IsDirOverridden reports whether config.SetDirOverride is active (tests).
+func IsDirOverridden() bool {
+	return overrideDir != ""
+}
+
 // CliBinDir returns the directory for a user-managed clovapi binary (updated separately from the desktop bundle).
 func CliBinDir() (string, error) {
 	d, err := Dir()

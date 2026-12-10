@@ -8,7 +8,8 @@ import (
 	"strings"
 
 	"github.com/clovapi/switcher/internal/apistyle"
-	cfgpkg "github.com/clovapi/switcher/internal/config"
+	"github.com/clovapi/switcher/internal/config"
+	"github.com/clovapi/switcher/internal/discovery"
 	"github.com/clovapi/switcher/internal/profile"
 )
 
@@ -242,7 +243,7 @@ func isExternalCredentialRef(ref string) bool {
 	if trimmed == "" || !filepath.IsAbs(trimmed) {
 		return false
 	}
-	subDir, err := cfgpkg.SubscriptionDir()
+	subDir, err := config.SubscriptionDir()
 	if err != nil || strings.TrimSpace(subDir) == "" {
 		return true
 	}
@@ -282,7 +283,7 @@ func routeBackendToUI(backend profile.DerivedRouteBackend) UIRouteBackend {
 }
 
 func storeToUI(s *profile.Store) LoadResult {
-	path, _ := cfgpkg.ProfilesPath()
+	path, _ := config.ProfilesPath()
 	profiles := make([]UIVendor, 0, len(s.List))
 	for _, p := range s.List {
 		if strings.HasPrefix(strings.TrimSpace(p.Name), "__") {
@@ -314,8 +315,9 @@ func storeToUI(s *profile.Store) LoadResult {
 	}
 }
 
-// LoadProfiles loads and normalizes profiles.json for the desktop UI.
+// LoadProfiles automatically syncs local configs/credentials and loads profiles.json for the UI.
 func LoadProfiles() LoadResult {
+	SyncLocalSources()
 	s, err := profile.WithLockedDesktopStore(func(s *profile.Store) (bool, error) {
 		return profile.EnsureDefaultOllamaProfile(s), nil
 	})
@@ -396,6 +398,9 @@ func SaveProfiles(input SaveInput) SaveResult {
 			}
 		}
 		profile.NormalizeDesktopStore(current)
+		if !autoSyncDisabled() {
+			discovery.ReconcileAfterUserSave(current, discovery.Options{DisableLocalHTTP: true})
+		}
 		after, err := json.Marshal(current)
 		if err != nil {
 			return false, err

@@ -296,6 +296,7 @@ type ModelListResult struct {
 // ListModels returns the configured unified local gateway model surface across
 // all providers. It intentionally omits upstream URLs and upstream model names.
 func ListModels() ModelListResult {
+	SyncLocalSources()
 	s, err := profile.LoadDesktop()
 	if err != nil {
 		return ModelListResult{OK: false, Error: err.Error()}

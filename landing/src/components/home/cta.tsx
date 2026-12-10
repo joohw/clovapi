@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { FaApple, FaWindows } from "react-icons/fa";
-import { ArrowUpRight } from "lucide-react";
+import { FaApple, FaGithub, FaWindows } from "react-icons/fa";
+import { BookOpen } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
   actionButtonPrimaryClass,
@@ -19,7 +19,7 @@ export function HomeCta() {
   const { mac, windows } = getDesktopDownloadUrls();
 
   return (
-    <section id="download" className="relative z-[1] border-t border-border/60 px-5 py-14 sm:px-6 md:py-20">
+    <section id="download" className="relative z-[1] px-5 py-14 sm:px-6 md:py-20">
       <div className="mx-auto max-w-4xl rounded-xl border border-border/80 bg-card px-6 py-10 text-center sm:px-10 sm:py-14">
         <h2
           className={
@@ -50,12 +50,12 @@ export function HomeCta() {
             {t("home.downloadWindows")}
           </a>
           <Link href={localizedPath("/blog", language)} className={actionButtonSecondaryClass}>
+            <BookOpen className="size-4 shrink-0" aria-hidden />
             {english ? "Read Articles" : "技术文章"}
-            <ArrowUpRight className="size-4 shrink-0" aria-hidden />
           </Link>
           <a href={GITHUB_REPO_URL} target="_blank" rel="noopener noreferrer" className={actionButtonSecondaryClass}>
+            <FaGithub className="size-4 shrink-0" aria-hidden />
             {t("home.ctaGithub")}
-            <ArrowUpRight className="size-4 shrink-0" aria-hidden />
           </a>
         </div>
       </div>

@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowUpRight, Check, Copy } from "lucide-react";
+import { Check, Copy, Terminal } from "lucide-react";
+import { FaGithub } from "react-icons/fa";
 import { ClientDownloadButtons } from "@/components/home/client-download-buttons";
 import { useToast } from "@/components/ui/toast-provider";
 import { GITHUB_REPO_URL } from "@/lib/site";
@@ -42,12 +43,13 @@ const COMPLETE_WORKFLOW: RenderedWorkflowLine[] = WORKFLOW_LINES.map((line, sour
   text: line.text,
 }));
 
-function renderCommand(command: string) {
+function renderCommand(command: string, showCursor = false) {
   const lines = command.split("\n");
   return lines.map((line, lineIdx) => {
     const tokens = line.match(/"[^"]*"|'[^']*'|\s+|[^\s]+/g) ?? [line];
     let wordIndex = -1;
     let previousWord = "";
+    const isLastLine = lineIdx === lines.length - 1;
 
     return (
       <span key={`${lineIdx}-${line}`} className="block">
@@ -80,6 +82,12 @@ function renderCommand(command: string) {
             </span>
           );
         })}
+        {showCursor && isLastLine ? (
+          <span
+            className="ml-0.5 inline-block h-[0.95em] w-px align-middle bg-foreground motion-safe:animate-pulse"
+            aria-hidden
+          />
+        ) : null}
       </span>
     );
   });
@@ -230,10 +238,10 @@ export function HomeHero() {
               href={GITHUB_REPO_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex h-11 min-h-11 items-center justify-center gap-1.5 rounded-lg border border-border bg-transparent px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted/70 sm:px-5"
+              className="inline-flex h-11 min-h-11 items-center justify-center gap-2 rounded-lg border border-border bg-transparent px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted/70 sm:px-5"
             >
+              <FaGithub className="size-4 shrink-0" aria-hidden />
               {t("home.ctaGithub")}
-              <ArrowUpRight className="size-4" aria-hidden />
             </a>
           </div>
 
@@ -266,7 +274,8 @@ export function HomeHero() {
               <span className={styles.terminalDot} />
               <span className={styles.terminalDot} />
             </div>
-            <span className="ml-3 text-xs font-medium text-muted-foreground">
+            <span className="ml-3 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+              <Terminal className="size-3.5" aria-hidden />
               clovapi / {t("home.quickStart")}
             </span>
             <button
@@ -285,45 +294,68 @@ export function HomeHero() {
 
           <div className="grid lg:min-h-[34rem] lg:grid-cols-[minmax(0,1fr)_20rem]">
             <div
-              className="min-w-0 space-y-3 overflow-x-auto p-5 font-mono text-[0.8rem] leading-[1.7] sm:p-6 sm:text-[0.83rem] lg:border-r lg:border-border/80"
+              className="min-w-0 overflow-x-auto p-5 font-mono text-[0.8rem] leading-[1.7] sm:p-6 sm:text-[0.83rem] lg:border-r lg:border-border/80"
               aria-label={english ? "Animated clovapi gateway CLI workflow" : "clovapi 统一网关工作流示例"}
             >
-              {renderedLines.map((line, index) => {
-                const sourceLine = WORKFLOW_LINES[line.sourceIndex];
-                const isTyping =
-                  line.prompt &&
-                  index === renderedLines.length - 1 &&
-                  line.text.length < sourceLine.text.length;
+              <div className="grid">
+                {/* Invisible full-workflow layer reserves exact height across all breakpoints to prevent layout shift */}
+                <div
+                  className="pointer-events-none invisible col-start-1 row-start-1 select-none space-y-3"
+                  aria-hidden
+                >
+                  {COMPLETE_WORKFLOW.map((line) => (
+                    <div key={`spacer-${line.sourceIndex}`} className="flex gap-2.5">
+                      {line.prompt ? (
+                        <>
+                          <span className="shrink-0">$</span>
+                          <code className="min-w-0 whitespace-pre">{renderCommand(line.text)}</code>
+                        </>
+                      ) : (
+                        <>
+                          <span className="shrink-0">›</span>
+                          <code className="min-w-0 whitespace-pre-wrap break-words">
+                            {renderOutput(line.text)}
+                          </code>
+                        </>
+                      )}
+                    </div>
+                  ))}
+                </div>
 
-                return (
-                  <div
-                    key={line.sourceIndex}
-                    className="flex gap-2.5 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-1 motion-safe:duration-300"
-                  >
-                    {line.prompt ? (
-                      <>
-                        <span className="shrink-0 select-none text-muted-foreground">$</span>
-                        <code className="min-w-0 whitespace-pre">
-                          {renderCommand(line.text)}
-                          {isTyping ? (
-                            <span
-                              className="ml-0.5 inline-block h-[1em] w-px translate-y-[0.12em] bg-foreground motion-safe:animate-pulse"
-                              aria-hidden
-                            />
-                          ) : null}
-                        </code>
-                      </>
-                    ) : (
-                      <>
-                        <span className="shrink-0 select-none text-muted-foreground/60">›</span>
-                        <code className="min-w-0 whitespace-pre-wrap break-words">
-                          {renderOutput(line.text)}
-                        </code>
-                      </>
-                    )}
-                  </div>
-                );
-              })}
+                {/* Live animated terminal lines */}
+                <div className="col-start-1 row-start-1 space-y-3">
+                  {renderedLines.map((line, index) => {
+                    const sourceLine = WORKFLOW_LINES[line.sourceIndex];
+                    const isTyping =
+                      line.prompt &&
+                      index === renderedLines.length - 1 &&
+                      line.text.length < sourceLine.text.length;
+
+                    return (
+                      <div
+                        key={line.sourceIndex}
+                        className="flex gap-2.5 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-200"
+                      >
+                        {line.prompt ? (
+                          <>
+                            <span className="shrink-0 select-none text-muted-foreground">$</span>
+                            <code className="min-w-0 whitespace-pre">
+                              {renderCommand(line.text, isTyping)}
+                            </code>
+                          </>
+                        ) : (
+                          <>
+                            <span className="shrink-0 select-none text-muted-foreground/60">›</span>
+                            <code className="min-w-0 whitespace-pre-wrap break-words">
+                              {renderOutput(line.text)}
+                            </code>
+                          </>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
 
             <aside className="border-t border-border/80 p-5 sm:p-6 lg:border-t-0">
@@ -331,7 +363,7 @@ export function HomeHero() {
                 <p className="text-xs font-semibold text-foreground">
                   {english ? "Unified Gateway" : "统一本地网关"}
                 </p>
-                <span className="inline-flex items-center gap-1.5 text-xs text-foreground">
+                <span className="inline-flex min-w-[4.5rem] items-center justify-end gap-1.5 text-xs text-foreground">
                   <span
                     className={`size-1.5 rounded-full transition-colors duration-500 ${
                       proxyRunning

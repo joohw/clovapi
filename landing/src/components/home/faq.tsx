@@ -11,7 +11,7 @@ export function HomeFaq() {
   const items = FAQ_ITEMS[language];
 
   return (
-    <section id="faq" className="relative z-[1] border-t border-border/60 px-5 py-14 sm:px-6 md:py-20">
+    <section id="faq" className="relative z-[1] px-5 py-14 sm:px-6 md:py-20">
       <div className="mx-auto grid max-w-6xl gap-8 lg:grid-cols-[1fr_2fr] lg:gap-12">
         <div>
           <h2

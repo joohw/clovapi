@@ -1,14 +1,22 @@
 "use client";
 
+import {
+  Blocks,
+  Database,
+  GitBranch,
+  KeyRound,
+  Layers,
+  Waypoints,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-const FEATURE_KEYS = [
-  "gateway",
-  "presets",
-  "transcoding",
-  "failover",
-  "oauthOllama",
-  "privacyLogs",
+const FEATURE_ITEMS = [
+  { key: "gateway", Icon: Waypoints },
+  { key: "presets", Icon: Blocks },
+  { key: "transcoding", Icon: Layers },
+  { key: "failover", Icon: GitBranch },
+  { key: "oauthOllama", Icon: KeyRound },
+  { key: "privacyLogs", Icon: Database },
 ] as const;
 
 export function HomeFeatures() {
@@ -16,7 +24,7 @@ export function HomeFeatures() {
   const english = i18n.language.startsWith("en");
 
   return (
-    <section id="features" className="relative z-[1] border-t border-border/60 px-5 py-14 sm:px-6 md:py-20">
+    <section id="features" className="relative z-[1] px-5 py-14 sm:px-6 md:py-20">
       <div className="mx-auto max-w-6xl">
         <h2
           className={
@@ -38,7 +46,7 @@ export function HomeFeatures() {
         </p>
 
         <div className="mt-10 grid grid-cols-1 gap-px overflow-hidden rounded-lg border border-border/70 bg-border/70 sm:grid-cols-2 lg:grid-cols-3">
-          {FEATURE_KEYS.map((key) => (
+          {FEATURE_ITEMS.map(({ key, Icon }) => (
             <div
               key={key}
               className="bg-background p-6 transition-colors hover:bg-muted/25 sm:p-7"
@@ -46,17 +54,20 @@ export function HomeFeatures() {
               <h3
                 className={
                   english
-                    ? "text-base font-semibold tracking-[-0.01em] text-foreground"
-                    : "text-base font-semibold tracking-[0.01em] text-foreground"
+                    ? "flex items-center gap-2.5 text-base font-semibold tracking-[-0.01em] text-foreground"
+                    : "flex items-center gap-2.5 text-base font-semibold tracking-[0.01em] text-foreground"
                 }
               >
-                {t(`home.features.${key}.title`)}
+                <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-md border border-border/70 bg-muted/40 text-foreground">
+                  <Icon className="size-3.5" aria-hidden />
+                </span>
+                <span>{t(`home.features.${key}.title`)}</span>
               </h3>
               <p
                 className={
                   english
-                    ? "mt-2.5 text-sm leading-[1.65] tracking-[0em] text-muted-foreground"
-                    : "mt-2.5 text-sm leading-[1.82] tracking-[0.01em] text-muted-foreground"
+                    ? "mt-3 text-sm leading-[1.65] tracking-[0em] text-muted-foreground"
+                    : "mt-3 text-sm leading-[1.82] tracking-[0.01em] text-muted-foreground"
                 }
               >
                 {t(`home.features.${key}.description`)}

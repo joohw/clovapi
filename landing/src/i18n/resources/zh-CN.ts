@@ -14,23 +14,25 @@ const zhCN = {
   home: {
     title: "本地统一 AI API 网关",
     subtitle:
-      "将 12+ 内置供应商预设、自定义 API、Claude / Codex OAuth 订阅与本地 Ollama 聚合到 http://127.0.0.1:27483/v1，内置双向协议转换与优先级故障转移。",
+      "将 12+ 内置供应商预设、自定义 API、Claude / Codex OAuth 订阅与本地 Ollama 聚合到 http://127.0.0.1:27483/v1，支持精确路由与优先级故障转移。",
     quickStart: "快速开始",
     quickStartHint: "启动本地网关，将任意工具指向 http://127.0.0.1:27483/v1。",
     useCaseAlt: "clovapi 桌面端展示多供应商配置、统一本地网关与 SQLite 请求日志",
     copy: "复制",
     copySuccess: "命令已复制到剪贴板",
     copyFailed: "复制失败",
-    apiStyles: "四协议双向转换",
-    apiStylesSubtitle:
-      "客户端按惯用协议发请求，clovapi 在本地完成流式 SSE、工具调用、推理字段与 token 用量的双向桥接。",
     featuresTitle: "极简、轻量、完全本地",
     featuresSubtitle:
-      "没有云端中转与账号门槛，一个统一网关覆盖多供应商管理、协议适配与日志排查。",
+      "没有云端中转与账号门槛，一个统一网关覆盖多供应商管理、故障转移与本地日志排查。",
     devFirstTitle: "开发者优先的设计",
     devFirstSubtitle:
-      "不隐藏状态，不造专有黑盒。纯 JSON 配置、结构化 --json CLI 输出、内置 Web 控制台与可导出的 SQLite 日志全部服务于日常开发排查。",
+      "不隐藏状态，不造专有黑盒。无头网关可轻松嵌入 Agent 应用，配合纯 JSON 配置、--json CLI 与可导出的 SQLite 日志。",
     devFirstItems: {
+      embeddable: {
+        title: "轻松嵌入 Agent 应用",
+        description:
+          "单一无头 Go 二进制即可随桌面或 CLI Agent 一起分发拉起，把多供应商接入、OAuth 订阅与故障转移封装进本地 /v1 入口，应用侧零适配成本。",
+      },
       plainConfig: {
         title: "可读的 profiles.json 单一配置源",
         description:
@@ -40,11 +42,6 @@ const zhCN = {
         title: "CLI 与 --json 自动化优先",
         description:
           "新增配置前自动探测连通性；status、health、profiles test 与 logs list 均支持 --json 输出，方便接入脚本、Agent 或 CI 自检。",
-      },
-      sharedState: {
-        title: "CLI、Web UI 与桌面端共享状态",
-        description:
-          "运行 clovapi serve 即可打开「供应商 / 调用日志 / 系统日志 / 设置」四栏浏览器管理台，与「Clov API代理」桌面端读写同一份本地状态。",
       },
       sqliteExport: {
         title: "SQLite 持久化与 JSONL 一键导出",
@@ -64,9 +61,9 @@ const zhCN = {
           "内置 OpenAI、Anthropic、Gemini、DeepSeek、Kimi、智谱 GLM、火山方舟、Qwen、OpenRouter、SiliconFlow、Groq、xAI 与自定义接口。",
       },
       transcoding: {
-        title: "双向协议转换",
+        title: "全客户端协议兼容",
         description:
-          "在 OpenAI Chat、OpenAI Responses、Anthropic Messages 与 Gemini 间双向转换，完整保留流式输出、工具调用、推理过程与用量统计。",
+          "直接承接 OpenAI Chat、Responses、Anthropic Messages 与 Gemini 客户端请求，工具无需修改代码即可共用同一套上游后端。",
       },
       failover: {
         title: "优先级故障转移",
@@ -90,32 +87,6 @@ const zhCN = {
     ctaSubtitle:
       "下载「Clov API代理」桌面客户端，或运行 npm i -g @clovapi/cli 与 clovapi serve 在浏览器中管理全部供应商。",
     ctaGithub: "查看 GitHub",
-    apiStyleItems: {
-      chatCompletions: {
-        title: "OpenAI Chat Completions",
-        endpoint: "POST http://127.0.0.1:27483/v1/chat/completions",
-        description:
-          "兼容绝大多数编辑器、Agent 与 SDK，支持 provider/model 精确路由与流式 SSE 响应。",
-      },
-      openaiResponses: {
-        title: "OpenAI Responses",
-        endpoint: "POST http://127.0.0.1:27483/v1/responses",
-        description:
-          "支持现代 OpenAI 客户端及 Codex 订阅工作流，自动双向映射工具调用与推理输出。",
-      },
-      anthropicMessages: {
-        title: "Anthropic Messages",
-        endpoint: "POST http://127.0.0.1:27483/v1/messages",
-        description:
-          "直接适配 Claude Code 等 Anthropic 客户端，可无缝转发至任意 OpenAI 或 Gemini 风格上游。",
-      },
-      gemini: {
-        title: "Google Gemini",
-        endpoint: "POST http://127.0.0.1:27483/v1beta/models/{model}:generateContent",
-        description:
-          "原生承接 Gemini generateContent 与 streamGenerateContent 请求，并可转换到任意已配置后端。",
-      },
-    },
     footerTagline: "本地统一 AI API 网关",
     footerCopyright: "(c) 2026 clovapi",
   },

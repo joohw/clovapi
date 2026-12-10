@@ -1,25 +1,29 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Copy } from "lucide-react";
+import { Blocks, Check, Copy, Database, FileJson2, Terminal } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/components/ui/toast-provider";
 
 const PILLARS = [
   {
+    key: "embeddable",
+    Icon: Blocks,
+    snippet: "clovapi proxy start --port 27483",
+  },
+  {
     key: "plainConfig",
+    Icon: FileJson2,
     snippet: "~/.config/clovapi/profiles.json",
   },
   {
     key: "scriptableCli",
+    Icon: Terminal,
     snippet: "clovapi proxy health --json",
   },
   {
-    key: "sharedState",
-    snippet: "clovapi serve",
-  },
-  {
     key: "sqliteExport",
+    Icon: Database,
     snippet: "clovapi proxy logs export --out call-logs.jsonl",
   },
 ] as const;
@@ -42,7 +46,7 @@ export function HomeDeveloperFirst() {
   }
 
   return (
-    <section id="developer-first" className="relative z-[1] border-t border-border/60 px-5 py-14 sm:px-6 md:py-20">
+    <section id="developer-first" className="relative z-[1] px-5 py-14 sm:px-6 md:py-20">
       <div className="mx-auto max-w-6xl">
         <h2
           className={
@@ -64,7 +68,7 @@ export function HomeDeveloperFirst() {
         </p>
 
         <div className="mt-10 grid grid-cols-1 gap-px overflow-hidden rounded-lg border border-border/70 bg-border/70 sm:grid-cols-2">
-          {PILLARS.map(({ key, snippet }) => (
+          {PILLARS.map(({ key, Icon, snippet }) => (
             <div
               key={key}
               className="flex flex-col justify-between bg-background p-6 transition-colors hover:bg-muted/25 sm:p-7"
@@ -73,17 +77,20 @@ export function HomeDeveloperFirst() {
                 <h3
                   className={
                     english
-                      ? "text-base font-semibold tracking-[-0.01em] text-foreground"
-                      : "text-base font-semibold tracking-[0.01em] text-foreground"
+                      ? "flex items-center gap-2.5 text-base font-semibold tracking-[-0.01em] text-foreground"
+                      : "flex items-center gap-2.5 text-base font-semibold tracking-[0.01em] text-foreground"
                   }
                 >
-                  {t(`home.devFirstItems.${key}.title`)}
+                  <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-md border border-border/70 bg-muted/40 text-foreground">
+                    <Icon className="size-3.5" aria-hidden />
+                  </span>
+                  <span>{t(`home.devFirstItems.${key}.title`)}</span>
                 </h3>
                 <p
                   className={
                     english
-                      ? "mt-2.5 text-sm leading-[1.65] tracking-[0em] text-muted-foreground"
-                      : "mt-2.5 text-sm leading-[1.82] tracking-[0.01em] text-muted-foreground"
+                      ? "mt-3 text-sm leading-[1.65] tracking-[0em] text-muted-foreground"
+                      : "mt-3 text-sm leading-[1.82] tracking-[0.01em] text-muted-foreground"
                   }
                 >
                   {t(`home.devFirstItems.${key}.description`)}

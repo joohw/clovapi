@@ -1,5 +1,4 @@
 import { notFound } from "next/navigation";
-import { HomeApiStyles } from "@/components/home/api-styles";
 import { HomeArchitecture } from "@/components/home/architecture";
 import { HomeCta } from "@/components/home/cta";
 import { HomeDeveloperFirst } from "@/components/home/developer-first";
@@ -34,7 +33,6 @@ export default async function HomePage({ params }: HomePageProps) {
       <HomeHero />
       <HomeArchitecture />
       <HomeFeatures />
-      <HomeApiStyles />
       <HomeDeveloperFirst />
       <HomeCta />
       <HomeFaq />

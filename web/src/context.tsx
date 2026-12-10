@@ -4,19 +4,76 @@ import type { ManagementAPI, ModelListItem, Preset, ProfilesLoadResult, ProxySta
 import { normalizeConfiguration, proxyAddresses, type Configuration } from './domain';
 import { Button } from './components/ui/button';
 
-type Locale = 'zh' | 'en';
+export type Locale = 'zh' | 'en';
+export type LocalePreference = 'system' | Locale;
+export type Theme = 'light' | 'dark' | 'system';
 type Toast = { id: number; message: string; error?: boolean };
+
 export function checked<T extends { ok?: boolean; error?: string }>(result: T): T {
   if (!result.ok) throw new Error(result.error || 'Request failed');
   return result;
 }
 
+function readStoredLocale(): LocalePreference {
+  try {
+    const raw = localStorage.getItem('clovapi-locale');
+    if (raw === 'zh' || raw === 'en' || raw === 'system') return raw;
+  } catch {}
+  return 'system';
+}
+
+function readStoredTheme(): Theme {
+  try {
+    const raw = localStorage.getItem('clovapi-theme');
+    if (raw === 'light' || raw === 'dark' || raw === 'system') return raw;
+  } catch {}
+  return 'system';
+}
+
+function resolveSystemLocale(): Locale {
+  if (typeof navigator === 'undefined') return 'zh';
+  return navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en';
+}
+
 function useAppState(api: ManagementAPI, info: Info) {
-  const [locale, setLocaleState] = useState<Locale>(() => {
-    try { return localStorage.getItem('clovapi-locale') === 'en' ? 'en' : 'zh'; } catch { return 'zh'; }
-  });
+  const [localePreference, setLocalePrefState] = useState<LocalePreference>(readStoredLocale);
+  const [theme, setThemeState] = useState<Theme>(readStoredTheme);
+  const [systemDark, setSystemDark] = useState<boolean>(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-color-scheme: dark)').matches
+      : false,
+  );
+
+  const locale: Locale = localePreference === 'system' ? resolveSystemLocale() : localePreference;
+  const resolvedTheme: 'light' | 'dark' = theme === 'system' ? (systemDark ? 'dark' : 'light') : theme;
+
   const tr = useCallback((zh: string, en: string) => locale === 'zh' ? zh : en, [locale]);
-  const setLocale = (value: Locale) => { setLocaleState(value); try { localStorage.setItem('clovapi-locale', value); } catch {} };
+
+  const setLocalePreference = (value: LocalePreference) => {
+    setLocalePrefState(value);
+    try { localStorage.setItem('clovapi-locale', value); } catch {}
+  };
+  const setLocale = (value: Locale) => setLocalePreference(value);
+
+  const setTheme = (value: Theme) => {
+    setThemeState(value);
+    try { localStorage.setItem('clovapi-theme', value); } catch {}
+  };
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (event: MediaQueryListEvent) => setSystemDark(event.matches);
+    setSystemDark(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', resolvedTheme === 'dark');
+    document.documentElement.style.colorScheme = resolvedTheme;
+  }, [resolvedTheme]);
+
   const [config, setConfig] = useState<Configuration>(normalizeConfiguration({}));
   const [models, setModels] = useState<ModelListItem[]>([]);
   const [gatewayUrl, setGatewayUrl] = useState('');
@@ -96,7 +153,12 @@ function useAppState(api: ManagementAPI, info: Info) {
     try { await navigator.clipboard.writeText(text); notify(tr('已复制', 'Copied to clipboard')); }
     catch { notify(tr('复制失败，请手动选择复制', 'Could not copy. Select and copy the text manually.'), true); }
   };
-  return { api, info, locale, setLocale, tr, config, models, gatewayUrl, presets, status, subscriptions, loading, error, toast, setToast, busy, run, refresh, mutate, notify, copy };
+  return {
+    api, info,
+    locale, localePreference, setLocale, setLocalePreference,
+    theme, resolvedTheme, setTheme,
+    tr, config, models, gatewayUrl, presets, status, subscriptions, loading, error, toast, setToast, busy, run, refresh, mutate, notify, copy,
+  };
 }
 
 type AppState = ReturnType<typeof useAppState>;

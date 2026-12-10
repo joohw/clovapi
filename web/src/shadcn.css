@@ -59,3 +59,25 @@
   --ring: #52525b;
   color-scheme: light;
 }
+
+.dark {
+  --background: #09090b;
+  --foreground: #fafafa;
+  --card: #111113;
+  --card-foreground: #fafafa;
+  --popover: #111113;
+  --popover-foreground: #fafafa;
+  --primary: #fafafa;
+  --primary-foreground: #18181b;
+  --secondary: #1c1c20;
+  --secondary-foreground: #e4e4e7;
+  --muted: #18181b;
+  --muted-foreground: #a1a1aa;
+  --accent: #27272a;
+  --accent-foreground: #fafafa;
+  --destructive: oklch(0.65 0.22 25);
+  --border: #27272a;
+  --input: #3f3f46;
+  --ring: #a1a1aa;
+  color-scheme: dark;
+}

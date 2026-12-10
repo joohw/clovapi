@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
-import { Check, Copy, LoaderCircle, X, Inbox, Code2, Sparkles, Server, Plug, type LucideIcon } from 'lucide-react';
+import { Check, Copy, LoaderCircle, X, Inbox } from 'lucide-react';
 import { useApp } from '../context';
 import { Button as ShadcnButton } from '@/components/ui/button';
 
@@ -14,11 +14,91 @@ export function CopyButton({ value, label }: { value: string; label?: string }) 
   const { copy, tr } = useApp();
   return <IconButton label={label || tr('复制', 'Copy')} onClick={() => void copy(value)}><Copy size={14} /></IconButton>;
 }
-const icons: Record<string, LucideIcon> = { codex: Code2, 'claude-code': Sparkles, ollama: Server, custom: Plug };
-export function ProviderIcon({ id, small = false }: { id: string; small?: boolean }) {
-  const Icon = icons[id] || icons.custom;
-  return <span className={`provider-icon ${small ? 'small' : ''}`}><Icon size={small ? 16 : 20} aria-hidden="true" /></span>;
+
+const exactVendorIcons: Record<string, string> = {
+  codex: '/apiicons/chatgpt.svg',
+  'claude-code': '/apiicons/anthropic.svg',
+  ollama: '/apiicons/ollama.svg',
+  custom: '/apiicons/custom-api.svg',
+  openai: '/apiicons/openai.svg',
+  anthropic: '/apiicons/anthropic.svg',
+  gemini: '/apiicons/google.svg',
+  deepseek: '/apiicons/deepseek.svg',
+  kimi: '/apiicons/moonshotai.svg',
+  glm: '/apiicons/zhipuai.svg',
+  ark: '/apiicons/bytedance-seed.svg',
+  qwen: '/apiicons/alibaba.svg',
+  openrouter: '/apiicons/openrouter.svg',
+  siliconflow: '/apiicons/siliconflow.svg',
+  groq: '/apiicons/groq.svg',
+  xai: '/apiicons/xai.svg',
+};
+
+const aliasVendorIcons: [string, string][] = [
+  ['codex', '/apiicons/chatgpt.svg'],
+  ['chatgpt', '/apiicons/chatgpt.svg'],
+  ['claude', '/apiicons/anthropic.svg'],
+  ['anthropic', '/apiicons/anthropic.svg'],
+  ['openai', '/apiicons/openai.svg'],
+  ['gemini', '/apiicons/google.svg'],
+  ['google', '/apiicons/google.svg'],
+  ['deepseek', '/apiicons/deepseek.svg'],
+  ['kimi', '/apiicons/moonshotai.svg'],
+  ['moonshot', '/apiicons/moonshotai.svg'],
+  ['zhipu', '/apiicons/zhipuai.svg'],
+  ['glm', '/apiicons/zhipuai.svg'],
+  ['volcengine', '/apiicons/bytedance-seed.svg'],
+  ['bytedance', '/apiicons/bytedance-seed.svg'],
+  ['doubao', '/apiicons/bytedance-seed.svg'],
+  ['ark', '/apiicons/bytedance-seed.svg'],
+  ['qwen', '/apiicons/alibaba.svg'],
+  ['dashscope', '/apiicons/alibaba.svg'],
+  ['alibaba', '/apiicons/alibaba.svg'],
+  ['openrouter', '/apiicons/openrouter.svg'],
+  ['siliconflow', '/apiicons/siliconflow.svg'],
+  ['groq', '/apiicons/groq.svg'],
+  ['xai', '/apiicons/xai.svg'],
+  ['grok', '/apiicons/xai.svg'],
+  ['ollama', '/apiicons/ollama.svg'],
+  ['mistral', '/apiicons/mistral.svg'],
+  ['nvidia', '/apiicons/nvidia.svg'],
+  ['minimax', '/apiicons/minimax.svg'],
+  ['together', '/apiicons/togetherai.svg'],
+  ['azure', '/apiicons/azure.svg'],
+  ['perplexity', '/apiicons/perplexity.svg'],
+  ['fireworks', '/apiicons/fireworks-ai.svg'],
+  ['cerebras', '/apiicons/cerebras.svg'],
+  ['stepfun', '/apiicons/stepfun.svg'],
+  ['huggingface', '/apiicons/huggingface.svg'],
+  ['baidu', '/apiicons/baidu.svg'],
+  ['qianfan', '/apiicons/baidu.svg'],
+];
+
+export function resolveVendorIcon(id: string): string {
+  const key = id.trim().toLowerCase();
+  if (exactVendorIcons[key]) return exactVendorIcons[key];
+  for (const [token, src] of aliasVendorIcons) {
+    if (key.includes(token)) return src;
+  }
+  return '/apiicons/custom-api.svg';
 }
+
+export function ProviderIcon({ id, small = false }: { id: string; small?: boolean }) {
+  const src = resolveVendorIcon(id);
+  return (
+    <span className={`provider-icon ${small ? 'small' : ''} ${id}`}>
+      <span
+        className="vendor-icon-glyph"
+        style={{
+          maskImage: `url(${src})`,
+          WebkitMaskImage: `url(${src})`,
+        }}
+        aria-hidden="true"
+      />
+    </span>
+  );
+}
+
 export function ProviderName({ id, fallback }: { id: string; fallback?: string }) {
   return <>{({
     codex: 'Codex',

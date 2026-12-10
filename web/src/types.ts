@@ -239,6 +239,8 @@ export type SubscriptionAccount = {
   id: string;
   providerId: string;
   label: string;
+  accountName?: string;
+  email?: string;
   credentialRef: string;
   status?: string;
   plan?: string;

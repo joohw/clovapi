@@ -1,19 +1,23 @@
-export const pages = ['models', 'providers', 'call-logs', 'system-logs', 'settings'] as const;
+export const pages = ['providers', 'call-logs', 'system-logs', 'settings'] as const;
 export type Page = typeof pages[number];
 
 function knownPage(value: string): Page | null {
+  if (value === 'models') return 'providers';
   return pages.find(page => page === value) ?? null;
 }
 
 export function resolveRoute(location: Pick<Location, 'pathname' | 'search' | 'hash'>): { page: Page | null; canonicalHref?: string } {
   if (location.pathname === '/') {
-    const legacyPage = knownPage(location.hash.slice(1));
-    const page = legacyPage ?? 'models';
+    const hashValue = location.hash.slice(1);
+    const legacyPage = knownPage(hashValue);
+    const page = legacyPage ?? 'providers';
     return { page, canonicalHref: `/${page}${location.search}${legacyPage ? '' : location.hash}` };
   }
-  if (location.pathname.endsWith('/')) {
-    const page = knownPage(location.pathname.slice(1, -1));
-    return page ? { page, canonicalHref: `/${page}${location.search}${location.hash}` } : { page: null };
+  const trimmed = location.pathname.endsWith('/') ? location.pathname.slice(1, -1) : location.pathname.slice(1);
+  const page = knownPage(trimmed);
+  if (!page) return { page: null };
+  if (location.pathname !== `/${page}`) {
+    return { page, canonicalHref: `/${page}${location.search}${location.hash}` };
   }
-  return { page: knownPage(location.pathname.slice(1)) };
+  return { page };
 }

@@ -27,8 +27,8 @@ func main() {
 func newRoot() *cobra.Command {
 	root := &cobra.Command{
 		Use:   "clovapi",
-		Short: "Local API proxy for model providers",
-		Long:  fmt.Sprintf("Local API proxy for model providers\n\n%s", buildinfo.Display()),
+		Short: "Lightweight unified AI API gateway & provider manager",
+		Long:  fmt.Sprintf("Unified local AI API gateway & provider manager\n\n%s", buildinfo.Display()),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return cmd.Help()
 		},
@@ -42,7 +42,7 @@ func newRoot() *cobra.Command {
 		},
 	}
 	root.CompletionOptions.DisableDefaultCmd = true
-	root.AddCommand(cmdServe(), cmdProfiles(), cmdProfilesGroup(), cmdSet(), cmdRemove(), cmdProxy(), cmdReset(), cmdAuth(), cmdShare(), cmdRelay(), cmdDesktop(), cmdVersion(), cmdUpdate(), cmdHiddenProxyDaemon())
+	root.AddCommand(cmdServe(), cmdProfiles(), cmdProfilesGroup(), cmdSet(), cmdRemove(), cmdProxy(), cmdReset(), cmdAuth(), cmdDesktop(), cmdVersion(), cmdUpdate(), cmdHiddenProxyDaemon())
 	return root
 }
 
@@ -157,11 +157,19 @@ func cmdSet() *cobra.Command {
 			fmt.Println("OK")
 
 			p := profile.Profile{
-				Name:     name,
-				APIStyle: st,
-				BaseURL:  baseURL,
-				APIKey:   apiKey,
-				Model:    model,
+				Name:         name,
+				Kind:         "api",
+				ModelAdapter: "openai-compatible",
+				APIStyle:     st,
+				BaseURL:      baseURL,
+				APIKey:       apiKey,
+				Model:        model,
+				Models: []profile.Model{{
+					ID:       model,
+					Label:    model,
+					Model:    model,
+					APIStyle: st,
+				}},
 			}
 			existed := false
 			if _, err := profile.WithLockedStore(func(s *profile.Store) (bool, error) {
@@ -257,8 +265,8 @@ func cmdProxy() *cobra.Command {
 	var port int
 	c := &cobra.Command{
 		Use:   "proxy",
-		Short: "Run and inspect the built-in local proxy core",
-		Long:  "The proxy is the headless core used by the desktop shell. It listens on /{providerId}/v1/... and infers API style from the endpoint path.",
+		Short: "Run and inspect the built-in unified local gateway",
+		Long:  "The proxy is the headless unified gateway. It serves OpenAI (/v1/chat/completions, /v1/responses), Anthropic (/v1/messages), and Gemini (/v1beta/models/...) on one local endpoint, and also supports /{providerId}/v1/... compatibility.",
 	}
 	start := &cobra.Command{
 		Use:   "start",

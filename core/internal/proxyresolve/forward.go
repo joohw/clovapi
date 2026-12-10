@@ -2,6 +2,7 @@ package proxyresolve
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/clovapi/switcher/internal/apistyle"
@@ -65,25 +66,106 @@ func ResolveForwardRoutes(store *profile.Store, providerID, modelID, ingressAPIS
 	return routes, nil
 }
 
+// ResolveUnifiedForwardRoutes resolves an aggregate gateway model identifier
+// (`provider/model` or bare `model`/alias) across all configured backends.
+func ResolveUnifiedForwardRoutes(store *profile.Store, requestedModel, ingressAPIStr string, pathSuffixHints ...string) ([]ForwardRoute, error) {
+	if store == nil {
+		return nil, fmt.Errorf("store unavailable")
+	}
+	ingress, err := apistyle.Parse(ingressAPIStr)
+	if err != nil {
+		return nil, err
+	}
+	requested := strings.TrimSpace(requestedModel)
+	if requested == "" {
+		return nil, fmt.Errorf("model is required")
+	}
+
+	resolvedProviderID, resolvedModelID, flats := store.FlatProfilesForUnifiedModel(requested)
+	if len(flats) == 0 {
+		// If the caller explicitly targeted `provider/model` and that provider
+		// is an unauthenticated subscription, surface ErrSubscriptionUpstreamNotReady.
+		if prefix, rest, hasSlash := strings.Cut(requested, "/"); hasSlash && store.HasProviderID(prefix) {
+			if _, ctxErr := ResolveIngressContext(store, strings.TrimSpace(prefix), strings.TrimSpace(rest), ingressAPIStr, pathSuffixHints...); errors.Is(ctxErr, ErrSubscriptionUpstreamNotReady) {
+				return nil, ErrSubscriptionUpstreamNotReady
+			}
+		}
+		return nil, fmt.Errorf("model %q not resolved in configured providers", requested)
+	}
+
+	var pathHint string
+	if len(pathSuffixHints) > 0 {
+		pathHint = strings.TrimSpace(pathSuffixHints[0])
+	}
+
+	routes := make([]ForwardRoute, 0, len(flats))
+	for _, flat := range flats {
+		pid := resolvedProviderID
+		mid := resolvedModelID
+		if p, m, ok := strings.Cut(strings.TrimSpace(flat.Name), "/"); ok && p != "" {
+			pid = p
+			if m != "" {
+				mid = m
+			}
+		}
+		egress := flat.APIStyle
+		if egress == "" {
+			egress = ingress
+		}
+		src := sourceFromProfile(&flat)
+		suffix := UpstreamPathSuffix(egress, src)
+		if pathHint != "" && egress == apistyle.Gemini {
+			suffix = pathHint
+		}
+		ctx := IngressContext{
+			ProviderID:   pid,
+			ModelID:      mid,
+			IngressStyle: ingress,
+			EgressStyle:  egress,
+			PathSuffix:   suffix,
+		}
+		if route, ok := forwardRouteFromFlat(ctx, flat); ok {
+			routes = append(routes, route)
+		}
+	}
+	if len(routes) == 0 {
+		return nil, ErrBindingResolutionLost
+	}
+	return routes, nil
+}
+
 func forwardRouteFromFlat(ctx IngressContext, flat profile.Profile) (ForwardRoute, bool) {
 	effModel := strings.TrimSpace(flat.Model)
 	if effModel == "" {
 		return ForwardRoute{}, false
 	}
+	egress := flat.APIStyle
+	if egress == "" {
+		egress = ctx.EgressStyle
+	}
+	src := sourceFromProfile(&flat)
+	suffix := ctx.PathSuffix
+	if suffix == "" || egress != ctx.EgressStyle {
+		suffix = UpstreamPathSuffix(egress, src)
+	}
+	providerID := ctx.ProviderID
+	if p, _, ok := strings.Cut(strings.TrimSpace(flat.Name), "/"); ok && p != "" {
+		providerID = p
+	}
 	return ForwardRoute{
-		ProviderID:     ctx.ProviderID,
+		ProviderID:     providerID,
 		ModelID:        ctx.ModelID,
 		BackendID:      strings.TrimSpace(flat.RouteBackendID),
 		SourceType:     strings.TrimSpace(flat.RouteSourceType),
 		SourceID:       strings.TrimSpace(flat.RouteSourceID),
 		SourceLabel:    strings.TrimSpace(flat.RouteSourceLabel),
 		IngressStyle:   ctx.IngressStyle,
-		EgressStyle:    ctx.EgressStyle,
+		EgressStyle:    egress,
 		EffectiveModel: effModel,
-		Source:         sourceFromProfile(&flat),
+		Source:         src,
 		APIKey:         strings.TrimSpace(flat.APIKey),
 		AccountID:      strings.TrimSpace(flat.AccountID),
 		BaseNormalized: NormalizeBaseURL(flat.BaseURL),
-		UpstreamURL:    JoinURL(NormalizeBaseURL(flat.BaseURL), UpstreamPathSuffix(flat.APIStyle, sourceFromProfile(&flat))),
+		UpstreamURL:    JoinURL(NormalizeBaseURL(flat.BaseURL), suffix),
 	}, true
 }

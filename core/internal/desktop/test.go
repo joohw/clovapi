@@ -132,7 +132,7 @@ func TestProviderModel(providerID, modelID string, portOverride int) TestResult 
 		}
 	}
 
-	if !provider.IsFixedProviderID(providerID) {
+	if !s.HasProviderID(providerID) {
 		return TestResult{
 			OK: false, Passed: false, Summary: "Test failed",
 			Error: fmt.Sprintf("unsupported provider: %s", providerID),
@@ -147,12 +147,12 @@ func TestProviderModel(providerID, modelID string, portOverride int) TestResult 
 		}
 	}
 
-	pathModelID, modelWire := profile.ResolveWireModelForIngress(hit, modelID)
-	// Match the health check's host: a proxy bound to a specific LAN address
-	// does not also listen on loopback.
-	baseURL := provider.BuildProxyIngressBaseURL(proxyTestClientHost(proxyCfg.Host), proxyCfg.Port, providerID)
+	pathModelID, _ := profile.ResolveWireModelForIngress(hit, modelID)
+	// Probe via the unified gateway (/v1) using the canonical provider/model id.
+	baseURL := provider.BuildUnifiedProxyBaseURL(proxyTestClientHost(proxyCfg.Host), proxyCfg.Port)
+	unifiedModel := providerID + "/" + pathModelID
 
-	if err := testclient.ProbeToolRoundTrip(baseURL, baseURL, defaultModelTestAPIKey, modelWire); err != nil {
+	if err := testclient.ProbeToolRoundTrip(baseURL, baseURL, defaultModelTestAPIKey, unifiedModel); err != nil {
 		return TestResult{
 			OK: true, Passed: false, Summary: "Test failed",
 			Text:  fmt.Sprintf("connectivity probe failed: %v", err),
@@ -161,6 +161,6 @@ func TestProviderModel(providerID, modelID string, portOverride int) TestResult 
 	}
 	return TestResult{
 		OK: true, Passed: true, Summary: "Test passed",
-		Text: fmt.Sprintf("Local proxy probe passed for %s/%s (%s): responses + message.", providerID, pathModelID, modelWire),
+		Text: fmt.Sprintf("Unified gateway probe passed for %s: responses + message.", unifiedModel),
 	}
 }

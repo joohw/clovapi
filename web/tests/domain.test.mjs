@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeConfiguration, saveModel, reorderAccounts, removeAccount, parseProxyAddress, proxyAddresses } from '../src/domain.ts';
+import { normalizeConfiguration, saveModel, reorderAccounts, removeAccount, parseProxyAddress, proxyAddresses, providerSlug, providerId, upsertVendor, removeVendor } from '../src/domain.ts';
 
 const model = { id: 'stable', label: 'Model', model: 'upstream', apiStyle: 'chat', apiKey: 'preserved-key', baseUrl: 'https://example.com/v1' };
 function configuration() {
@@ -77,3 +77,27 @@ test('proxy display falls back to runtime host and port, then core defaults', ()
     running: true, host: '127.0.0.1', port: 27483, config: { host: '0.0.0.0', port: 3000 },
   }), { listenAddress: '0.0.0.0:3000', baseUrl: 'http://127.0.0.1:27483' });
 });
+
+test('named API providers derive deterministic slugs and preserve routes on edit/delete', () => {
+  assert.equal(providerSlug('Custom API'), 'custom');
+  assert.equal(providerSlug('DeepSeek'), 'deepseek');
+  assert.equal(providerSlug('OpenRouter'), 'openrouter');
+  assert.equal(providerSlug('Volcengine Ark'), 'volcengine-ark');
+  assert.equal(providerId({ name: 'DeepSeek', kind: 'api', localProvider: '', subscriptionProviderId: '', modelAdapter: 'openai-compatible', baseUrl: '', apiKey: '', models: [] }), 'deepseek');
+
+  let cfg = configuration();
+  cfg = upsertVendor(cfg, {
+    name: 'DeepSeek', kind: 'api', localProvider: '', subscriptionProviderId: '',
+    modelAdapter: 'openai-compatible', apiStyle: 'chat', baseUrl: 'https://api.deepseek.com/v1', apiKey: 'sk-ds', models: [],
+  });
+  assert.equal(cfg.profiles.some(p => p.name === 'DeepSeek'), true);
+  cfg = upsertVendor(cfg, {
+    name: 'DeepSeek Official', kind: 'api', localProvider: '', subscriptionProviderId: '',
+    modelAdapter: 'openai-compatible', apiStyle: 'chat', baseUrl: 'https://api.deepseek.com/v1', apiKey: 'sk-ds-2', models: [],
+  }, 'DeepSeek');
+  assert.equal(cfg.profiles.some(p => p.name === 'DeepSeek'), false);
+  assert.equal(cfg.profiles.some(p => p.name === 'DeepSeek Official'), true);
+  cfg = removeVendor(cfg, 'DeepSeek Official');
+  assert.equal(cfg.profiles.some(p => p.name === 'DeepSeek Official'), false);
+});
+

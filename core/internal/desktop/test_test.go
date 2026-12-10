@@ -62,8 +62,8 @@ func TestProviderModelUsesConfiguredProxyAddress(t *testing.T) {
 			}
 			want := []string{
 				"GET " + tc.wantBaseURL + "/health",
-				"POST " + tc.wantBaseURL + "/custom/v1/responses",
-				"POST " + tc.wantBaseURL + "/custom/v1/messages",
+				"POST " + tc.wantBaseURL + "/v1/responses",
+				"POST " + tc.wantBaseURL + "/v1/messages",
 			}
 			if !reflect.DeepEqual(requests, want) {
 				t.Fatalf("proxy requests = %q, want %q", requests, want)

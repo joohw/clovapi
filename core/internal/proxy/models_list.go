@@ -10,7 +10,12 @@ import (
 )
 
 func (s *Server) serveIngressModels(w http.ResponseWriter, r *http.Request, trace *requestTrace, ingress provider.Ingress, store *profile.Store) {
-	body := buildModelsListBody(ingress.ProviderID, ingress.ModelID, store)
+	var body string
+	if ingress.Unified {
+		body = buildAggregateModelsListBody(store)
+	} else {
+		body = buildModelsListBody(ingress.ProviderID, ingress.ModelID, store)
+	}
 	trace.setUpstreamResponse(http.StatusOK, http.Header{"Content-Type": []string{"application/json"}}, []byte(body))
 	w.Header().Set("content-type", "application/json")
 	w.WriteHeader(http.StatusOK)
@@ -30,23 +35,44 @@ func buildModelsListBody(providerID, modelID string, store *profile.Store) strin
 
 func buildAggregateModelsListBody(store *profile.Store) string {
 	rows := make([]map[string]string, 0)
-	if store != nil {
-		for _, p := range store.List {
-			if strings.HasPrefix(strings.TrimSpace(p.Name), "__") {
-				continue
-			}
-			providerID := strings.TrimSpace(profile.ProviderIDFromStoreProfile(p))
-			if providerID == "" {
-				continue
-			}
-			ids := vendorModelIDs(providerID, "", store)
-			for _, id := range ids {
-				rows = append(rows, map[string]string{
-					"id":       id,
-					"object":   "model",
-					"owned_by": "clovapi:" + providerID,
-				})
-			}
+	if store == nil {
+		return marshalModelsList(rows)
+	}
+	seen := map[string]bool{}
+	add := func(providerID, modelID string) {
+		providerID = strings.TrimSpace(providerID)
+		modelID = strings.TrimSpace(modelID)
+		if providerID == "" || modelID == "" {
+			return
+		}
+		unified := providerID + "/" + modelID
+		key := strings.ToLower(unified)
+		if seen[key] {
+			return
+		}
+		seen[key] = true
+		rows = append(rows, map[string]string{
+			"id":       unified,
+			"object":   "model",
+			"owned_by": "clovapi:" + providerID,
+		})
+	}
+	for _, backend := range store.DerivedRouteBackends() {
+		if !backend.Enabled {
+			continue
+		}
+		add(backend.ProviderID, backend.ModelID)
+	}
+	for _, p := range store.List {
+		if strings.HasPrefix(strings.TrimSpace(p.Name), "__") {
+			continue
+		}
+		providerID := strings.TrimSpace(profile.ProviderIDFromStoreProfile(p))
+		if providerID == "" {
+			continue
+		}
+		if len(p.Models) == 0 && strings.TrimSpace(p.Model) != "" {
+			add(providerID, p.Model)
 		}
 	}
 	return marshalModelsList(rows)
@@ -70,7 +96,7 @@ func vendorModelIDs(providerID, modelID string, store *profile.Store) []string {
 	}
 	if store != nil {
 		for _, p := range store.List {
-			if profile.ProviderIDFromStoreProfile(p) != strings.TrimSpace(providerID) {
+			if !strings.EqualFold(profile.ProviderIDFromStoreProfile(p), strings.TrimSpace(providerID)) {
 				continue
 			}
 			for i, raw := range p.Models {

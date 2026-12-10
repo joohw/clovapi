@@ -1,8 +1,6 @@
 name: release-switcher
 
-# Core CLI release only (GoReleaser, R2 CLI, npm) — v* tags or manual dispatch.
-# Platform and Landing are deployed by Cloudflare Workers Builds on main;
-# the browser UI remains embedded in the Go binary.
+# Core CLI & embedded Web UI release (GoReleaser, npm) — v* tags or manual dispatch.
 on:
   push:
     tags:
@@ -133,59 +131,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: goreleaser release --clean --config .goreleaser.yaml
-
-      - name: Decide R2 publish
-        id: r2_gate
-        if: steps.existing_cli_release.outputs.complete != 'true'
-        working-directory: .
-        run: |
-          if [ -n "${{ secrets.R2_ACCOUNT_ID }}" ] && [ -n "${{ secrets.R2_ACCESS_KEY_ID }}" ] && [ -n "${{ secrets.R2_SECRET_ACCESS_KEY }}" ] && [ -n "${{ secrets.R2_BUCKET }}" ]; then
-            echo "publish=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "publish=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Resolve release tag
-        id: release_tag
-        if: ${{ steps.r2_gate.outputs.publish == 'true' }}
-        working-directory: .
-        env:
-          RELEASE_INPUT_VERSION: ${{ github.event.inputs.version }}
-        run: |
-          set -euo pipefail
-          if [[ "${GITHUB_REF_NAME:-}" == v* ]]; then
-            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
-          elif [[ -n "${RELEASE_INPUT_VERSION:-}" ]]; then
-            echo "tag=v${RELEASE_INPUT_VERSION}" >> "$GITHUB_OUTPUT"
-          else
-            echo "tag=" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Setup Python
-        if: ${{ steps.r2_gate.outputs.publish == 'true' && steps.release_tag.outputs.tag != '' }}
-        uses: actions/setup-python@v6
-        with:
-          python-version: "3.x"
-
-      - name: Install awscli
-        if: ${{ steps.r2_gate.outputs.publish == 'true' && steps.release_tag.outputs.tag != '' }}
-        run: pip install --upgrade awscli
-
-      - name: Upload CLI artifacts to Cloudflare R2
-        if: ${{ steps.r2_gate.outputs.publish == 'true' && steps.release_tag.outputs.tag != '' }}
-        working-directory: .
-        env:
-          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          R2_SESSION_TOKEN: ${{ secrets.R2_SESSION_TOKEN }}
-          R2_BUCKET: ${{ secrets.R2_BUCKET }}
-          R2_ARTIFACT_PREFIX: ${{ secrets.R2_ARTIFACT_PREFIX }}
-        run: |
-          set -euo pipefail
-          chmod +x scripts/r2-publish.sh
-          ./scripts/r2-publish.sh cli --tag "${{ steps.release_tag.outputs.tag }}" --dist core/dist
-          ./scripts/r2-publish.sh install-sh --file landing/public/install.sh
 
   npm:
     runs-on: ubuntu-latest

@@ -331,6 +331,7 @@ export type Vendor = {
   localProvider: string;
   subscriptionProviderId: string;
   modelAdapter: ModelAdapterId;
+  apiStyle?: string;
   baseUrl: string;
   apiKey: string;
   usageQuery?: VendorUsageQuery;
@@ -340,10 +341,10 @@ export type Vendor = {
 
 export type Preset = {
   id: string;
-  apiName: string;
+  name: string;
   baseUrl: string;
   apiStyle: string;
-  defaultModel: string;
+  defaultModel?: string;
   modelAdapter?: ModelAdapterId;
 };
 
@@ -378,6 +379,7 @@ export type ModelListItem = {
   vendorKind: VendorKind;
   providerId: string;
   modelId: string;
+  unifiedModelId?: string;
   label: string;
   apiStyle: string;
   proxyBaseUrl?: string;
@@ -386,6 +388,7 @@ export type ModelListItem = {
 export type ModelListResult = {
   ok?: boolean;
   error?: string;
+  gatewayUrl?: string;
   models?: ModelListItem[];
 };
 
@@ -394,5 +397,6 @@ export type ModelAdaptersResult = {
   error?: string;
   adapters?: ModelAdapterDef[];
   providers?: ProviderDef[];
+  presets?: Preset[];
   fixedProviderIds?: string[];
 };

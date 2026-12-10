@@ -113,13 +113,22 @@ func TestShouldUseCallLogRoutesProbesToSystemLog(t *testing.T) {
 		t.Fatal("POST messages should stay in call log")
 	}
 
-	invalidPost, _ := http.NewRequest(http.MethodPost, "http://127.0.0.1:27483/v1/messages", nil)
+	unifiedPost, _ := http.NewRequest(http.MethodPost, "http://127.0.0.1:27483/v1/messages", nil)
+	unifiedIngress, unifiedOK := provider.ParseProxyIngressPath(unifiedPost.URL.Path)
+	if !unifiedOK || !unifiedIngress.Unified {
+		t.Fatal("unified /v1/messages must parse as unified ingress")
+	}
+	if !shouldUseCallLog(unifiedPost, unifiedIngress, unifiedOK) {
+		t.Fatal("POST on unified /v1 path should be recorded in call log")
+	}
+
+	invalidPost, _ := http.NewRequest(http.MethodPost, "http://127.0.0.1:27483/unknown/nope", nil)
 	invalidIngress, invalidOK := provider.ParseProxyIngressPath(invalidPost.URL.Path)
 	if invalidOK {
-		t.Fatal("host-level /v1/messages must not parse as ingress")
+		t.Fatal("unknown /unknown/nope must not parse as ingress")
 	}
 	if shouldUseCallLog(invalidPost, invalidIngress, invalidOK) {
-		t.Fatal("POST on invalid host-level /v1 path should skip call log")
+		t.Fatal("POST on invalid path should skip call log")
 	}
 }
 

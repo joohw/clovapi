@@ -53,8 +53,11 @@ func TestListModelsUsesPublicModelIDsOnly(t *testing.T) {
 	if item.ProviderID != provider.CustomAPIProviderID || item.ModelID != "public-gpt" {
 		t.Fatalf("unexpected model item: %+v", item)
 	}
-	if item.ProxyBaseURL != "http://127.0.0.1:28888/custom/v1" {
+	if item.ProxyBaseURL != "http://127.0.0.1:28888/v1" {
 		t.Fatalf("proxy base URL = %q", item.ProxyBaseURL)
+	}
+	if item.UnifiedModelID != "custom/public-gpt" {
+		t.Fatalf("unifiedModelId = %q", item.UnifiedModelID)
 	}
 	body, err := json.Marshal(result)
 	if err != nil {

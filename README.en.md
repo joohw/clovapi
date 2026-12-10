@@ -1,74 +1,51 @@
 # clovapi
 
-clovapi is a shared model API network. Create one platform API key to discover and call models that are currently online through a unified OpenAI-compatible API. Consumers do not need to install the CLI, configure an upstream, or contribute capacity first.
+A minimalist, lightweight, high-speed local unified AI API gateway and multi-provider manager.
 
-Users with authorized model resources can run the clovapi CLI as a contribution node. Upstream URLs and credentials remain on the node; the platform receives available model IDs and relays requests and streaming responses over the node's outbound connection.
+Aggregate OpenAI, Anthropic, Google Gemini, DeepSeek, Kimi, GLM, Ark, Qwen, OpenRouter, SiliconFlow, Groq, xAI, Claude/Codex OAuth subscriptions, and local Ollama into **one local gateway endpoint**:
 
-Agent CLI configuration switching and management now live in [clovagent](https://github.com/joohw/clovagent).
-
-## Features
-
-- One platform API key for online shared models.
-- Model discovery through `/v1/models` and calls through `/v1/chat/completions` or `/v1/responses`.
-- Direct consumer access without contributing a resource first.
-- Contribution nodes with automatic model sync, daily limits, pause, and disconnect controls.
-- Node-side OpenAI, Anthropic, and Gemini protocol adaptation without uploading upstream credentials.
+- **Unified OpenAI Base URL**: `http://127.0.0.1:27483/v1` (`/v1/models`, `/v1/chat/completions`, `/v1/responses`)
+- **Unified Anthropic / Gemini Root**: `http://127.0.0.1:27483` (`/v1/messages`, `/v1beta/models/{model}:generateContent`)
+- **Cross-Protocol Transcoding**: Call with OpenAI Chat, OpenAI Responses, Anthropic Messages, or Gemini format regardless of upstream protocol (including streaming SSE, tool calls, reasoning, and token usage).
+- **Exact Routing & Failover**: Pass `provider/model` (e.g. `deepseek/deepseek-chat`, `openrouter/anthropic/claude-sonnet-4`) for deterministic routing, or a bare model name for priority-ordered failover across providers.
 
 ## Quick Start
 
-```bash
-curl https://api.clovapi.com/v1/models \
-  -H "Authorization: Bearer YOUR_CONSUMER_API_KEY"
-```
+### 1. Build & Launch Web Console
 
 ```bash
-curl https://api.clovapi.com/v1/chat/completions \
-  -H "Authorization: Bearer YOUR_CONSUMER_API_KEY" \
+npm ci --prefix web
+npm run build
+./core/clovapi serve   # Windows: .\core\clovapi.exe serve
+```
+
+Open `http://127.0.0.1:27484`, add a provider from built-in presets, paste your API key to sync models, and copy the unified Base URL + model IDs into any client.
+
+### 2. CLI Usage
+
+```bash
+clovapi add --name DeepSeek --api-style chat --base-url https://api.deepseek.com/v1 --api-key sk-... --model deepseek-chat
+clovapi proxy start
+
+curl http://127.0.0.1:27483/v1/models
+curl http://127.0.0.1:27483/v1/chat/completions \
   -H "Content-Type: application/json" \
-  -d '{"model":"MODEL_FROM_LIST","messages":[{"role":"user","content":"Hello"}]}'
+  -d '{"model":"deepseek/deepseek-chat","messages":[{"role":"user","content":"Hello"}]}'
 ```
-
-To contribute a model resource you are authorized to share:
-
-```bash
-npm i -g @clovapi/cli
-clovapi share start --key YOUR_CLI_CONNECTION_KEY
-```
-
-The local proxy remains available as the contribution node's execution and protocol bridge and as an advanced standalone mode.
 
 ## Layout
 
 | Directory | Role |
 | --- | --- |
-| `core/` | Go CLI, contribution-node runtime, protocol bridge, and relay core |
+| `core/` | Go unified API gateway, CLI, protocol bridge, and embedded web admin server |
 | `npm/` | npm launcher package (`@clovapi/cli`) |
-| `web/` | React + Vite browser management UI |
-| `landing/` | clovapi.com site on Workers Static Assets |
-| `platform/` | Cloudflare Worker platform API, D1 control plane, and Durable Object relay |
-
-The platform no longer requires a VPS in the target architecture. See the
-[Cloudflare migration plan](docs/cloudflare-migration.md) for the service split,
-state ownership and cutover verification checklist.
+| `web/` | Minimalist React + Vite browser management UI |
 
 ## Development
 
-Run `npm ci --prefix web` and `npm run dev` at the repository root, then open http://127.0.0.1:31873. Run `npm run check:web` to check the UI. See [web/README.md](web/README.md) for lifecycle and build details.
-
 ```bash
-cd core
-go test ./...
+npm run dev          # Vite HMR + Go watcher (http://127.0.0.1:31873)
+npm run check:web    # Web typecheck + tests
+npm run check:core   # Go unit tests (go -C core test ./...)
+npm run build        # Build web assets + embed into core binary
 ```
-
-Run the Cloudflare target independently with `npm ci --prefix platform`,
-`npm run check:platform`, and `npm run dev:platform`. Use `dev` for ongoing work;
-merging and pushing to `main` triggers Cloudflare Workers Builds to deploy both
-production Workers. Non-production builds are disabled, so `dev` does not
-create a preview deployment. There is no GitHub Actions deployment, manual
-approval gate, or repository `CLOUDFLARE_API_TOKEN`. The Platform release
-validates configuration, applies D1 migrations, and deploys the Worker; the
-Landing release builds with the production API origin and deploys static assets
-onto Worker Routes over the existing DNS records. Runtime secrets remain only
-in Cloudflare. Direct Wrangler deployment remains available for rollback. The
-former VPS deployment remains only as `npm run deploy:legacy-vps` during the
-rollback window.

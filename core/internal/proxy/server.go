@@ -86,6 +86,7 @@ func NewServer(cfg profile.ProxyConfig) *Server {
 	mux.HandleFunc("/__debug/resolve-route", s.handleDebugResolveRoute)
 	mux.HandleFunc("/__debug/shutdown", s.handleDebugShutdown)
 	mux.HandleFunc("/v1/models", s.handleAggregateModels)
+	mux.HandleFunc("/models", s.handleAggregateModels)
 	mux.HandleFunc("/", s.handleProxy)
 	s.Server = &http.Server{Addr: cfg.Host + ":" + strconv.Itoa(cfg.Port), Handler: mux}
 	return s
@@ -348,8 +349,34 @@ func (s *Server) handleDebugResolveRoute(w http.ResponseWriter, r *http.Request)
 	providerID := strings.TrimSpace(q.Get("provider_id"))
 	modelID := strings.TrimSpace(q.Get("model_id"))
 	ingressStyle := strings.TrimSpace(q.Get("ingress_style"))
-	if providerID == "" || modelID == "" || ingressStyle == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "require provider_id model_id ingress_style query params"})
+	if modelID == "" || ingressStyle == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "require model_id and ingress_style query params"})
+		return
+	}
+	if providerID == "" {
+		routes, err := proxyresolve.ResolveUnifiedForwardRoutes(store, modelID, ingressStyle)
+		if err != nil {
+			status := http.StatusBadRequest
+			if errors.Is(err, proxyresolve.ErrSubscriptionUpstreamNotReady) {
+				status = http.StatusConflict
+				writeJSON(w, status, map[string]string{"error": "subscription upstream requires Desktop auth wiring"})
+				return
+			}
+			writeJSON(w, status, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"unified": true,
+			"routes":  len(routes),
+			"primary": map[string]any{
+				"provider_id":    routes[0].ProviderID,
+				"model_id":       routes[0].ModelID,
+				"ingress_style":  routes[0].IngressStyle,
+				"egress_style":   routes[0].EgressStyle,
+				"upstream_model": routes[0].EffectiveModel,
+				"upstream_url":   routes[0].UpstreamURL,
+			},
+		})
 		return
 	}
 	ctx, err := proxyresolve.ResolveIngressContext(store, providerID, modelID, ingressStyle)
@@ -641,7 +668,7 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request) {
 	r.Body = io.NopCloser(bytes.NewReader(payload))
 
 	if !pathOK {
-		msg := "invalid path; use /{providerId}/v1/messages, /{providerId}/v1/responses, or /{providerId}/v1/chat/completions"
+		msg := "invalid path; use /v1/chat/completions, /v1/responses, /v1/messages, or /{providerId}/v1/..."
 		trace.setError(msg)
 		logProxyProbeIfNeeded(r, trace, pathOK, http.StatusNotFound, msg)
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": msg})
@@ -654,7 +681,7 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to load profiles.json"})
 			return
 		}
-		if strings.TrimSpace(ingress.ModelID) == "" {
+		if !ingress.Unified && strings.TrimSpace(ingress.ModelID) == "" {
 			ingress.ModelID = defaultModelIDForProvider(store, ingress.ProviderID)
 		}
 		s.serveIngressModels(w, r, trace, ingress, store)
@@ -685,7 +712,12 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	routes, err := proxyresolve.ResolveForwardRoutes(store, ingress.ProviderID, ingress.ModelID, ingress.APIStyle)
+	var routes []proxyresolve.ForwardRoute
+	if ingress.Unified {
+		routes, err = proxyresolve.ResolveUnifiedForwardRoutes(store, ingress.ModelID, ingress.APIStyle, ingress.PathSuffix)
+	} else {
+		routes, err = proxyresolve.ResolveForwardRoutes(store, ingress.ProviderID, ingress.ModelID, ingress.APIStyle)
+	}
 	if err != nil {
 		if errors.Is(err, proxyresolve.ErrSubscriptionUpstreamNotReady) {
 			trace.setError("subscription upstream requires Desktop auth wiring")

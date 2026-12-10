@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { initializeAPI, type Info } from './api';
-import type { ManagementAPI, ModelListItem, ProfilesLoadResult, ProxyStatusResult, SubscriptionItem } from './types';
-import { normalizeConfiguration, type Configuration } from './domain';
+import type { ManagementAPI, ModelListItem, Preset, ProfilesLoadResult, ProxyStatusResult, SubscriptionItem } from './types';
+import { normalizeConfiguration, proxyAddresses, type Configuration } from './domain';
 import { Button } from './components/ui/button';
 
 type Locale = 'zh' | 'en';
@@ -19,6 +19,8 @@ function useAppState(api: ManagementAPI, info: Info) {
   const setLocale = (value: Locale) => { setLocaleState(value); try { localStorage.setItem('clovapi-locale', value); } catch {} };
   const [config, setConfig] = useState<Configuration>(normalizeConfiguration({}));
   const [models, setModels] = useState<ModelListItem[]>([]);
+  const [gatewayUrl, setGatewayUrl] = useState('');
+  const [presets, setPresets] = useState<Preset[]>([]);
   const [status, setStatus] = useState<ProxyStatusResult>({});
   const [subscriptions, setSubscriptions] = useState<SubscriptionItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -35,10 +37,20 @@ function useAppState(api: ManagementAPI, info: Info) {
   const refresh = useCallback((): Promise<void> => {
     if (refreshing.current) return refreshing.current;
     refreshing.current = (async () => {
-      const [profiles, modelList, proxy, auth] = await Promise.all([api.profilesLoad(), api.profilesModels(), api.proxyStatus(), api.authStatus()]);
+      const [profiles, modelList, proxy, auth, catalog] = await Promise.all([
+        api.profilesLoad(),
+        api.profilesModels(),
+        api.proxyStatus(),
+        api.authStatus(),
+        api.profilesCatalog().catch(() => ({ presets: [] as Preset[] })),
+      ]);
       setConfig(normalizeConfiguration(checked(profiles)));
-      setModels(checked(modelList).models || []);
-      setStatus(checked(proxy));
+      const checkedModels = checked(modelList);
+      setModels(checkedModels.models || []);
+      const proxyResult = checked(proxy);
+      setStatus(proxyResult);
+      setGatewayUrl(checkedModels.gatewayUrl || `${proxyAddresses(proxyResult).baseUrl}/v1`);
+      if (catalog.presets?.length) setPresets(catalog.presets);
       setSubscriptions(checked(auth).items || []);
       setError('');
     })().catch(error => { setError(error.message); throw error; }).finally(() => { refreshing.current = null; setLoading(false); });
@@ -72,7 +84,9 @@ function useAppState(api: ManagementAPI, info: Info) {
         subscriptionAccounts: changed.subscriptionAccounts, routeBackends: changed.routeBackends,
       }));
       setConfig(normalizeConfiguration(saved));
-      setModels(checked(await api.profilesModels()).models || []);
+      const checkedModels = checked(await api.profilesModels());
+      setModels(checkedModels.models || []);
+      if (checkedModels.gatewayUrl) setGatewayUrl(checkedModels.gatewayUrl);
     });
     mutationTail.current = next;
     return next;
@@ -82,7 +96,7 @@ function useAppState(api: ManagementAPI, info: Info) {
     try { await navigator.clipboard.writeText(text); notify(tr('已复制', 'Copied to clipboard')); }
     catch { notify(tr('复制失败，请手动选择复制', 'Could not copy. Select and copy the text manually.'), true); }
   };
-  return { api, info, locale, setLocale, tr, config, models, status, subscriptions, loading, error, toast, setToast, busy, run, refresh, mutate, notify, copy };
+  return { api, info, locale, setLocale, tr, config, models, gatewayUrl, presets, status, subscriptions, loading, error, toast, setToast, busy, run, refresh, mutate, notify, copy };
 }
 
 type AppState = ReturnType<typeof useAppState>;

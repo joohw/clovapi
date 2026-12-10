@@ -276,24 +276,25 @@ type ListModelsResult struct {
 }
 
 type ModelListItem struct {
-	VendorName   string `json:"vendorName"`
-	VendorKind   string `json:"vendorKind"`
-	ProviderID   string `json:"providerId"`
-	ModelID      string `json:"modelId"`
-	Label        string `json:"label"`
-	APIStyle     string `json:"apiStyle"`
-	ProxyBaseURL string `json:"proxyBaseUrl,omitempty"`
+	VendorName     string `json:"vendorName"`
+	VendorKind     string `json:"vendorKind"`
+	ProviderID     string `json:"providerId"`
+	ModelID        string `json:"modelId"`
+	UnifiedModelID string `json:"unifiedModelId"`
+	Label          string `json:"label"`
+	APIStyle       string `json:"apiStyle"`
+	ProxyBaseURL   string `json:"proxyBaseUrl,omitempty"`
 }
 
 type ModelListResult struct {
-	OK     bool            `json:"ok"`
-	Models []ModelListItem `json:"models,omitempty"`
-	Error  string          `json:"error,omitempty"`
+	OK           bool            `json:"ok"`
+	GatewayURL   string          `json:"gatewayUrl,omitempty"`
+	Models       []ModelListItem `json:"models,omitempty"`
+	Error        string          `json:"error,omitempty"`
 }
 
-// ListModels returns the configured local proxy model surface across providers.
-// It intentionally omits upstream URLs and upstream model names; callers should
-// treat model IDs as the public local-proxy IDs exposed by clovapi.
+// ListModels returns the configured unified local gateway model surface across
+// all providers. It intentionally omits upstream URLs and upstream model names.
 func ListModels() ModelListResult {
 	s, err := profile.LoadDesktop()
 	if err != nil {
@@ -310,7 +311,27 @@ func ListModels() ModelListResult {
 	if host == "" {
 		host = profile.DefaultProxyHost
 	}
+	proxyBaseURL := provider.BuildUnifiedProxyBaseURL(host, port)
 	items := make([]ModelListItem, 0)
+	seen := map[string]bool{}
+	appendModel := func(vendorName, vendorKind, providerID string, model profile.Model) {
+		unifiedID := providerID + "/" + model.ID
+		key := strings.ToLower(unifiedID)
+		if seen[key] {
+			return
+		}
+		seen[key] = true
+		items = append(items, ModelListItem{
+			VendorName:     vendorName,
+			VendorKind:     vendorKind,
+			ProviderID:     providerID,
+			ModelID:        model.ID,
+			UnifiedModelID: unifiedID,
+			Label:          firstDisplayLabel(model.Label, model.ID),
+			APIStyle:       string(model.APIStyle),
+			ProxyBaseURL:   proxyBaseURL,
+		})
+	}
 	for _, vendor := range s.List {
 		if strings.HasPrefix(strings.TrimSpace(vendor.Name), "__") {
 			continue
@@ -322,7 +343,6 @@ func ListModels() ModelListResult {
 		if providerID == "" {
 			continue
 		}
-		proxyBaseURL := fmt.Sprintf("http://%s:%d/%s/v1", host, port, providerID)
 		models := vendor.Models
 		if len(models) == 0 && strings.TrimSpace(vendor.Model) != "" {
 			models = []profile.Model{{
@@ -333,19 +353,23 @@ func ListModels() ModelListResult {
 			}}
 		}
 		for i, raw := range models {
-			model := profile.NormalizeModelEntry(raw, i)
-			items = append(items, ModelListItem{
-				VendorName:   vendor.Name,
-				VendorKind:   vendor.Kind,
-				ProviderID:   providerID,
-				ModelID:      model.ID,
-				Label:        firstDisplayLabel(model.Label, model.ID),
-				APIStyle:     string(model.APIStyle),
-				ProxyBaseURL: proxyBaseURL,
-			})
+			appendModel(vendor.Name, vendor.Kind, providerID, profile.NormalizeModelEntry(raw, i))
 		}
 	}
-	return ModelListResult{OK: true, Models: items}
+	for _, account := range s.Subscriptions {
+		pid := strings.TrimSpace(account.ProviderID)
+		if pid == "" || !subscriptionCredentialUsable(pid, account.CredentialRef) {
+			continue
+		}
+		vendorName := provider.VendorNameFromProviderID(pid)
+		if vendorName == "" {
+			vendorName = account.Label
+		}
+		for i, raw := range account.Models {
+			appendModel(vendorName, "subscription", pid, profile.NormalizeModelEntry(raw, i))
+		}
+	}
+	return ModelListResult{OK: true, GatewayURL: proxyBaseURL, Models: items}
 }
 
 func profileUsableForModelList(s *profile.Store, vendor profile.Profile) bool {
@@ -476,10 +500,32 @@ func modelsURLCandidates(baseURL string) []string {
 	if base == "" {
 		return nil
 	}
-	if strings.HasSuffix(strings.ToLower(base), "/v1") {
-		return []string{base + "/models"}
+	lower := strings.ToLower(base)
+	for _, suffix := range []string{"/v1", "/v1beta", "/v2", "/v3", "/v4"} {
+		if strings.HasSuffix(lower, suffix) {
+			return []string{base + "/models"}
+		}
 	}
 	return []string{base + "/v1/models", base + "/models"}
+}
+
+func vendorModelFetchHeaders(vendor profile.Profile, defaultStyle string) map[string]string {
+	key := strings.TrimSpace(vendor.APIKey)
+	if key == "" {
+		return nil
+	}
+	lowerBase := strings.ToLower(strings.TrimSpace(vendor.BaseURL))
+	style := strings.ToLower(strings.TrimSpace(defaultStyle))
+	if style == "gemini" || strings.Contains(lowerBase, "generativelanguage.googleapis.com") {
+		return map[string]string{"x-goog-api-key": key}
+	}
+	if strings.Contains(lowerBase, "anthropic.com") {
+		return map[string]string{
+			"x-api-key":         key,
+			"anthropic-version": "2023-06-01",
+		}
+	}
+	return authHeaders(key)
 }
 
 func modelRowString(row map[string]any, keys ...string) string {
@@ -524,6 +570,9 @@ func parseOpenAIModels(body []byte, defaultStyle string) ([]profile.Model, error
 			continue
 		}
 		modelID := modelRowString(row, "id", "model", "slug", "name")
+		if strings.HasPrefix(modelID, "models/") && strings.EqualFold(strings.TrimSpace(defaultStyle), "gemini") {
+			modelID = strings.TrimPrefix(modelID, "models/")
+		}
 		if modelID == "" {
 			continue
 		}
@@ -639,10 +688,21 @@ func normalizeClaudeSubscriptionModelLabels(models []profile.Model) []profile.Mo
 }
 
 func fetchOpenAICompatibleModels(vendor profile.Profile, defaultStyle string) ([]profile.Model, string, error) {
-	headers := authHeaders(vendor.APIKey)
+	headers := vendorModelFetchHeaders(vendor, defaultStyle)
 	var lastErr error
 	for _, url := range modelsURLCandidates(vendor.BaseURL) {
 		body, err := httpGetJSON(url, headers)
+		if err != nil && strings.EqualFold(strings.TrimSpace(defaultStyle), "message") && strings.TrimSpace(vendor.APIKey) != "" {
+			if _, hasXAPIKey := headers["x-api-key"]; !hasXAPIKey {
+				altHeaders := map[string]string{
+					"x-api-key":         strings.TrimSpace(vendor.APIKey),
+					"anthropic-version": "2023-06-01",
+				}
+				if altBody, altErr := httpGetJSON(url, altHeaders); altErr == nil {
+					body, err = altBody, nil
+				}
+			}
+		}
 		if err != nil {
 			lastErr = err
 			continue
@@ -938,12 +998,15 @@ func ListVendorModelsWithCredential(vendorName, credentialRef string) ListModels
 	if adapterID == "" {
 		adapterID = "openai-compatible"
 	}
-	defaultStyle := "chat"
+	defaultStyle := string(vendor.APIStyle)
+	if strings.TrimSpace(defaultStyle) == "" {
+		defaultStyle = "chat"
+	}
 	switch adapterID {
 	case "manual":
 		return ListModelsResult{OK: false, Error: "手动维护供应商不支持自动拉取模型"}
 	case "openai-compatible":
-		defaultStyle = "chat"
+		// preserve vendor.APIStyle when configured; fallback to chat
 	case "ollama":
 		defaultStyle = "chat"
 	case "subscription":
@@ -1038,11 +1101,12 @@ type VendorCatalogResult struct {
 	OK               bool                `json:"ok"`
 	FixedProviderIDs []string            `json:"fixedProviderIds,omitempty"`
 	Providers        []UIProviderDef     `json:"providers,omitempty"`
+	Presets          []provider.Preset   `json:"presets,omitempty"`
 	Adapters         []map[string]string `json:"adapters,omitempty"`
 	Error            string              `json:"error,omitempty"`
 }
 
-// VendorCatalog returns the fixed provider registry and model adapter catalog for the desktop UI.
+// VendorCatalog returns the provider registry, built-in presets, and model adapter catalog.
 func VendorCatalog() VendorCatalogResult {
 	defs := provider.Registry()
 	providers := make([]UIProviderDef, 0, len(defs))
@@ -1059,6 +1123,7 @@ func VendorCatalog() VendorCatalogResult {
 		OK:               true,
 		FixedProviderIDs: provider.FixedProviderIDs(),
 		Providers:        providers,
+		Presets:          provider.Presets(),
 		Adapters:         AdapterCatalog,
 	}
 }

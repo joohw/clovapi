@@ -1,39 +1,67 @@
 ---
 title: Quick start
-description: Create a platform API key, discover online models, and make your first shared-model call.
+description: Install the clovapi CLI or desktop app, add a provider, and send your first request through the unified local gateway.
 ---
 
-## 1. Create a calling credential
+## 1. Install the CLI or desktop app
 
-Sign in to the [clovapi console](/en/console) and create a Consumer API Key. This key calls shared models; it is not a contribution-node connection key.
-
-## 2. Discover available models
-
-Supply changes as nodes come online and offline. Use the console, the [public model catalog](/en/models), or call:
-
-```bash
-curl https://api.clovapi.com/v1/models \
-  -H "Authorization: Bearer YOUR_CONSUMER_API_KEY"
-```
-
-## 3. Call a shared model
-
-```bash
-curl https://api.clovapi.com/v1/chat/completions \
-  -H "Authorization: Bearer YOUR_CONSUMER_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"model":"MODEL_FROM_LIST","messages":[{"role":"user","content":"Hello"}]}'
-```
-
-`/v1/responses` and both buffered and streaming responses are also supported. Use the complete model ID returned by the model list. If no matching supply is online, clovapi does not silently substitute another model.
-
-## Optional: contribute a model
-
-Using shared models does not require the CLI. Install it only when you want to contribute an authorized model resource or use the advanced local proxy:
+Install the Go CLI globally via npm (or download the Clov API代理 Electron desktop app):
 
 ```bash
 npm i -g @clovapi/cli
-clovapi share start --key YOUR_CLI_CONNECTION_KEY
 ```
 
-Continue with [Sharing nodes](/en/docs/sharing).
+## 2. Configure a provider or launch the Web UI
+
+### Option A: Embedded browser Web UI
+
+```bash
+clovapi serve
+```
+
+Open [http://127.0.0.1:27484](http://127.0.0.1:27484) to pick from built-in presets (DeepSeek, OpenAI, Anthropic, Gemini, etc.) or sign in with Claude / Codex OAuth.
+
+### Option B: CLI setup (connectivity verified before saving)
+
+```bash
+clovapi add \
+  --name deepseek \
+  --api-style chat \
+  --base-url https://api.deepseek.com/v1 \
+  --api-key YOUR_DEEPSEEK_KEY \
+  --model deepseek-chat
+```
+
+To connect an official OAuth subscription:
+
+```bash
+clovapi auth login --provider codex
+# or
+clovapi auth login --provider claude-code
+```
+
+## 3. Start the unified local gateway
+
+```bash
+clovapi proxy start
+```
+
+The gateway listens on `http://127.0.0.1:27483` by default.
+
+## 4. Make your first request
+
+List all aggregated models across your configured providers:
+
+```bash
+curl http://127.0.0.1:27483/v1/models
+```
+
+Call a specific provider with `provider/model` routing:
+
+```bash
+curl http://127.0.0.1:27483/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{"model":"deepseek/deepseek-chat","messages":[{"role":"user","content":"Hello"}]}'
+```
+
+Continue with [Provider configuration](/en/docs/providers) and [Unified gateway & routing](/en/docs/routing).

@@ -14,13 +14,13 @@ export function BlogIndexContent({ posts, language }: BlogIndexContentProps) {
   return (
     <div className="page-wrap relative">
       <div className="site-container page-content page-content--with-bottom relative z-[1]">
-        <h1 className="text-balance text-2xl font-medium leading-relaxed tracking-[-0.015em] text-foreground">
+        <h1 className="text-balance text-2xl font-medium leading-relaxed tracking-[0.01em] text-foreground sm:text-3xl">
           {english ? "Articles" : "博客"}
         </h1>
-        <p className="mt-3 max-w-2xl text-base leading-relaxed text-muted-foreground">
+        <p className="mt-3 max-w-2xl text-base leading-[1.85] tracking-[0.015em] text-muted-foreground">
           {english
-            ? "Tutorials and posts on shared-model calls, contribution nodes, protocol conversion, and debugging."
-            : "教程和博客都在这里：共享模型调用、贡献节点、协议转换和调用调试。"}
+            ? "Tutorials and posts on the local unified AI API gateway, subscription access, protocol transcoding, and debugging."
+            : "教程和博客都在这里：本地统一 AI API 网关、订阅接入、协议转换与调用调试。"}
         </p>
 
         <div className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -30,7 +30,7 @@ export function BlogIndexContent({ posts, language }: BlogIndexContentProps) {
               href={localizedPath(blogPathname(post.slug), language)}
               className="group rounded-lg border border-border/60 bg-background p-5 transition-colors hover:border-border hover:bg-muted/20"
             >
-              <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              <span className="text-xs font-medium text-muted-foreground">
                 {post.date || (post.kind === "guide" ? (english ? "Tutorial" : "教程") : (english ? "Blog" : "博客"))}
               </span>
               <h2 className="mt-2 font-semibold text-foreground group-hover:underline">{post.title}</h2>

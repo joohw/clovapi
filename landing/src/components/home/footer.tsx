@@ -9,29 +9,38 @@ import { GITHUB_REPO_URL } from "@/lib/site";
 export function HomeFooter() {
   const pathname = usePathname();
   const language: AppLanguage = pathname.startsWith("/en") ? "en" : "zh-CN";
-
-  const githubUrl = GITHUB_REPO_URL;
+  const english = language === "en";
 
   return (
-    <footer className="relative z-[1] px-5 py-8 sm:px-6">
+    <footer className="relative z-[1] border-t border-border/60 px-5 py-8 sm:px-6">
       <div className="mx-auto flex max-w-6xl flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-xs text-muted-foreground">
+        <div className="flex items-center gap-3 text-xs text-muted-foreground">
           <Link
             href={localizedPath("/", language)}
-            className="font-semibold tracking-[0.08em] text-foreground transition-colors hover:text-muted-foreground"
+            className="font-semibold tracking-[0.1em] text-foreground transition-colors hover:text-muted-foreground"
           >
             CLOVAPI
           </Link>
-        </p>
+          <span>{english ? "Local unified AI API gateway" : "本地统一 AI API 网关"}</span>
+        </div>
 
         <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+          <Link href={localizedPath("/docs", language)} className="text-muted-foreground hover:text-foreground">
+            {english ? "Docs" : "文档"}
+          </Link>
+          <Link href={localizedPath("/models", language)} className="text-muted-foreground hover:text-foreground">
+            {english ? "Presets" : "预设与模型"}
+          </Link>
+          <Link href={localizedPath("/blog", language)} className="text-muted-foreground hover:text-foreground">
+            {english ? "Blog" : "博客"}
+          </Link>
           <Link href={localizedPath("/about", language)} className="text-muted-foreground hover:text-foreground">
-            {language === "en" ? "About" : "关于"}
+            {english ? "About" : "关于"}
           </Link>
           <Link href={localizedPath("/privacy", language)} className="text-muted-foreground hover:text-foreground">
-            {language === "en" ? "Privacy" : "隐私"}
+            {english ? "Privacy" : "隐私"}
           </Link>
-          <a href={githubUrl} target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-foreground">
+          <a href={GITHUB_REPO_URL} target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-foreground">
             GitHub
           </a>
           <a

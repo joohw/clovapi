@@ -1,22 +1,29 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ArrowUpRight, Check, Copy } from "lucide-react";
 import { ClientDownloadButtons } from "@/components/home/client-download-buttons";
+import { localizedPath } from "@/lib/seo-data";
 import styles from "@/app/page.module.css";
 
 const WORKFLOW_LINES = [
   { prompt: true, text: "npm i -g @clovapi/cli" },
-  { prompt: true, text: "clovapi auth login --provider codex" },
-  { prompt: false, text: "✓ Codex subscription connected" },
-  { prompt: true, text: "clovapi profiles add --provider custom --api-style responses --model my-model" },
-  { prompt: false, text: "✓ Profile custom saved" },
+  {
+    prompt: true,
+    text: "clovapi add --name DeepSeek --api-style chat --base-url https://api.deepseek.com/v1 --api-key sk-... --model deepseek-chat",
+  },
+  { prompt: false, text: '✓ Provider "DeepSeek" verified & saved to profiles.json' },
   { prompt: true, text: "clovapi proxy start" },
-  { prompt: false, text: "✓ Proxy listening on http://127.0.0.1:27483" },
-  { prompt: true, text: "clovapi profiles test --provider custom --model my-model --json" },
-  { prompt: false, text: '{"provider":"custom","status":"ok","model":"my-model"}' },
-  { prompt: true, text: 'curl -s "http://127.0.0.1:27483/usage?refresh=1"' },
-  { prompt: false, text: "✓ Codex · 5-hour 24% used · weekly 12% used" },
+  { prompt: false, text: "✓ Unified gateway listening on http://127.0.0.1:27483" },
+  { prompt: true, text: "curl -s http://127.0.0.1:27483/v1/models" },
+  { prompt: false, text: '{"object":"list","data":[{"id":"deepseek/deepseek-chat"},{"id":"codex/gpt-5.4"}]}' },
+  {
+    prompt: true,
+    text: 'curl -s http://127.0.0.1:27483/v1/chat/completions -H "Content-Type: application/json" -d \'{"model":"deepseek/deepseek-chat","messages":[{"role":"user","content":"Hello"}]}\'',
+  },
+  { prompt: false, text: '✓ 200 OK · routed deepseek/deepseek-chat · SSE & usage logged' },
 ] as const;
 
 type RenderedWorkflowLine = {
@@ -40,12 +47,12 @@ function renderCommand(command: string) {
     if (/^\s+$/.test(token)) return token;
 
     wordIndex += 1;
-    let className = "text-foreground/85";
+    let className = "text-foreground/80";
 
     if (wordIndex === 0) {
       className = "font-semibold text-foreground";
     } else if (token.startsWith("-")) {
-      className = "text-[#9a5f32] dark:text-[#d8a170]";
+      className = "text-muted-foreground";
     } else if (
       token.startsWith('"') ||
       token.startsWith("'") ||
@@ -53,9 +60,9 @@ function renderCommand(command: string) {
       token.startsWith("@") ||
       previousWord.startsWith("-")
     ) {
-      className = "text-[#486f7c] dark:text-[#88b3c0]";
+      className = "text-foreground/90";
     } else if (wordIndex <= 2) {
-      className = "font-medium text-[#66518a] dark:text-[#b5a0d5]";
+      className = "font-medium text-foreground";
     }
 
     previousWord = token;
@@ -71,23 +78,26 @@ function renderOutput(output: string) {
   if (output.startsWith("✓")) {
     return (
       <>
-        <span className="font-semibold text-emerald-600 dark:text-emerald-400">✓</span>
-        <span className="text-foreground/70">{output.slice(1)}</span>
+        <span className="font-semibold text-foreground">✓</span>
+        <span className="text-muted-foreground">{output.slice(1)}</span>
       </>
     );
   }
 
-  return <span className="text-[#486f7c] dark:text-[#88b3c0]">{output}</span>;
+  return <span className="text-muted-foreground">{output}</span>;
 }
 
 export function HomeHero() {
   const { t, i18n } = useTranslation();
-  const english = i18n.language.startsWith("en");
+  const language = i18n.language.startsWith("en") ? "en" : "zh-CN";
+  const english = language === "en";
   const [renderedLines, setRenderedLines] = useState<RenderedWorkflowLine[]>(COMPLETE_WORKFLOW);
   const [proxyRunning, setProxyRunning] = useState(true);
-  const [usageLoaded, setUsageLoaded] = useState(true);
+  const [routesReady, setRoutesReady] = useState(true);
+  const [copiedCli, setCopiedCli] = useState(false);
+
   const proxyStatusLabel = proxyRunning
-    ? english ? "Running" : "运行中"
+    ? english ? "Listening" : "运行中"
     : english ? "Starting" : "启动中";
 
   useEffect(() => {
@@ -101,12 +111,12 @@ export function HomeHero() {
       });
 
     async function animateWorkflow() {
-      await wait(1200);
+      await wait(1400);
 
       while (!cancelled) {
         setRenderedLines([]);
         setProxyRunning(false);
-        setUsageLoaded(false);
+        setRoutesReady(false);
         await wait(450);
         if (cancelled) return;
 
@@ -119,8 +129,8 @@ export function HomeHero() {
               { sourceIndex, prompt: true, text: "" },
             ]);
 
-            for (let length = 1; length <= line.text.length; length += 1) {
-              await wait(18);
+            for (let length = 1; length <= line.text.length; length += 2) {
+              await wait(14);
               if (cancelled) return;
               setRenderedLines((current) =>
                 current.map((item) =>
@@ -130,23 +140,28 @@ export function HomeHero() {
                 ),
               );
             }
-            await wait(320);
+            setRenderedLines((current) =>
+              current.map((item) =>
+                item.sourceIndex === sourceIndex ? { ...item, text: line.text } : item,
+              ),
+            );
+            await wait(280);
           } else {
-            await wait(260);
+            await wait(220);
             if (cancelled) return;
             setRenderedLines((current) => [
               ...current,
               { sourceIndex, prompt: false, text: line.text },
             ]);
-            if (sourceIndex === 6) setProxyRunning(true);
-            if (sourceIndex === 10) setUsageLoaded(true);
-            await wait(420);
+            if (sourceIndex === 4) setProxyRunning(true);
+            if (sourceIndex === 6) setRoutesReady(true);
+            await wait(380);
           }
 
           if (cancelled) return;
         }
 
-        await wait(3600);
+        await wait(4200);
       }
     }
 
@@ -158,19 +173,52 @@ export function HomeHero() {
     };
   }, []);
 
+  async function copyCliCommand() {
+    try {
+      await navigator.clipboard.writeText("npm i -g @clovapi/cli");
+      setCopiedCli(true);
+      setTimeout(() => setCopiedCli(false), 1800);
+    } catch {
+      // ignore clipboard error
+    }
+  }
+
   return (
-    <section className="relative z-[1] px-5 pb-14 pt-8 sm:px-6 sm:pb-20 sm:pt-10 md:pb-24 md:pt-12 lg:pt-14">
+    <section className="relative z-[1] px-5 pb-14 pt-8 sm:px-6 sm:pb-20 sm:pt-12 md:pb-24 md:pt-14">
       <div className="mx-auto max-w-6xl">
         <div className="max-w-3xl">
-          <h1 className="text-balance text-2xl font-medium leading-relaxed tracking-[-0.015em] text-foreground">
+          <h1 className="text-balance text-3xl font-medium leading-[1.35] tracking-[0.01em] text-foreground sm:text-5xl sm:leading-[1.24]">
             {t("home.title")}
           </h1>
 
-          <p className="mt-2 text-pretty text-2xl leading-relaxed tracking-[-0.015em] text-muted-foreground">
+          <p className="mt-4 text-pretty text-base leading-[1.85] tracking-[0.015em] text-muted-foreground sm:text-lg sm:leading-[1.85]">
             {t("home.subtitle")}
           </p>
 
-          <ClientDownloadButtons className="mt-7" />
+          <div className="mt-7 flex flex-wrap items-center gap-3">
+            <ClientDownloadButtons />
+            <Link
+              href={localizedPath("/models", language)}
+              className="inline-flex h-11 min-h-11 items-center justify-center gap-1.5 rounded-lg border border-border bg-transparent px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted/70 sm:px-5"
+            >
+              {english ? "Presets & Models" : "预设与模型"}
+              <ArrowUpRight className="size-4" aria-hidden />
+            </Link>
+          </div>
+
+          <div className="mt-5 flex flex-wrap items-center gap-2.5 text-xs text-muted-foreground">
+            <button
+              type="button"
+              onClick={() => void copyCliCommand()}
+              className="inline-flex items-center gap-2 rounded-md border border-border/80 bg-card px-3 py-1.5 font-mono text-xs text-foreground transition-colors hover:bg-muted/60"
+            >
+              <span>$ npm i -g @clovapi/cli</span>
+              {copiedCli ? <Check className="size-3.5" aria-hidden /> : <Copy className="size-3.5 text-muted-foreground" aria-hidden />}
+            </button>
+            <span>
+              {english ? "macOS · Windows · Linux · Go CLI + Embedded Web UI" : "支持 macOS / Windows / Linux · Go CLI 与内置 Web UI"}
+            </span>
+          </div>
         </div>
 
         <div className={`${styles.terminalCard} mt-12 sm:mt-14`}>
@@ -183,10 +231,10 @@ export function HomeHero() {
             <span className="ml-3 text-xs font-medium text-muted-foreground">clovapi / {t("home.quickStart")}</span>
           </div>
 
-          <div className="grid lg:min-h-[40rem] lg:grid-cols-[minmax(0,1fr)_18rem]">
+          <div className="grid lg:min-h-[36rem] lg:grid-cols-[minmax(0,1fr)_20rem]">
             <div
-              className="space-y-2 p-5 font-mono text-[0.8125rem] leading-relaxed sm:p-6 sm:text-sm lg:border-r lg:border-border/80"
-              aria-label={english ? "Animated clovapi command interface" : "clovapi 动态命令界面"}
+              className="space-y-2.5 p-5 font-mono text-[0.8125rem] leading-[1.7] sm:p-6 sm:text-[0.84rem] lg:border-r lg:border-border/80"
+              aria-label={english ? "Animated clovapi gateway CLI workflow" : "clovapi 统一网关工作流示例"}
             >
               {renderedLines.map((line, index) => {
                 const sourceLine = WORKFLOW_LINES[line.sourceIndex];
@@ -203,17 +251,20 @@ export function HomeHero() {
                     {line.prompt ? (
                       <>
                         <span className="shrink-0 select-none text-muted-foreground">$</span>
-                        <code className="min-w-0 break-words">
+                        <code className="min-w-0 break-all sm:break-words">
                           {renderCommand(line.text)}
                           {isTyping ? (
-                            <span className="ml-0.5 inline-block h-[1em] w-px translate-y-[0.12em] bg-foreground motion-safe:animate-pulse" aria-hidden />
+                            <span
+                              className="ml-0.5 inline-block h-[1em] w-px translate-y-[0.12em] bg-foreground motion-safe:animate-pulse"
+                              aria-hidden
+                            />
                           ) : null}
                         </code>
                       </>
                     ) : (
                       <>
-                        <span className="shrink-0 select-none text-muted-foreground/50">›</span>
-                        <code className="min-w-0 break-words">{renderOutput(line.text)}</code>
+                        <span className="shrink-0 select-none text-muted-foreground/60">›</span>
+                        <code className="min-w-0 break-all sm:break-words">{renderOutput(line.text)}</code>
                       </>
                     )}
                   </div>
@@ -223,88 +274,82 @@ export function HomeHero() {
 
             <aside className="border-t border-border/80 p-5 sm:p-6 lg:border-t-0">
               <div className="flex items-center justify-between gap-4">
-                <p className="text-[0.6875rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                  {english ? "Local proxy" : "本地代理"}
+                <p className="text-xs font-semibold text-foreground">
+                  {english ? "Unified Gateway" : "统一本地网关"}
                 </p>
                 <span className="inline-flex items-center gap-1.5 text-xs text-foreground">
                   <span
                     className={`size-1.5 rounded-full transition-colors duration-500 ${
-                      proxyRunning ? "bg-emerald-500" : "bg-amber-400 motion-safe:animate-pulse"
+                      proxyRunning ? "bg-foreground" : "bg-muted-foreground/50 motion-safe:animate-pulse"
                     }`}
                   />
                   {proxyStatusLabel}
                 </span>
               </div>
 
-              <p className="mt-4 break-all font-mono text-xs text-muted-foreground">http://127.0.0.1:27483</p>
+              <p className="mt-3 break-all font-mono text-xs text-muted-foreground">
+                http://127.0.0.1:27483/v1
+              </p>
+
               <div
                 className={`mt-5 space-y-3 border-t border-border/80 pt-5 text-xs transition-opacity duration-500 ${
                   proxyRunning ? "opacity-100" : "opacity-35"
                 }`}
               >
                 <div>
-                  <p className="font-medium text-foreground">Codex · Responses</p>
-                  <code className="mt-1 block break-all text-muted-foreground">/codex/v1/responses</code>
+                  <p className="font-medium text-foreground">OpenAI Chat</p>
+                  <code className="mt-0.5 block break-all text-muted-foreground">/v1/chat/completions</code>
                 </div>
                 <div>
-                  <p className="font-medium text-foreground">Claude · Messages</p>
-                  <code className="mt-1 block break-all text-muted-foreground">/claude-code/v1/messages</code>
+                  <p className="font-medium text-foreground">OpenAI Responses</p>
+                  <code className="mt-0.5 block break-all text-muted-foreground">/v1/responses</code>
                 </div>
                 <div>
-                  <p className="font-medium text-foreground">Custom · OpenAI</p>
-                  <code className="mt-1 block break-all text-muted-foreground">/custom/v1/chat/completions</code>
+                  <p className="font-medium text-foreground">Anthropic Messages</p>
+                  <code className="mt-0.5 block break-all text-muted-foreground">/v1/messages</code>
+                </div>
+                <div>
+                  <p className="font-medium text-foreground">Google Gemini</p>
+                  <code className="mt-0.5 block break-all text-muted-foreground">/v1beta/models/&#123;model&#125;:generateContent</code>
                 </div>
               </div>
 
               <div
-                className={`mt-6 border-t border-border/80 pt-5 transition-opacity duration-500 ${
-                  usageLoaded ? "opacity-100" : "opacity-35"
+                className={`mt-5 border-t border-border/80 pt-5 transition-opacity duration-500 ${
+                  routesReady ? "opacity-100" : "opacity-35"
                 }`}
               >
                 <div className="flex items-center justify-between gap-3">
-                  <p className="text-[0.6875rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                    {english ? "Subscription quota" : "订阅额度"}
+                  <p className="text-xs font-semibold text-foreground">
+                    {english ? "Presets & OAuth" : "预设与订阅后端"}
                   </p>
                   <span className="text-[0.6875rem] text-muted-foreground">
-                    {usageLoaded
-                      ? english ? "Updated" : "已更新"
-                      : english ? "Waiting" : "等待查询"}
+                    {routesReady ? (english ? "Ready" : "已就绪") : (english ? "Loading" : "加载中")}
                   </span>
                 </div>
 
-                <div className="mt-4 space-y-4 text-xs">
-                  <div>
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="font-medium text-foreground">{english ? "5-hour" : "5 小时"}</span>
-                      <span className="text-muted-foreground">{english ? "76% left" : "剩余 76%"}</span>
-                    </div>
-                    <div className="mt-2 h-1 overflow-hidden rounded-full bg-border/70">
-                      <div
-                        className={`h-full rounded-full bg-foreground/70 transition-[width] duration-700 ${
-                          usageLoaded ? "w-[76%]" : "w-0"
-                        }`}
-                      />
-                    </div>
+                <div className="mt-3.5 space-y-2.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-foreground">DeepSeek · Preset</span>
+                    <code className="text-[0.6875rem] text-muted-foreground">deepseek/deepseek-chat</code>
                   </div>
-                  <div>
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="font-medium text-foreground">{english ? "Weekly" : "每周"}</span>
-                      <span className="text-muted-foreground">{english ? "88% left" : "剩余 88%"}</span>
-                    </div>
-                    <div className="mt-2 h-1 overflow-hidden rounded-full bg-border/70">
-                      <div
-                        className={`h-full rounded-full bg-foreground/70 transition-[width] duration-700 ${
-                          usageLoaded ? "w-[88%]" : "w-0"
-                        }`}
-                      />
-                    </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-foreground">Claude · OAuth</span>
+                    <span className="text-muted-foreground">{english ? "Connected" : "已连接"}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-foreground">Codex · OAuth</span>
+                    <span className="text-muted-foreground">{english ? "Connected" : "已连接"}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-foreground">Ollama · Local</span>
+                    <code className="text-[0.6875rem] text-muted-foreground">127.0.0.1:11434</code>
                   </div>
                 </div>
               </div>
             </aside>
           </div>
         </div>
-
       </div>
     </section>
   );

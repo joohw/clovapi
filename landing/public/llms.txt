@@ -1,53 +1,27 @@
 # clovapi
 
-> Great models, within reach. A shared model API network with direct consumer access and optional open-source contribution nodes.
+> Minimalist, lightweight, high-speed local unified AI API gateway and multi-provider manager.
 
-clovapi lets consumers discover and call models supplied by online contribution nodes and platform capacity through one authenticated `/v1` API. Consumers do not need to install the CLI, configure an upstream, or contribute capacity first. Contributors can run the open-source CLI to connect resources they are authorized to share while keeping upstream credentials on the node.
+clovapi aggregates 12+ built-in API presets (OpenAI, Anthropic, Google Gemini, DeepSeek, Kimi, Zhipu GLM, Volcengine Ark, Qwen, OpenRouter, SiliconFlow, Groq, xAI), Custom APIs, Claude / Codex OAuth subscriptions, and local Ollama behind one unified localhost gateway.
 
-Current status:
+Key capabilities:
 
-- The console provides email verification, server-side sessions, account-scoped data, hashed consumer API credentials, online model discovery, and contribution-node controls.
-- Full API credentials are shown once when created; only a hash and display prefix are stored.
-- The model gateway, persistent contribution-node connections, request routing, streaming responses, and request-count limits are active.
-- Credit settlement and free allowance grants are not enabled. Connecting an API or staying online does not currently earn credits.
-- Platform capacity does not guarantee every model, continuous availability, or unlimited usage.
-
-Available software:
-
-The open-source clovapi CLI runs contribution nodes, stores provider profiles and upstream credentials locally, syncs available model IDs, and transcodes OpenAI, Anthropic, and Gemini-compatible API formats. Consumers do not need it. A standalone local proxy remains available as an advanced mode.
+- Unified local gateway at `http://127.0.0.1:27483/v1` (OpenAI `/v1/models`, `/v1/chat/completions`, `/v1/responses`) and `http://127.0.0.1:27483` (Anthropic `/v1/messages`, Gemini `/v1beta/models/{model}:generateContent`), plus compatibility scoped routes (`/{providerId}/v1/...`).
+- Exact `provider/model` routing (e.g. `deepseek/deepseek-chat`, `openrouter/anthropic/claude-sonnet-4`) and bare-model priority failover across enabled backends.
+- Cross-protocol bidirectional transcoding across OpenAI Chat, OpenAI Responses, Anthropic Messages, and Google Gemini (including SSE streaming, tool calls, reasoning, and token usage).
+- Local-first privacy: profiles and credentials stay in `~/.config/clovapi/profiles.json` (`%APPDATA%\clovapi\profiles.json` on Windows), with local SQLite call and system logs.
+- Available via Electron desktop app (`Clov API代理`), Go CLI (`clovapi`), and embedded browser Web UI (`clovapi serve` on `http://127.0.0.1:27484`).
 
 Useful paths:
 
 - Home: /en and /zh-CN
-- Console: /en/console and /zh-CN/console
+- Embedded Web UI & Desktop guide: /en/console and /zh-CN/console
+- Providers & Presets catalog: /en/models and /zh-CN/models
+- Documentation: /en/docs and /zh-CN/docs
 - About: /en/about and /zh-CN/about
 - Privacy: /en/privacy and /zh-CN/privacy
-- Documentation: /en/docs and /zh-CN/docs
-- Online model catalog: /en/models and /zh-CN/models
 - Articles and guides: /en/blog and /zh-CN/blog
-- Codex subscription to local API: /en/blog/codex-subscription-to-local-api
-- Local model API proxy guide: /en/blog/local-model-api-proxy
-- Debug local model API calls: /en/blog/debug-local-model-api-calls
-- Agent skill page for shared-model use and contribution: /en/skill and /zh-CN/skill
+- Agent skill page: /en/skill and /zh-CN/skill
 - Agent-readable skill source: /skill.md
 - GitHub: https://github.com/joohw/clovapi
 - npm: https://www.npmjs.com/package/@clovapi/cli
-
-Shared API:
-
-- https://clovapi.com/v1/models
-- https://clovapi.com/v1/chat/completions
-- https://clovapi.com/v1/responses
-
-Primary topics:
-
-- shared model API access with one platform credential
-- discovering models currently supplied by online nodes
-- contributing authorized API capacity through an open-source node
-- platform and node request-count limits
-- secure email authentication and API credential management
-- contribution-node credential boundaries and request routing
-- advanced local LLM API proxy
-- OpenAI, Anthropic, and Gemini API format conversion
-- Codex and Claude subscription access through localhost
-- local request logs, usage inspection, and provider routing

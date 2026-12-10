@@ -1,25 +1,27 @@
 ---
 title: clovapi documentation
-description: Discover and call online shared models with one platform API key, or run a contribution node to add supply.
+description: Minimalist, lightweight, high-speed local unified AI API gateway and multi-provider manager.
 ---
 
-clovapi is a shared model API network. Create a platform API key and use the unified `/v1` API to call models that are currently online. You do not need to install the CLI, configure an upstream, or contribute capacity first.
+clovapi is a local unified AI API gateway and multi-provider manager. It aggregates 12+ built-in API presets, custom endpoints, Claude / Codex OAuth subscriptions, and local Ollama behind one localhost gateway with bidirectional protocol transcoding and priority failover.
 
-If you have a model API or compute resource you are authorized to share, run the clovapi CLI as a contribution node. Upstream credentials stay on that node; the platform receives model IDs and delivers requests and responses through the node's outbound connection.
+## Unified local gateway endpoints
 
-## What you can do
+- OpenAI-compatible clients: `http://127.0.0.1:27483/v1` (`/v1/models`, `/v1/chat/completions`, `/v1/responses`)
+- Anthropic & Gemini clients: `http://127.0.0.1:27483` (`/v1/messages`, `/v1beta/models/{model}:generateContent`)
+- Embedded browser Web UI: `clovapi serve` → `http://127.0.0.1:27484`
 
-- Create and manage platform API keys in the console.
-- Discover online shared models through `/v1/models`.
-- Call models with OpenAI-compatible Chat Completions or Responses APIs.
-- Use the shared network without contributing a resource first.
-- Run a contribution node and control its limits, availability, and shared models.
+## Core capabilities
+
+- **12+ presets & Custom APIs**: Built-in support for OpenAI, Anthropic, Google Gemini, DeepSeek, Kimi, Zhipu GLM, Volcengine Ark, Qwen, OpenRouter, SiliconFlow, Groq, xAI, and Custom API endpoints.
+- **OAuth & local Ollama**: Connect Claude / Codex OAuth subscriptions and local Ollama models alongside standard API keys.
+- **Bidirectional protocol transcoding**: Translates across OpenAI Chat, OpenAI Responses, Anthropic Messages, and Gemini—preserving SSE streaming, tool calls, reasoning, and token usage.
+- **Exact routing & failover**: Route deterministically with `provider/model`, or use a bare model ID for priority-ordered automatic failover.
+- **Local-first privacy**: All profiles stay in `profiles.json` on your machine, with local SQLite call and system logs.
 
 ## Start here
 
-1. Follow the [quick start](/en/docs/quick-start) to create a platform API key and call your first shared model.
-2. Browse the console or [model catalog](/en/models) for currently available models.
-3. To contribute model capacity, continue with [Sharing nodes](/en/docs/sharing) and [Provider configuration](/en/docs/providers).
-4. Use the [advanced local proxy](/en/docs/local-proxy) only when you need to route your own upstreams directly on one machine.
-
-> clovapi's primary product is the shared model API network. The local proxy powers contribution-node execution and protocol translation and remains available as an advanced local mode. Agent CLI configuration switching is provided separately by [clovagent](https://github.com/joohw/clovagent).
+1. [Quick start](/en/docs/quick-start): Install the CLI or desktop app, add your first provider, and send a request.
+2. [Provider configuration](/en/docs/providers): Explore the 12 built-in presets, OAuth login, and `profiles.json` storage paths.
+3. [Unified gateway & routing](/en/docs/routing): Learn `provider/model` routing, bare-model priority failover, and scoped compatibility routes.
+4. [Protocol transcoding & logs](/en/docs/local-proxy): Understand cross-protocol bridging and local SQLite call/system log inspection.

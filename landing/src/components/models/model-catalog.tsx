@@ -1,160 +1,478 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { ArrowUpRight, RefreshCw, Search } from "lucide-react";
+import { useMemo, useState } from "react";
+import { ArrowUpRight, Check, Copy, Search } from "lucide-react";
 import type { AppLanguage } from "@/i18n/config";
-import type { CatalogModel, ModelCatalog } from "@/lib/model-catalog-types";
 import { localizedPath } from "@/lib/seo-data";
-import { platformAPI } from "@/lib/platform-api";
+import pageStyles from "@/app/page.module.css";
 import styles from "./model-catalog.module.css";
 
-type SortOrder = "24h" | "7d" | "name";
-const REFRESH_MS = 60_000;
+type ProviderCategory = "preset" | "oauth" | "local" | "custom";
+type FilterCategory = "all" | ProviderCategory;
+type ProtocolTab = "chat" | "responses" | "messages" | "gemini";
 
-function isCount(value: unknown) { return Number.isSafeInteger(value) && Number(value) >= 0; }
-function isTimestamp(value: unknown) { return typeof value === "string" && Number.isFinite(Date.parse(value)); }
+type ProviderPreset = {
+  id: string;
+  name: string;
+  zhName: string;
+  category: ProviderCategory;
+  icon: string;
+  protocol: string;
+  baseUrl: string;
+  models: string[];
+  setupCommand: string;
+};
 
-function isCatalog(value: unknown): value is ModelCatalog {
-  if (!value || typeof value !== "object") return false;
-  const result = value as ModelCatalog;
-  return result.object === "model_catalog" && isTimestamp(result.updatedAt) && isTimestamp(result.usageUpdatedAt)
-    && isTimestamp(result.historySince) && typeof result.stale === "boolean" && isCount(result.refreshAfterSeconds)
-    && Boolean(result.totals) && [result.totals.models, result.totals.nodes, result.totals.requests24h, result.totals.requests7d].every(isCount)
-    && Array.isArray(result.models) && result.models.every((model) => Boolean(model) && typeof model.id === "string"
-      && [model.availableNodes, model.requests24h, model.requests7d].every(isCount)
-      && Array.isArray(model.activity) && model.activity.every((point) => Boolean(point)
-        && typeof point.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(point.date) && isCount(point.requests)));
-}
+const PROVIDER_PRESETS: ProviderPreset[] = [
+  {
+    id: "openai",
+    name: "OpenAI",
+    zhName: "OpenAI",
+    category: "preset",
+    icon: "/vendor-icons/openai.svg",
+    protocol: "OpenAI Chat / Responses",
+    baseUrl: "https://api.openai.com/v1",
+    models: ["openai/gpt-4o", "openai/gpt-4.1", "openai/o3"],
+    setupCommand:
+      "clovapi add --name openai --api-style responses --base-url https://api.openai.com/v1 --api-key YOUR_KEY --model gpt-4o",
+  },
+  {
+    id: "anthropic",
+    name: "Anthropic",
+    zhName: "Anthropic",
+    category: "preset",
+    icon: "/vendor-icons/anthropic.svg",
+    protocol: "Anthropic Messages",
+    baseUrl: "https://api.anthropic.com/v1",
+    models: ["anthropic/claude-sonnet-4-20250514", "anthropic/claude-opus-4-20250514"],
+    setupCommand:
+      "clovapi add --name anthropic --api-style message --base-url https://api.anthropic.com/v1 --api-key YOUR_KEY --model claude-sonnet-4-20250514",
+  },
+  {
+    id: "gemini",
+    name: "Google Gemini",
+    zhName: "Google Gemini",
+    category: "preset",
+    icon: "/vendor-icons/google.svg",
+    protocol: "Google Gemini",
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+    models: ["gemini/gemini-2.5-pro", "gemini/gemini-2.5-flash"],
+    setupCommand:
+      "clovapi add --name gemini --api-style gemini --base-url https://generativelanguage.googleapis.com/v1beta --api-key YOUR_KEY --model gemini-2.5-pro",
+  },
+  {
+    id: "deepseek",
+    name: "DeepSeek",
+    zhName: "DeepSeek",
+    category: "preset",
+    icon: "/vendor-icons/deepseek.svg",
+    protocol: "OpenAI Chat",
+    baseUrl: "https://api.deepseek.com/v1",
+    models: ["deepseek/deepseek-chat", "deepseek/deepseek-reasoner"],
+    setupCommand:
+      "clovapi add --name deepseek --api-style chat --base-url https://api.deepseek.com/v1 --api-key YOUR_KEY --model deepseek-chat",
+  },
+  {
+    id: "kimi",
+    name: "Kimi (Moonshot)",
+    zhName: "Kimi（月之暗面）",
+    category: "preset",
+    icon: "/vendor-icons/moonshotai.svg",
+    protocol: "OpenAI Chat",
+    baseUrl: "https://api.moonshot.cn/v1",
+    models: ["kimi/kimi-k2.5", "kimi/moonshot-v1-128k"],
+    setupCommand:
+      "clovapi add --name kimi --api-style chat --base-url https://api.moonshot.cn/v1 --api-key YOUR_KEY --model kimi-k2.5",
+  },
+  {
+    id: "zhipu",
+    name: "Zhipu GLM",
+    zhName: "智谱 GLM",
+    category: "preset",
+    icon: "/vendor-icons/zhipuai.svg",
+    protocol: "OpenAI Chat",
+    baseUrl: "https://open.bigmodel.cn/api/paas/v4",
+    models: ["zhipu/glm-4.5", "zhipu/glm-4-plus"],
+    setupCommand:
+      "clovapi add --name zhipu --api-style chat --base-url https://open.bigmodel.cn/api/paas/v4 --api-key YOUR_KEY --model glm-4.5",
+  },
+  {
+    id: "volcengine",
+    name: "Volcengine Ark",
+    zhName: "火山方舟 Ark",
+    category: "preset",
+    icon: "/vendor-icons/bytedance-seed.svg",
+    protocol: "OpenAI Chat",
+    baseUrl: "https://ark.cn-beijing.volces.com/api/v3",
+    models: ["volcengine/doubao-seed-1-6", "volcengine/deepseek-v3"],
+    setupCommand:
+      "clovapi add --name volcengine --api-style chat --base-url https://ark.cn-beijing.volces.com/api/v3 --api-key YOUR_KEY --model doubao-seed-1-6",
+  },
+  {
+    id: "qwen",
+    name: "Qwen (DashScope)",
+    zhName: "通义千问 Qwen",
+    category: "preset",
+    icon: "/vendor-icons/alibaba.svg",
+    protocol: "OpenAI Chat",
+    baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    models: ["qwen/qwen-max", "qwen/qwen-plus", "qwen/qwq-plus"],
+    setupCommand:
+      "clovapi add --name qwen --api-style chat --base-url https://dashscope.aliyuncs.com/compatible-mode/v1 --api-key YOUR_KEY --model qwen-max",
+  },
+  {
+    id: "openrouter",
+    name: "OpenRouter",
+    zhName: "OpenRouter",
+    category: "preset",
+    icon: "/vendor-icons/openrouter.svg",
+    protocol: "OpenAI Chat",
+    baseUrl: "https://openrouter.ai/api/v1",
+    models: ["openrouter/anthropic/claude-sonnet-4", "openrouter/google/gemini-2.5-pro"],
+    setupCommand:
+      "clovapi add --name openrouter --api-style chat --base-url https://openrouter.ai/api/v1 --api-key YOUR_KEY --model anthropic/claude-sonnet-4",
+  },
+  {
+    id: "siliconflow",
+    name: "SiliconFlow",
+    zhName: "硅基流动 SiliconFlow",
+    category: "preset",
+    icon: "/vendor-icons/siliconflow.svg",
+    protocol: "OpenAI Chat",
+    baseUrl: "https://api.siliconflow.cn/v1",
+    models: ["siliconflow/deepseek-ai/DeepSeek-V3", "siliconflow/Qwen/Qwen2.5-72B-Instruct"],
+    setupCommand:
+      "clovapi add --name siliconflow --api-style chat --base-url https://api.siliconflow.cn/v1 --api-key YOUR_KEY --model deepseek-ai/DeepSeek-V3",
+  },
+  {
+    id: "groq",
+    name: "Groq",
+    zhName: "Groq",
+    category: "preset",
+    icon: "/vendor-icons/groq.svg",
+    protocol: "OpenAI Chat",
+    baseUrl: "https://api.groq.com/openai/v1",
+    models: ["groq/llama-3.3-70b-versatile", "groq/deepseek-r1-distill-llama-70b"],
+    setupCommand:
+      "clovapi add --name groq --api-style chat --base-url https://api.groq.com/openai/v1 --api-key YOUR_KEY --model llama-3.3-70b-versatile",
+  },
+  {
+    id: "xai",
+    name: "xAI",
+    zhName: "xAI",
+    category: "preset",
+    icon: "/vendor-icons/xai.svg",
+    protocol: "OpenAI Chat",
+    baseUrl: "https://api.x.ai/v1",
+    models: ["xai/grok-3", "xai/grok-3-mini"],
+    setupCommand:
+      "clovapi add --name xai --api-style chat --base-url https://api.x.ai/v1 --api-key YOUR_KEY --model grok-3",
+  },
+  {
+    id: "claude-code",
+    name: "Claude OAuth Subscription",
+    zhName: "Claude OAuth 官方订阅",
+    category: "oauth",
+    icon: "/vendor-icons/anthropic.svg",
+    protocol: "OAuth · Anthropic Messages",
+    baseUrl: "clovapi auth login --provider claude-code",
+    models: ["claude-code/claude-sonnet-4-20250514", "claude-code/claude-opus-4-20250514"],
+    setupCommand: "clovapi auth login --provider claude-code",
+  },
+  {
+    id: "codex",
+    name: "Codex OAuth Subscription",
+    zhName: "Codex OAuth 官方订阅",
+    category: "oauth",
+    icon: "/vendor-icons/openai.svg",
+    protocol: "OAuth · OpenAI Responses",
+    baseUrl: "clovapi auth login --provider codex",
+    models: ["codex/gpt-5.4", "codex/gpt-5.3-codex"],
+    setupCommand: "clovapi auth login --provider codex",
+  },
+  {
+    id: "ollama",
+    name: "Ollama (Local)",
+    zhName: "Ollama（本机运行时）",
+    category: "local",
+    icon: "/vendor-icons/ollama-cloud.svg",
+    protocol: "Local · OpenAI Chat",
+    baseUrl: "http://127.0.0.1:11434/v1",
+    models: ["ollama/qwen3:8b", "ollama/llama3.3", "ollama/deepseek-r1:14b"],
+    setupCommand:
+      "clovapi add --name ollama --api-style chat --base-url http://127.0.0.1:11434/v1 --api-key ollama --model qwen3:8b",
+  },
+  {
+    id: "custom",
+    name: "Custom API",
+    zhName: "自定义 API 端点",
+    category: "custom",
+    icon: "/clover.svg",
+    protocol: "Chat / Responses / Messages / Gemini",
+    baseUrl: "https://your-endpoint.example.com/v1",
+    models: ["custom/your-model-id"],
+    setupCommand:
+      "clovapi add --name custom --api-style chat --base-url https://your-endpoint.example.com/v1 --api-key YOUR_KEY --model your-model-id",
+  },
+];
 
-function useCatalog() {
-  const [catalog, setCatalog] = useState<ModelCatalog | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    let disposed = false;
-    let pending = false;
-    let nextDue = 0;
-    let controller: AbortController | undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-
-    async function refresh() {
-      if (disposed || pending || document.visibilityState === "hidden" || Date.now() < nextDue) return;
-      pending = true;
-      controller = new AbortController();
-      const requestController = controller;
-      const requestTimeout = setTimeout(() => requestController.abort(), 12_000);
-      setLoading(true);
-      try {
-        const response = await fetch(platformAPI("/api/models"), { credentials: "omit", cache: "no-store", signal: controller.signal });
-        if (!response.ok) throw new Error("catalog_unavailable");
-        const value: unknown = await response.json();
-        if (!isCatalog(value)) throw new Error("invalid_catalog");
-        if (!disposed) { setCatalog(value); setFailed(false); }
-      } catch {
-        if (!disposed) setFailed(true);
-      } finally {
-        clearTimeout(requestTimeout);
-        pending = false;
-        nextDue = Date.now() + REFRESH_MS;
-        if (!disposed) {
-          setLoading(false);
-          timer = setTimeout(() => { void refresh(); }, REFRESH_MS);
-        }
-      }
-    }
-
-    const onVisibility = () => { if (document.visibilityState === "visible") void refresh(); };
-    document.addEventListener("visibilitychange", onVisibility);
-    void refresh();
-    return () => {
-      disposed = true;
-      controller?.abort();
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, [attempt]);
-
-  return { catalog, loading, failed, retry: () => setAttempt((value) => value + 1) };
-}
-
-function Activity({ model, language }: { model: CatalogModel; language: AppLanguage }) {
-  const maximum = Math.max(1, ...model.activity.map((point) => point.requests));
-  const format = new Intl.NumberFormat(language);
-  const label = model.activity.map((point) => `${point.date}: ${format.format(point.requests)}`).join("; ");
-  return (
-    <div className={styles.activity} role="img" aria-label={`${language === "en" ? "Daily requests in UTC" : "每日请求数，UTC"}: ${label}`}>
-      {model.activity.map((point) => <span key={point.date} title={`${point.date} · ${format.format(point.requests)}`} style={{ height: point.requests ? `${Math.max(3, point.requests / maximum * 28)}px` : "2px" }} data-empty={point.requests === 0} />)}
-    </div>
-  );
+function buildSnippet(protocol: ProtocolTab, modelId: string): string {
+  switch (protocol) {
+    case "chat":
+      return `curl http://127.0.0.1:27483/v1/chat/completions \\
+  -H "Content-Type: application/json" \\
+  -d '{"model":"${modelId}","messages":[{"role":"user","content":"Hello"}]}'`;
+    case "responses":
+      return `curl http://127.0.0.1:27483/v1/responses \\
+  -H "Content-Type: application/json" \\
+  -d '{"model":"${modelId}","input":"Hello"}'`;
+    case "messages":
+      return `curl http://127.0.0.1:27483/v1/messages \\
+  -H "Content-Type: application/json" \\
+  -H "anthropic-version: 2023-06-01" \\
+  -d '{"model":"${modelId}","max_tokens":1024,"messages":[{"role":"user","content":"Hello"}]}'`;
+    case "gemini":
+      return `curl "http://127.0.0.1:27483/v1beta/models/${modelId}:generateContent" \\
+  -H "Content-Type: application/json" \\
+  -d '{"contents":[{"parts":[{"text":"Hello"}]}]}'`;
+  }
 }
 
 export function ModelCatalogPage({ language }: { language: AppLanguage }) {
-  const tr = (zh: string, en: string) => language === "en" ? en : zh;
-  const { catalog, loading, failed, retry } = useCatalog();
+  const english = language === "en";
+  const tr = (zh: string, en: string) => (english ? en : zh);
   const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<SortOrder>("24h");
-  const format = new Intl.NumberFormat(language);
-  const timestamp = new Intl.DateTimeFormat(language, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" });
-  const date = new Intl.DateTimeFormat(language, { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
-  const models = (catalog?.models ?? []).filter((model) => model.id.toLowerCase().includes(query.trim().toLowerCase())).sort((a, b) => {
-    const difference = sort === "24h" ? b.requests24h - a.requests24h : sort === "7d" ? b.requests7d - a.requests7d : 0;
-    return difference || a.id.localeCompare(b.id, "en");
-  });
-  const partialHistory = catalog && Date.parse(catalog.usageUpdatedAt) - Date.parse(catalog.historySince) < 7 * 24 * 60 * 60 * 1000;
-  const metrics = [
-    { label: tr("可用模型", "Available models"), value: catalog?.totals.models },
-    { label: tr("供给节点", "Serving nodes"), value: catalog?.totals.nodes },
-    { label: tr("近 24 小时调用", "Calls · 24h"), value: catalog?.totals.requests24h },
-  ];
+  const [category, setCategory] = useState<FilterCategory>("all");
+  const [selectedModel, setSelectedModel] = useState("deepseek/deepseek-chat");
+  const [protocolTab, setProtocolTab] = useState<ProtocolTab>("chat");
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const filteredProviders = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return PROVIDER_PRESETS.filter((provider) => {
+      if (category !== "all" && provider.category !== category) return false;
+      if (!q) return true;
+      return (
+        provider.id.toLowerCase().includes(q) ||
+        provider.name.toLowerCase().includes(q) ||
+        provider.zhName.toLowerCase().includes(q) ||
+        provider.protocol.toLowerCase().includes(q) ||
+        provider.models.some((m) => m.toLowerCase().includes(q))
+      );
+    });
+  }, [category, query]);
+
+  const snippet = useMemo(
+    () => buildSnippet(protocolTab, selectedModel),
+    [protocolTab, selectedModel],
+  );
+
+  async function copyText(text: string, id: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(id);
+      setTimeout(() => setCopiedId((current) => (current === id ? null : current)), 1600);
+    } catch {
+      // ignore clipboard errors
+    }
+  }
 
   return (
     <div className={styles.page}>
       <div className={styles.container}>
         <div className={styles.heading}>
-          <div><h1>{tr("模型", "Models")}</h1><p>{tr("当前可调用的模型，以及近期请求量。", "Available models and their recent request volume.")}</p></div>
-          <Link className={styles.consoleLink} href={`${localizedPath("/console", language)}?tab=keys`}>{tr("获取 API Key", "Get an API key")}<ArrowUpRight size={15} aria-hidden /></Link>
+          <div>
+            <h1>{tr("预设供应商与模型路由", "Provider Presets & Model Routing")}</h1>
+            <p>
+              {tr(
+                "12 个内置 API 预设、自定义端点、Claude / Codex OAuth 订阅与本地 Ollama，均通过统一网关暴露。",
+                "12 built-in API presets, custom endpoints, Claude / Codex OAuth subscriptions, and local Ollama behind one unified gateway.",
+              )}
+            </p>
+          </div>
+          <Link className={styles.consoleLink} href={localizedPath("/console", language)}>
+            {tr("启动本地 Web UI", "Open Local Web UI")}
+            <ArrowUpRight size={15} aria-hidden />
+          </Link>
         </div>
 
-        <dl className={styles.metrics} aria-label={tr("模型概览", "Model overview")}>
-          {metrics.map((metric) => <div key={metric.label}><dt>{metric.label}</dt><dd>{metric.value === undefined ? <span aria-label={tr("暂无数据", "No data yet")}>—</span> : format.format(metric.value)}</dd></div>)}
+        <dl className={styles.metrics} aria-label={tr("支持概览", "Capabilities overview")}>
+          <div>
+            <dt>{tr("内置预设 + 自定义", "Built-in Presets")}</dt>
+            <dd>12 + Custom</dd>
+          </div>
+          <div>
+            <dt>{tr("订阅与本地运行时", "OAuth & Local")}</dt>
+            <dd>Claude · Codex · Ollama</dd>
+          </div>
+          <div>
+            <dt>{tr("统一本地网关", "Unified Local Gateway")}</dt>
+            <dd className="font-mono !text-lg sm:!text-xl">127.0.0.1:27483/v1</dd>
+          </div>
         </dl>
 
+        {/* Interactive Unified Endpoint Snippet */}
+        <section className={styles.snippetBox} aria-label={tr("统一 /v1 调用示例", "Unified /v1 endpoint snippet")}>
+          <div className={styles.snippetHeader}>
+            <div className={styles.protocolTabs} role="tablist" aria-label={tr("请求协议", "Request protocol")}>
+              {(
+                [
+                  { id: "chat", label: "OpenAI Chat" },
+                  { id: "responses", label: "OpenAI Responses" },
+                  { id: "messages", label: "Anthropic Messages" },
+                  { id: "gemini", label: "Gemini" },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={protocolTab === tab.id}
+                  className={protocolTab === tab.id ? styles.tabActive : styles.tabButton}
+                  onClick={() => setProtocolTab(tab.id)}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              className={styles.copySnippetButton}
+              onClick={() => void copyText(snippet, "main-snippet")}
+            >
+              {copiedId === "main-snippet" ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
+              <span>{copiedId === "main-snippet" ? tr("已复制", "Copied") : tr("复制命令", "Copy curl")}</span>
+            </button>
+          </div>
+          <pre className={styles.snippetCode}>
+            <code>{snippet}</code>
+          </pre>
+          <p className={styles.snippetHint}>
+            {tr(
+              "点击下方任意示例 provider/model 徽标即可切换上方命令中的模型 ID；传入裸模型名则按优先级自动故障转移。",
+              "Click any provider/model chip below to update the snippet above. Pass a bare model ID to enable priority failover.",
+            )}
+          </p>
+        </section>
+
+        {/* Search & Filter Toolbar */}
         <div className={styles.toolbar}>
-          <label className={styles.search}><Search size={16} aria-hidden /><span className={styles.srOnly}>{tr("搜索模型 ID", "Search model IDs")}</span><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={tr("搜索模型 ID", "Search model IDs")} disabled={!catalog} /></label>
-          <label className={styles.sort}><span>{tr("排序", "Sort")}</span><select value={sort} onChange={(event) => setSort(event.target.value as SortOrder)} disabled={!catalog}><option value="24h">{tr("24 小时请求量", "24h requests")}</option><option value="7d">{tr("7 天请求量", "7d requests")}</option><option value="name">{tr("模型名称", "Model name")}</option></select></label>
+          <label className={styles.search}>
+            <Search size={16} aria-hidden />
+            <span className={styles.srOnly}>{tr("搜索供应商或模型", "Search providers or models")}</span>
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={tr("搜索 DeepSeek、openrouter/anthropic…", "Search DeepSeek, openrouter/anthropic…")}
+            />
+          </label>
+          <div className={styles.filterGroup} role="group" aria-label={tr("分类筛选", "Filter by category")}>
+            {(
+              [
+                { id: "all", label: tr("全部 (16)", "All (16)") },
+                { id: "preset", label: tr("内置预设 (12)", "Presets (12)") },
+                { id: "oauth", label: tr("OAuth 订阅", "OAuth") },
+                { id: "local", label: tr("本地 Ollama", "Ollama") },
+                { id: "custom", label: tr("自定义", "Custom") },
+              ] as const
+            ).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={category === item.id ? styles.filterActive : styles.filterButton}
+                onClick={() => setCategory(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
         </div>
 
-        {catalog && (failed || catalog.stale) && <div className={styles.notice} role="status"><p>{tr("暂时无法更新，正在显示上次获取的数据。", "Updates are unavailable. Showing the last available data.")}</p><button type="button" onClick={retry} disabled={loading}><RefreshCw size={14} aria-hidden />{tr("重试", "Retry")}</button></div>}
-
-        {!catalog ? (
-          <div className={styles.empty} role={failed ? "alert" : "status"}>
-            <p>{failed ? tr("暂时无法加载模型列表。", "The model list could not be loaded.") : tr("正在获取可用模型与用量数据。", "Fetching available models and usage.")}</p>
-            {failed && <button type="button" className={styles.textButton} onClick={retry} disabled={loading}><RefreshCw size={14} aria-hidden />{loading ? tr("重试中…", "Retrying…") : tr("重新加载", "Try again")}</button>}
+        {filteredProviders.length === 0 ? (
+          <div className={styles.empty} role="status">
+            <h2>{tr("没有匹配的供应商或模型", "No matching providers or models")}</h2>
+            <p>{tr("尝试其他关键词或重置筛选条件。", "Try another search term or clear filters.")}</p>
+            <button
+              type="button"
+              className={styles.textButton}
+              onClick={() => {
+                setQuery("");
+                setCategory("all");
+              }}
+            >
+              {tr("重置筛选", "Reset filters")}
+            </button>
           </div>
-        ) : catalog.models.length === 0 ? (
-          <div className={styles.empty}><h2>{tr("暂无可用模型", "No models are available")}</h2><p>{tr("节点接入并开放共享后，模型会显示在这里。", "Models appear here when connected nodes are ready to share.")}</p><Link href={`${localizedPath("/console", language)}?tab=contribute`} className={styles.textButton}>{tr("连接我的节点", "Connect a node")}<ArrowUpRight size={14} aria-hidden /></Link></div>
-        ) : models.length === 0 ? (
-          <div className={styles.empty} role="status"><h2>{tr("没有匹配的模型", "No matching models")}</h2><p>{tr("试试其他名称，或清空搜索。", "Try another name or clear your search.")}</p><button type="button" className={styles.textButton} onClick={() => setQuery("")}>{tr("清空搜索", "Clear search")}</button></div>
         ) : (
-          <>
-            <div className={styles.columnLabels} aria-hidden><span>{tr("模型 ID", "Model ID")}</span><span>{tr("可用节点", "Nodes")}</span><span>{tr("24 小时请求", "24h requests")}</span><span>{tr("7 天请求", "7d requests")}</span><span>{tr("每日请求 · UTC", "Daily requests · UTC")}</span></div>
-            <ul className={styles.modelList} aria-label={tr("可用模型列表", "Available models")}>
-              {models.map((model) => <li key={model.id} className={styles.modelRow}>
-                <h2>{model.id}</h2>
-                <dl><div><dt>{tr("可用节点", "Nodes")}</dt><dd>{format.format(model.availableNodes)}</dd></div><div><dt>{tr("24 小时请求", "24h requests")}</dt><dd>{format.format(model.requests24h)}</dd></div><div><dt>{tr("7 天请求", "7d requests")}</dt><dd>{format.format(model.requests7d)}</dd></div></dl>
-                <div className={styles.trend}><span>{tr("每日请求 · UTC", "Daily requests · UTC")}</span><Activity model={model} language={language} /></div>
-              </li>)}
-            </ul>
-          </>
+          <div className={styles.presetGrid}>
+            {filteredProviders.map((provider) => (
+              <article key={provider.id} className={styles.presetCard}>
+                <div className={styles.presetHeader}>
+                  <div className={styles.presetIdentity}>
+                    <span className={styles.presetIconWrap}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={provider.icon}
+                        alt=""
+                        className={`${pageStyles.providerIcon} !h-5 !w-5`}
+                        loading="lazy"
+                      />
+                    </span>
+                    <div>
+                      <h2>{english ? provider.name : provider.zhName}</h2>
+                      <span className={styles.presetMeta}>{provider.protocol}</span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className={styles.iconCopyButton}
+                    onClick={() => void copyText(provider.setupCommand, `cmd-${provider.id}`)}
+                    title={tr("复制 CLI 添加命令", "Copy CLI setup command")}
+                  >
+                    {copiedId === `cmd-${provider.id}` ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
+                    <span>{copiedId === `cmd-${provider.id}` ? tr("已复制 CLI", "Copied CLI") : "CLI"}</span>
+                  </button>
+                </div>
+
+                <div className={styles.presetUrl}>
+                  <code>{provider.baseUrl}</code>
+                </div>
+
+                <div className={styles.modelChips}>
+                  {provider.models.map((modelId) => {
+                    const active = selectedModel === modelId;
+                    return (
+                      <button
+                        key={modelId}
+                        type="button"
+                        className={active ? styles.modelChipActive : styles.modelChip}
+                        onClick={() => {
+                          setSelectedModel(modelId);
+                          void copyText(modelId, `model-${modelId}`);
+                        }}
+                        title={tr("点击选择并复制模型 ID", "Click to preview and copy model ID")}
+                      >
+                        <code>{modelId}</code>
+                        {copiedId === `model-${modelId}` ? <Check size={12} aria-hidden /> : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              </article>
+            ))}
+          </div>
         )}
 
-        {catalog && <div className={styles.notes}>
-          <p>{tr("请求量仅汇总当前列表中的模型，按已受理请求计数，包含后续失败或取消的请求。", "Usage covers the models currently listed. Counts include accepted requests that later fail or are cancelled.")}</p>
-          <p>{tr("24 小时与 7 天统计截至上一个完整分钟：", "24h and 7d totals end at the last completed minute: ")}<time dateTime={catalog.usageUpdatedAt}>{timestamp.format(new Date(catalog.usageUpdatedAt))} UTC</time>{partialHistory && <> · {tr("开始记录于 ", "History starts ")}<time dateTime={catalog.historySince}>{date.format(new Date(catalog.historySince))}</time></>}</p>
-        </div>}
+        <div className={styles.notes}>
+          <p>
+            {tr(
+              "提示：在本地运行时，调用 GET http://127.0.0.1:27483/v1/models 即可列出你实际已配置并启用的全部模型。",
+              "Tip: When running locally, GET http://127.0.0.1:27483/v1/models returns the live aggregated list of every model enabled on your machine.",
+            )}
+          </p>
+        </div>
       </div>
     </div>
   );

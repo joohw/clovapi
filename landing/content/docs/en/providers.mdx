@@ -1,45 +1,46 @@
 ---
 title: Provider configuration
-description: Configure an upstream base URL, API key, API style, and model, then verify the profile.
+description: Configure built-in presets, custom APIs, Claude / Codex OAuth subscriptions, and local Ollama.
 ---
 
-A provider profile describes one callable upstream service:
+clovapi aggregates three categories of backends locally:
 
-| Field | Purpose |
-| --- | --- |
-| Provider ID | Stable identifier used in local proxy URLs |
-| Base URL | Upstream API endpoint |
-| API Key | Upstream credential stored only on your computer |
-| API style | Protocol expected by the upstream |
-| Model | Model ID sent to the upstream |
+1. **12 built-in presets + Custom API**: OpenAI, Anthropic, Google Gemini, DeepSeek, Kimi, Zhipu GLM, Volcengine Ark, Qwen, OpenRouter, SiliconFlow, Groq, xAI, and Custom API.
+2. **OAuth subscriptions**: Claude Subscription (`claude-code`) and Codex Subscription (`codex`).
+3. **Local runtime**: Ollama (default `http://127.0.0.1:11434/v1`).
 
-## Configure in the browser
+## Configure in the Web UI or Desktop app
 
-Run `clovapi serve`, open [http://127.0.0.1:27484](http://127.0.0.1:27484), and add and test the provider from the Provider page.
+Run `clovapi serve` and open [http://127.0.0.1:27484](http://127.0.0.1:27484) (or open the Clov API代理 desktop app) to add providers from presets, fetch model lists, drag backend priorities, and test connectivity.
 
-## Configure with the CLI
-
-This example creates a Chat Completions-style provider:
+## Configure and test via CLI
 
 ```bash
 clovapi add \
-  --name my-provider \
+  --name openrouter \
   --api-style chat \
-  --base-url https://YOUR-UPSTREAM/v1 \
-  --api-key YOUR_UPSTREAM_KEY \
-  --model YOUR_MODEL_ID
+  --base-url https://openrouter.ai/api/v1 \
+  --api-key YOUR_OPENROUTER_KEY \
+  --model anthropic/claude-sonnet-4
 ```
 
-Test the saved profile:
+Probe a configured provider and model:
 
 ```bash
 clovapi profiles test \
-  --provider my-provider \
-  --model YOUR_MODEL_ID \
+  --provider openrouter \
+  --model anthropic/claude-sonnet-4 \
   --json
 ```
 
-## Profile locations
+Inspect saved profiles and aggregated models:
+
+```bash
+clovapi list
+clovapi profiles models
+```
+
+## Configuration file locations
 
 | System | Path |
 | --- | --- |
@@ -47,4 +48,4 @@ clovapi profiles test \
 | macOS / Linux | `~/.config/clovapi/profiles.json` |
 | With XDG configured | `$XDG_CONFIG_HOME/clovapi/profiles.json` |
 
-Local proxying never uploads the API key to the clovapi platform. When sharing is enabled, the platform receives model IDs but not upstream base URLs or API keys.
+API keys, upstream base URLs, and OAuth sessions stay strictly on your machine and are never uploaded to any remote service.

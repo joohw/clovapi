@@ -10,11 +10,10 @@ type ConsolePageProps = {
 export async function generateMetadata({ params }: ConsolePageProps): Promise<Metadata> {
   const { locale } = await params;
   return {
-    title: locale === "en" ? "Console · clovapi" : "控制台 · clovapi",
+    title: locale === "en" ? "Local Web UI & Desktop · clovapi" : "本地控制台与桌面端 · clovapi",
     description: locale === "en"
-      ? "Sign in to the clovapi console and manage API credentials, contribution controls, and credit history."
-      : "登录 clovapi 控制台，管理调用凭证、API 贡献规则与积分记录。",
-    robots: { index: false, follow: true },
+      ? "Launch the embedded clovapi Web UI with clovapi serve (http://127.0.0.1:27484) or download the Clov API代理 desktop app."
+      : "使用 clovapi serve 打开本地内置 Web UI（http://127.0.0.1:27484），或下载 Clov API代理 Electron 桌面应用。",
   };
 }
 

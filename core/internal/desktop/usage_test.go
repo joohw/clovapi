@@ -41,3 +41,33 @@ func TestQuerySubscriptionVendorUsageRequiresLogin(t *testing.T) {
 		t.Fatalf("error = %q want %q", result.Error, "subscription not logged in")
 	}
 }
+
+func TestVendorToUISetsUsageSupportedOnlyForBuiltinVendors(t *testing.T) {
+	ds := vendorToUI(profile.Profile{
+		Name:    "DeepSeek",
+		Kind:    "api",
+		BaseURL: "https://api.deepseek.com/v1",
+		APIKey:  "sk-ds",
+	})
+	if !ds.UsageSupported {
+		t.Fatalf("expected DeepSeek UsageSupported=true")
+	}
+	mm := vendorToUI(profile.Profile{
+		Name:    "MiniMax Code",
+		Kind:    "api",
+		BaseURL: "https://api.minimaxi.com/anthropic",
+		APIKey:  "sk-mm",
+	})
+	if !mm.UsageSupported {
+		t.Fatalf("expected MiniMax Code UsageSupported=true")
+	}
+	custom := vendorToUI(profile.Profile{
+		Name:    "OpenAI",
+		Kind:    "api",
+		BaseURL: "https://api.openai.com/v1",
+		APIKey:  "sk-openai",
+	})
+	if custom.UsageSupported {
+		t.Fatalf("expected OpenAI UsageSupported=false (no built-in balance endpoint)")
+	}
+}

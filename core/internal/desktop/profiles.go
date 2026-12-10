@@ -11,6 +11,7 @@ import (
 	"github.com/clovapi/switcher/internal/config"
 	"github.com/clovapi/switcher/internal/discovery"
 	"github.com/clovapi/switcher/internal/profile"
+	"github.com/clovapi/switcher/internal/usage"
 )
 
 func boolPtr(v bool) *bool {
@@ -37,6 +38,7 @@ type UIVendor struct {
 	APIKey                 string        `json:"apiKey,omitempty"`
 	UsageQuery             *UsageQueryUI `json:"usageQuery,omitempty"`
 	Usage                  any           `json:"usage,omitempty"`
+	UsageSupported         bool          `json:"usageSupported,omitempty"`
 	Models                 []UIModel     `json:"models"`
 }
 
@@ -119,6 +121,12 @@ func vendorToUI(p profile.Profile) UIVendor {
 	if adapter == "" {
 		adapter = "openai-compatible"
 	}
+	usageSupported := false
+	if strings.EqualFold(strings.TrimSpace(p.Kind), "api") {
+		if baseURL, _, tmpl, err := resolveVendorCredentials(p); err == nil {
+			usageSupported = usage.SupportsVendorUsage(baseURL, tmpl)
+		}
+	}
 	return UIVendor{
 		Name:                   p.Name,
 		Kind:                   p.Kind,
@@ -129,6 +137,7 @@ func vendorToUI(p profile.Profile) UIVendor {
 		BaseURL:                p.BaseURL,
 		APIKey:                 p.APIKey,
 		UsageQuery:             usageQueryToUI(p.UsageQuery),
+		UsageSupported:         usageSupported,
 		Models:                 models,
 	}
 }

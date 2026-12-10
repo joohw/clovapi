@@ -8,6 +8,30 @@ const (
 	TemplateTokenPlan = "token_plan"
 )
 
+// SupportsVendorUsage reports whether baseURL + templateType has a built-in quota/balance query.
+func SupportsVendorUsage(baseURL, templateType string) bool {
+	baseURL = strings.TrimSpace(baseURL)
+	if baseURL == "" {
+		return false
+	}
+	templateType = strings.ToLower(strings.TrimSpace(templateType))
+	if templateType == "" {
+		templateType = TemplateAuto
+	}
+	switch templateType {
+	case TemplateBalance, TemplateTokenPlan:
+		return true
+	case TemplateAuto:
+		if _, ok := detectCodingPlanProvider(baseURL); ok {
+			return true
+		}
+		_, ok := detectBalanceProvider(baseURL)
+		return ok
+	default:
+		return false
+	}
+}
+
 // QueryVendorUsage resolves API vendor quota using cc-switch-compatible template routing.
 func QueryVendorUsage(baseURL, apiKey, templateType string) Result {
 	baseURL = strings.TrimSpace(baseURL)

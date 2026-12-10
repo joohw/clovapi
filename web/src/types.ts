@@ -376,6 +376,7 @@ export type Vendor = {
   apiKey: string;
   usageQuery?: VendorUsageQuery;
   usage?: VendorUsageCacheItem;
+  usageSupported?: boolean;
   models: VendorModel[];
 };
 

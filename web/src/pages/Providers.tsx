@@ -1,6 +1,6 @@
 import { Input } from '@/components/ui/input';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ArrowDown, ArrowUp, Check, ChevronDown, CircleAlert, Eye, EyeOff, FolderSearch, LoaderCircle, Pencil, Plug, PlugZap, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
 import { checked, useApp } from '../context';
 import { modelSlug, providerId, removeAccount, removeVendor, reorderAccounts, saveModel, upsertVendor } from '../domain';
@@ -36,6 +36,7 @@ export function Providers() {
   const [discovered, setDiscovered] = useState<DiscoveredSource[]>([]);
   const [confirm, setConfirm] = useState<{ title: string; description: string; action: () => Promise<void> } | null>(null);
   const [usage, setUsage] = useState<Record<string, VendorUsageResult>>({});
+  const usageFetchedAt = useRef<Record<string, number>>({});
   const { tests, test } = useModelTests();
 
   const scanLocal = (openDialog = true, forceSync = false) => run('scan-local', async () => {
@@ -102,15 +103,70 @@ export function Providers() {
     });
   }, [visibleVendors, config.subscriptionAccounts, query]);
 
+  const refreshSingleUsage = async (vendorName: string, credentialRef?: string) => {
+    const cacheKey = credentialRef ? `${vendorName}::${credentialRef}` : vendorName;
+    const stateKey = credentialRef ? (config.subscriptionAccounts.find(a => a.credentialRef === credentialRef)?.id || vendorName) : vendorName;
+    usageFetchedAt.current[cacheKey] = Date.now();
+    try {
+      const result = await api.profilesUsage(vendorName, credentialRef);
+      if (result.ok) {
+        setUsage(current => ({ ...current, [stateKey]: result }));
+      }
+    } catch {
+      /* quiet background quota refresh */
+    }
+  };
+
+  useEffect(() => {
+    let active = true;
+    const now = Date.now();
+    const ttlMs = 60_000;
+    const targets: Array<{ cacheKey: string; stateKey: string; vendorName: string; credentialRef?: string }> = [];
+
+    for (const vendor of visibleVendors) {
+      const id = providerId(vendor);
+      if (vendor.kind === 'subscription') {
+        const accounts = config.subscriptionAccounts.filter(account => account.providerId === id);
+        if (accounts.length > 0) {
+          for (const account of accounts) {
+            targets.push({
+              cacheKey: `${vendor.name}::${account.credentialRef}`,
+              stateKey: account.id,
+              vendorName: vendor.name,
+              credentialRef: account.credentialRef,
+            });
+          }
+        } else if (subscriptions.some(item => item.id === id && item.loggedIn)) {
+          targets.push({ cacheKey: vendor.name, stateKey: vendor.name, vendorName: vendor.name });
+        }
+      } else if (vendor.kind === 'api' && vendor.usageSupported) {
+        targets.push({ cacheKey: vendor.name, stateKey: vendor.name, vendorName: vendor.name });
+      }
+    }
+
+    for (const target of targets) {
+      const prev = usageFetchedAt.current[target.cacheKey] || 0;
+      if (now - prev < ttlMs) continue;
+      usageFetchedAt.current[target.cacheKey] = now;
+      void api.profilesUsage(target.vendorName, target.credentialRef)
+        .then(result => {
+          if (active && result.ok) {
+            setUsage(current => ({ ...current, [target.stateKey]: result }));
+          }
+        })
+        .catch(() => {});
+    }
+
+    return () => { active = false; };
+  }, [api, visibleVendors, config.subscriptionAccounts, subscriptions]);
+
   const fetchModels = (vendor: Vendor, account?: SubscriptionAccount) => run(`fetch:${account?.id || vendor.name}`, async () => {
     checked(await api.profilesListModels(vendor.name, account?.credentialRef));
+    if (vendor.kind === 'subscription' || vendor.usageSupported) {
+      void refreshSingleUsage(vendor.name, account?.credentialRef);
+    }
     await refresh();
   }, tr('模型列表已更新', 'Model list updated'));
-
-  const queryUsage = (vendor: Vendor, account?: SubscriptionAccount) => run(`usage:${account?.id || vendor.name}`, async () => {
-    const result = checked(await api.profilesUsage(vendor.name, account?.credentialRef));
-    setUsage(current => ({ ...current, [account?.id || vendor.name]: result }));
-  });
 
   const addAccount = (vendor: Vendor) => run(`login:${providerId(vendor)}`, async () => {
     const provider = providerId(vendor);
@@ -254,6 +310,8 @@ export function Providers() {
                   {vendor.kind === 'subscription' && <> · {accounts.length} {tr('个账号', 'accounts')} · {loggedIn ? tr('已连接', 'Connected') : tr('未登录', 'Not connected')}</>}
                   {isNamedAPI && vendor.baseUrl && <> · <code>{vendor.baseUrl}</code></>}
                 </p>
+                {vendor.kind === 'api' && vendor.usageSupported && <Usage value={usage[vendor.name]} />}
+                {vendor.kind === 'subscription' && accounts.length === 0 && loggedIn && <Usage value={usage[vendor.name]} />}
               </div>
             </div>
             <div className="actions">
@@ -347,7 +405,6 @@ export function Providers() {
                           <IconButton label={tr('上移账号', 'Move account up')} disabled={index === 0 || busy.has(`order:${id}`) || Boolean(query)} onClick={() => void run(`order:${id}`, () => mutate(current => reorderAccounts(current, id, index, index - 1)))}><ArrowUp size={14} /></IconButton>
                           <IconButton label={tr('下移账号', 'Move account down')} disabled={index === accounts.length - 1 || busy.has(`order:${id}`) || Boolean(query)} onClick={() => void run(`order:${id}`, () => mutate(current => reorderAccounts(current, id, index, index + 1)))}><ArrowDown size={14} /></IconButton>
                         </>}
-                        <Button variant="ghost" busy={busy.has(`usage:${account.id}`)} onClick={() => void queryUsage(vendor, account)}>{tr('额度', 'Usage')}</Button>
                         <IconButton label={tr('刷新账号模型', 'Refresh account models')} disabled={busy.has(`fetch:${account.id}`)} onClick={() => void fetchModels(vendor, account)}><RefreshCw size={14} className={busy.has(`fetch:${account.id}`) ? 'spin' : ''} /></IconButton>
                         <IconButton label={tr('移除账号', 'Remove account')} onClick={() => setConfirm({ title: tr('移除订阅账号？', 'Remove subscription account?'), description: `${accountTitle} — ${account.nativeCredential ? tr('仅从 clovapi 取消复用关联，不会删除你本机原生 CLI 凭据。', 'Only unlinks from clovapi; your native CLI credentials stay intact.') : tr('将移除此账号的本地凭据与路由配置。', 'Local credentials and routes for this account will be removed.')}`, action: () => mutate(current => removeAccount(current, account)) })}><Trash2 size={14} /></IconButton>
                       </div>
@@ -412,15 +469,6 @@ export function Providers() {
             ) : !query && (vendor.kind !== 'subscription' || accounts.length > 0) && (
               <div className="subtle-empty">
                 {tr('暂无模型资源，点击右上角刷新自动拉取，或手动添加模型。', 'No models yet. Refresh to fetch models automatically, or add one manually.')}
-              </div>
-            )}
-
-            {vendor.kind === 'api' && !!vendor.models.length && (
-              <div className="provider-usage">
-                <Button variant="ghost" busy={busy.has(`usage:${vendor.name}`)} onClick={() => void queryUsage(vendor)}>
-                  {tr('查询供应商额度', 'Check provider usage')}
-                </Button>
-                <Usage value={usage[vendor.name]} />
               </div>
             )}
           </div>
@@ -542,7 +590,20 @@ function Usage({ value }: { value?: VendorUsageResult }) {
   const { tr } = useApp();
   if (!value) return null;
   const tiers = value.usage?.tiers;
-  return <div className="usage-content">{tiers?.map(tier => <div className="usage-tier" key={tier.name}><span>{tier.name}</span><meter min={0} max={100} value={tier.utilization} aria-label={tier.name} /><span>{Math.round(tier.utilization)}% {tr('已用', 'used')}</span></div>)}{!tiers?.length && <span>{value.text || value.usage?.data?.map(row => `${row.planName || ''} ${row.remaining ?? row.total ?? '—'} ${row.unit || ''}`).join(' · ') || value.error || tr('暂无额度数据', 'No usage data available')}</span>}</div>;
+  const summary = value.text || value.usage?.data?.map(row => `${row.planName || ''} ${row.remaining ?? row.total ?? '—'} ${row.unit || ''}`.trim()).filter(Boolean).join(' · ');
+  if (!tiers?.length && !summary) return null;
+  return (
+    <div className="usage-content">
+      {tiers?.map(tier => (
+        <div className="usage-tier" key={tier.name}>
+          <span>{tier.name}</span>
+          <meter min={0} max={100} value={tier.utilization} aria-label={tier.name} />
+          <span>{Math.round(tier.utilization)}% {tr('已用', 'used')}</span>
+        </div>
+      ))}
+      {!tiers?.length && summary && <span>{summary}</span>}
+    </div>
+  );
 }
 
 function ProviderEditor({

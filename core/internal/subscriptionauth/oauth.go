@@ -392,6 +392,7 @@ func exchangeCodexCode(ctx context.Context, code, verifier, redirectURI string) 
 	var out struct {
 		AccessToken  string `json:"access_token"`
 		RefreshToken string `json:"refresh_token"`
+		IDToken      string `json:"id_token"`
 		ExpiresIn    int64  `json:"expires_in"`
 	}
 	if err := postForm(ctx, codexTokenURL, form, &out); err != nil {
@@ -404,11 +405,15 @@ func exchangeCodexCode(ctx context.Context, code, verifier, redirectURI string) 
 	if accountID == "" {
 		return tokenCredentials{}, fmt.Errorf("could not parse ChatGPT account_id from access_token")
 	}
+	email, displayName, plan := codexProfileFromJWTs(out.IDToken, out.AccessToken)
 	return tokenCredentials{
-		Access:    strings.TrimSpace(out.AccessToken),
-		Refresh:   strings.TrimSpace(out.RefreshToken),
-		Expires:   time.Now().Add(time.Duration(out.ExpiresIn) * time.Second).UnixMilli(),
-		AccountID: accountID,
+		Access:           strings.TrimSpace(out.AccessToken),
+		Refresh:          strings.TrimSpace(out.RefreshToken),
+		Expires:          time.Now().Add(time.Duration(out.ExpiresIn) * time.Second).UnixMilli(),
+		AccountID:        accountID,
+		Email:            email,
+		DisplayName:      displayName,
+		SubscriptionType: plan,
 	}, nil
 }
 
@@ -525,13 +530,23 @@ func writeClaudeOAuthCredentials(path string, creds tokenCredentials) error {
 }
 
 func writeCodexOAuthCredentials(path string, creds tokenCredentials) error {
+	tokens := map[string]any{
+		"access_token":  creds.Access,
+		"refresh_token": creds.Refresh,
+		"account_id":    creds.AccountID,
+	}
+	if strings.TrimSpace(creds.Email) != "" {
+		tokens["email"] = strings.TrimSpace(creds.Email)
+	}
+	if strings.TrimSpace(creds.DisplayName) != "" {
+		tokens["display_name"] = strings.TrimSpace(creds.DisplayName)
+	}
+	if strings.TrimSpace(creds.SubscriptionType) != "" {
+		tokens["plan"] = strings.TrimSpace(creds.SubscriptionType)
+	}
 	return writeJSON0600(path, map[string]any{
-		"auth_mode": "chatgpt",
-		"tokens": map[string]any{
-			"access_token":  creds.Access,
-			"refresh_token": creds.Refresh,
-			"account_id":    creds.AccountID,
-		},
+		"auth_mode":    "chatgpt",
+		"tokens":       tokens,
 		"last_refresh": time.Now().Format(time.RFC3339),
 	})
 }
@@ -569,21 +584,55 @@ func codexAuthPath() string {
 }
 
 func codexAccountIDFromAccessToken(accessToken string) string {
-	parts := strings.Split(strings.TrimSpace(accessToken), ".")
-	if len(parts) < 2 {
-		return ""
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
-	if err != nil {
-		return ""
-	}
-	var claims map[string]any
-	if json.Unmarshal(payload, &claims) != nil {
+	claims := parseJWTClaims(accessToken)
+	if claims == nil {
 		return ""
 	}
 	auth, _ := claims[codexAuthClaim].(map[string]any)
 	id, _ := auth["chatgpt_account_id"].(string)
 	return strings.TrimSpace(id)
+}
+
+func codexProfileFromJWTs(tokens ...string) (email, displayName, plan string) {
+	for _, token := range tokens {
+		claims := parseJWTClaims(token)
+		if claims == nil {
+			continue
+		}
+		if email == "" {
+			email = stringFromMap(claims, "email")
+		}
+		if email == "" {
+			if profileClaim, ok := claims["https://api.openai.com/profile"].(map[string]any); ok {
+				email = stringFromMap(profileClaim, "email")
+			}
+		}
+		if displayName == "" {
+			displayName = firstNonEmpty(stringFromMap(claims, "name"), stringFromMap(claims, "preferred_username"))
+		}
+		if plan == "" {
+			if auth, ok := claims[codexAuthClaim].(map[string]any); ok {
+				plan = stringFromMap(auth, "chatgpt_plan_type")
+			}
+		}
+	}
+	return strings.TrimSpace(email), strings.TrimSpace(displayName), strings.TrimSpace(plan)
+}
+
+func parseJWTClaims(token string) map[string]any {
+	parts := strings.Split(strings.TrimSpace(token), ".")
+	if len(parts) < 2 {
+		return nil
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return nil
+	}
+	var claims map[string]any
+	if json.Unmarshal(payload, &claims) != nil {
+		return nil
+	}
+	return claims
 }
 
 func parseScopes(values ...any) []string {

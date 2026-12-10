@@ -42,6 +42,8 @@ type UISubscriptionAccount struct {
 	ID            string    `json:"id"`
 	ProviderID    string    `json:"providerId"`
 	Label         string    `json:"label"`
+	AccountName   string    `json:"accountName,omitempty"`
+	Email         string    `json:"email,omitempty"`
 	CredentialRef string    `json:"credentialRef"`
 	Status        string    `json:"status,omitempty"`
 	Plan          string    `json:"plan,omitempty"`
@@ -170,13 +172,20 @@ func subscriptionAccountToUI(account profile.SubscriptionAccount) UISubscription
 			APIKey:   m.APIKey,
 		})
 	}
+	meta := profile.ResolveSubscriptionAccountMeta(account)
+	plan := strings.TrimSpace(account.Plan)
+	if plan == "" {
+		plan = meta.Plan
+	}
 	return UISubscriptionAccount{
 		ID:            account.ID,
 		ProviderID:    account.ProviderID,
 		Label:         account.Label,
+		AccountName:   meta.AccountName,
+		Email:         meta.Email,
 		CredentialRef: account.CredentialRef,
 		Status:        account.Status,
-		Plan:          account.Plan,
+		Plan:          plan,
 		Models:        models,
 	}
 }

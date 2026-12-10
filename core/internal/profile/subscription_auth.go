@@ -42,21 +42,32 @@ type subscriptionCredentials struct {
 }
 
 type claudeOAuthBlob struct {
-	AccessToken  string  `json:"accessToken"`
-	RefreshToken string  `json:"refreshToken"`
-	ExpiresAt    float64 `json:"expiresAt"`
+	AccessToken      string  `json:"accessToken"`
+	RefreshToken     string  `json:"refreshToken"`
+	ExpiresAt        float64 `json:"expiresAt"`
+	Email            string  `json:"email,omitempty"`
+	DisplayName      string  `json:"displayName,omitempty"`
+	SubscriptionType string  `json:"subscriptionType,omitempty"`
 }
 
 type claudeCredentialsFile struct {
 	ClaudeAiOauth *claudeOAuthBlob `json:"claudeAiOauth"`
 }
 
+type codexTokensBlob struct {
+	AccessToken string `json:"access_token"`
+	AccessAlt   string `json:"accessToken"`
+	IDToken     string `json:"id_token"`
+	AccountID   string `json:"account_id"`
+	Email       string `json:"email"`
+	DisplayName string `json:"display_name"`
+	Plan        string `json:"plan"`
+}
+
 type codexAuthFile struct {
-	Tokens *struct {
-		AccessToken string `json:"access_token"`
-		AccessAlt   string `json:"accessToken"`
-		AccountID   string `json:"account_id"`
-	} `json:"tokens"`
+	Email       string           `json:"email"`
+	DisplayName string           `json:"display_name"`
+	Tokens      *codexTokensBlob `json:"tokens"`
 }
 
 // claudeCredentialsPath returns clovapi's own Claude OAuth store. It is independent
@@ -186,11 +197,7 @@ func ClaudeAuthRoot() (map[string]any, bool) {
 	return map[string]any{"claudeAiOauth": out}, true
 }
 
-func codexSubscriptionCredentialsValid(tokens *struct {
-	AccessToken string `json:"access_token"`
-	AccessAlt   string `json:"accessToken"`
-	AccountID   string `json:"account_id"`
-}) bool {
+func codexSubscriptionCredentialsValid(tokens *codexTokensBlob) bool {
 	if tokens == nil {
 		return false
 	}
@@ -308,20 +315,114 @@ func HydrateSubscriptionAccountCredentials(p *Profile, account SubscriptionAccou
 	p.AccountID = creds.AccountID
 }
 
-const codexJWTAuthClaim = "https://api.openai.com/auth"
+const (
+	codexJWTAuthClaim    = "https://api.openai.com/auth"
+	codexJWTProfileClaim = "https://api.openai.com/profile"
+)
 
-func codexAccountIDFromAccessToken(accessToken string) string {
-	token := strings.TrimSpace(accessToken)
-	parts := strings.Split(token, ".")
+type SubscriptionAccountMeta struct {
+	AccountName string
+	Email       string
+	Plan        string
+}
+
+// ResolveSubscriptionAccountMeta reads non-sensitive display metadata (name, email, plan)
+// from an account's stored OAuth credential file without making network requests.
+func ResolveSubscriptionAccountMeta(account SubscriptionAccount) SubscriptionAccountMeta {
+	path, err := subscriptionCredentialPathFromRef(account.CredentialRef, account.ProviderID)
+	if err != nil || strings.TrimSpace(path) == "" {
+		return SubscriptionAccountMeta{}
+	}
+	switch strings.TrimSpace(account.ProviderID) {
+	case "claude-code":
+		var raw claudeCredentialsFile
+		if !readJSONFile(path, &raw) || raw.ClaudeAiOauth == nil {
+			return SubscriptionAccountMeta{}
+		}
+		email := strings.TrimSpace(raw.ClaudeAiOauth.Email)
+		displayName := strings.TrimSpace(raw.ClaudeAiOauth.DisplayName)
+		return SubscriptionAccountMeta{
+			AccountName: firstNonEmpty(displayName, email),
+			Email:       email,
+			Plan:        strings.TrimSpace(raw.ClaudeAiOauth.SubscriptionType),
+		}
+	case "codex":
+		var raw codexAuthFile
+		if !readJSONFile(path, &raw) {
+			return SubscriptionAccountMeta{}
+		}
+		var email, displayName, plan, access, idToken string
+		email = strings.TrimSpace(raw.Email)
+		displayName = strings.TrimSpace(raw.DisplayName)
+		if raw.Tokens != nil {
+			email = firstNonEmpty(raw.Tokens.Email, email)
+			displayName = firstNonEmpty(raw.Tokens.DisplayName, displayName)
+			plan = strings.TrimSpace(raw.Tokens.Plan)
+			access = firstNonEmpty(raw.Tokens.AccessToken, raw.Tokens.AccessAlt)
+			idToken = strings.TrimSpace(raw.Tokens.IDToken)
+		}
+		for _, token := range []string{idToken, access} {
+			claims := parseJWTClaims(token)
+			if claims == nil {
+				continue
+			}
+			if email == "" {
+				if v, ok := claims["email"].(string); ok {
+					email = strings.TrimSpace(v)
+				}
+			}
+			if email == "" {
+				if prof, ok := claims[codexJWTProfileClaim].(map[string]any); ok {
+					if v, ok := prof["email"].(string); ok {
+						email = strings.TrimSpace(v)
+					}
+				}
+			}
+			if displayName == "" {
+				for _, k := range []string{"name", "preferred_username"} {
+					if v, ok := claims[k].(string); ok && strings.TrimSpace(v) != "" {
+						displayName = strings.TrimSpace(v)
+						break
+					}
+				}
+			}
+			if plan == "" {
+				if auth, ok := claims[codexJWTAuthClaim].(map[string]any); ok {
+					if v, ok := auth["chatgpt_plan_type"].(string); ok {
+						plan = strings.TrimSpace(v)
+					}
+				}
+			}
+		}
+		return SubscriptionAccountMeta{
+			AccountName: firstNonEmpty(displayName, email),
+			Email:       email,
+			Plan:        plan,
+		}
+	default:
+		return SubscriptionAccountMeta{}
+	}
+}
+
+func parseJWTClaims(token string) map[string]any {
+	parts := strings.Split(strings.TrimSpace(token), ".")
 	if len(parts) < 2 {
-		return ""
+		return nil
 	}
 	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
 	if err != nil {
-		return ""
+		return nil
 	}
 	var claims map[string]any
 	if json.Unmarshal(payload, &claims) != nil {
+		return nil
+	}
+	return claims
+}
+
+func codexAccountIDFromAccessToken(accessToken string) string {
+	claims := parseJWTClaims(accessToken)
+	if claims == nil {
 		return ""
 	}
 	auth, _ := claims[codexJWTAuthClaim].(map[string]any)

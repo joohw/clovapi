@@ -1,6 +1,7 @@
 package profile
 
 import (
+	"encoding/base64"
 	"os"
 	"path/filepath"
 	"testing"
@@ -114,4 +115,45 @@ func itoa(v int64) string {
 		buf[i] = '-'
 	}
 	return string(buf[i:])
+}
+
+func TestResolveSubscriptionAccountMeta(t *testing.T) {
+	dir := t.TempDir()
+	claudePath := filepath.Join(dir, "claude.json")
+	if err := os.WriteFile(claudePath, []byte(`{
+  "claudeAiOauth": {
+    "accessToken": "sk-ant-oat",
+    "displayName": "Alice",
+    "email": "alice@example.com",
+    "subscriptionType": "Max"
+  }
+}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	meta := ResolveSubscriptionAccountMeta(SubscriptionAccount{
+		ProviderID:    "claude-code",
+		CredentialRef: claudePath,
+	})
+	if meta.AccountName != "Alice" || meta.Email != "alice@example.com" || meta.Plan != "Max" {
+		t.Fatalf("unexpected claude meta: %+v", meta)
+	}
+
+	jwtPayload := base64.RawURLEncoding.EncodeToString([]byte(`{"https://api.openai.com/profile":{"email":"bob@example.com"},"https://api.openai.com/auth":{"chatgpt_account_id":"acct_1","chatgpt_plan_type":"plus"}}`))
+	codexPath := filepath.Join(dir, "codex.json")
+	if err := os.WriteFile(codexPath, []byte(`{
+  "auth_mode": "chatgpt",
+  "tokens": {
+    "access_token": "hdr.`+jwtPayload+`.sig",
+    "account_id": "acct_1"
+  }
+}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	codexMeta := ResolveSubscriptionAccountMeta(SubscriptionAccount{
+		ProviderID:    "codex",
+		CredentialRef: codexPath,
+	})
+	if codexMeta.AccountName != "bob@example.com" || codexMeta.Email != "bob@example.com" || codexMeta.Plan != "plus" {
+		t.Fatalf("unexpected codex meta: %+v", codexMeta)
+	}
 }

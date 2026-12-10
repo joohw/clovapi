@@ -24,14 +24,19 @@ const en = {
     featuresTitle: "Minimalist, fast, and strictly local",
     featuresSubtitle:
       "No cloud relay or account required. Manage every model backend, priority failover rule, and call log on your machine.",
-    devFirstTitle: "Designed developer-first",
+    devFirstTitle: "Developer-first",
     devFirstSubtitle:
-      "Embed the headless gateway directly inside agent apps, backed by plain JSON configuration, --json CLI output, and exportable SQLite logs.",
+      "Install via a standard npm package, embed the headless gateway inside agent apps, and automate with plain JSON config and --json CLI output.",
     devFirstItems: {
+      npmPackage: {
+        title: "One npm package across every OS",
+        description:
+          "@clovapi/cli wraps the native Go binary so developers can install globally or run with npx on macOS, Windows, and Linux without manual setup.",
+      },
       embeddable: {
         title: "Embed cleanly inside agent apps",
         description:
-          "Ship or spawn the single headless Go binary inside desktop or CLI agents to gain 12+ presets, OAuth subscriptions, and failover behind one localhost /v1 endpoint.",
+          "Ship or spawn the single headless gateway inside desktop or CLI agents to gain 12+ presets, OAuth subscriptions, and failover behind one localhost /v1 endpoint.",
       },
       plainConfig: {
         title: "Plain profiles.json as source of truth",
@@ -42,11 +47,6 @@ const en = {
         title: "Scriptable CLI with --json output",
         description:
           "Adding a provider probes connectivity before saving. Commands like proxy health, profiles test, and proxy logs emit clean --json for scripts and agents.",
-      },
-      sqliteExport: {
-        title: "Local SQLite logs & JSONL export",
-        description:
-          "Inbound and upstream payloads, HTTP status, latency, tool calls, and token usage persist in local SQLite and export cleanly to JSONL for offline debugging.",
       },
     },
     features: {

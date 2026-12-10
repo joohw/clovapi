@@ -1,11 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { Blocks, Check, Copy, Database, FileJson2, Terminal } from "lucide-react";
+import { Blocks, Check, Copy, FileJson2, Package, Terminal } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/components/ui/toast-provider";
 
 const PILLARS = [
+  {
+    key: "npmPackage",
+    Icon: Package,
+    snippet: "npm i -g @clovapi/cli",
+  },
   {
     key: "embeddable",
     Icon: Blocks,
@@ -20,11 +25,6 @@ const PILLARS = [
     key: "scriptableCli",
     Icon: Terminal,
     snippet: "clovapi proxy health --json",
-  },
-  {
-    key: "sqliteExport",
-    Icon: Database,
-    snippet: "clovapi proxy logs export --out call-logs.jsonl",
   },
 ] as const;
 

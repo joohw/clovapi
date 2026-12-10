@@ -24,14 +24,19 @@ const zhCN = {
     featuresTitle: "极简、轻量、完全本地",
     featuresSubtitle:
       "没有云端中转与账号门槛，一个统一网关覆盖多供应商管理、故障转移与本地日志排查。",
-    devFirstTitle: "开发者优先的设计",
+    devFirstTitle: "开发者优先",
     devFirstSubtitle:
-      "不隐藏状态，不造专有黑盒。无头网关可轻松嵌入 Agent 应用，配合纯 JSON 配置、--json CLI 与可导出的 SQLite 日志。",
+      "用标准 npm 包一键引入，无头本地网关轻松嵌入 Agent 应用，配合纯 JSON 配置与 --json CLI 输出即装即用。",
     devFirstItems: {
+      npmPackage: {
+        title: "一行 npm 安装原生网关",
+        description:
+          "通过 @clovapi/cli 封装跨平台 Go 二进制，支持 npm i -g 或 npx 在 macOS、Windows 与 Linux 上零配置拉起统一网关与 Web UI。",
+      },
       embeddable: {
         title: "轻松嵌入 Agent 应用",
         description:
-          "单一无头 Go 二进制即可随桌面或 CLI Agent 一起分发拉起，把多供应商接入、OAuth 订阅与故障转移封装进本地 /v1 入口，应用侧零适配成本。",
+          "单一无头网关可随桌面端或 CLI Agent 一起分发拉起，把 12+ 供应商预设、OAuth 订阅与故障转移封装进本地 /v1 入口。",
       },
       plainConfig: {
         title: "可读的 profiles.json 单一配置源",
@@ -42,11 +47,6 @@ const zhCN = {
         title: "CLI 与 --json 自动化优先",
         description:
           "新增配置前自动探测连通性；status、health、profiles test 与 logs list 均支持 --json 输出，方便接入脚本、Agent 或 CI 自检。",
-      },
-      sqliteExport: {
-        title: "SQLite 持久化与 JSONL 一键导出",
-        description:
-          "每次请求的入站/上游协议、状态码、耗时、tool calls 与 token 用量写入本地 SQLite，可随时按条读取或导出为 JSONL 离线分析。",
       },
     },
     features: {

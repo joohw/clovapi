@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Check, Copy, Terminal } from "lucide-react";
 import { FaGithub } from "react-icons/fa";
 import { ClientDownloadButtons } from "@/components/home/client-download-buttons";
+import { ScanHeading } from "@/components/home/scan-heading";
 import { useToast } from "@/components/ui/toast-provider";
 import { GITHUB_REPO_URL } from "@/lib/site";
 import styles from "@/app/page.module.css";
@@ -26,10 +27,6 @@ const WORKFLOW_LINES = [
   },
   { prompt: false, text: "✓ 200 OK · routed deepseek/deepseek-chat · SSE & usage logged" },
 ] as const;
-
-const COPYABLE_WORKFLOW_SCRIPT = WORKFLOW_LINES.filter((line) => line.prompt)
-  .map((line) => line.text)
-  .join("\n\n");
 
 type RenderedWorkflowLine = {
   sourceIndex: number;
@@ -212,15 +209,15 @@ export function HomeHero() {
     <section className="relative z-[1] px-5 pb-14 pt-8 sm:px-6 sm:pb-20 sm:pt-12 md:pb-24 md:pt-14">
       <div className="mx-auto max-w-6xl">
         <div className="max-w-3xl">
-          <h1
+          <ScanHeading
+            as="h1"
+            text={t("home.title")}
             className={
               english
                 ? "text-balance text-3xl font-medium leading-[1.14] tracking-[-0.025em] text-foreground sm:text-5xl sm:leading-[1.08]"
                 : "text-balance text-[2.15rem] font-medium leading-[1.28] tracking-[0.02em] text-foreground sm:text-5xl sm:leading-[1.18]"
             }
-          >
-            {t("home.title")}
-          </h1>
+          />
 
           <p
             className={
@@ -278,18 +275,6 @@ export function HomeHero() {
               <Terminal className="size-3.5" aria-hidden />
               clovapi / {t("home.quickStart")}
             </span>
-            <button
-              type="button"
-              onClick={() => void copyText(COPYABLE_WORKFLOW_SCRIPT, "workflow")}
-              className="ml-auto inline-flex cursor-pointer items-center gap-1.5 rounded border border-border/70 bg-background/80 px-2.5 py-1 text-[0.7rem] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            >
-              {copiedKey === "workflow" ? (
-                <Check className="size-3" aria-hidden />
-              ) : (
-                <Copy className="size-3" aria-hidden />
-              )}
-              <span>{copiedKey === "workflow" ? (english ? "Copied" : "已复制") : t("home.copy")}</span>
-            </button>
           </div>
 
           <div className="grid lg:min-h-[34rem] lg:grid-cols-[minmax(0,1fr)_20rem]">

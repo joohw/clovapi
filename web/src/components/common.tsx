@@ -16,74 +16,86 @@ export function CopyButton({ value, label }: { value: string; label?: string }) 
 }
 
 const exactVendorIcons: Record<string, string> = {
-  codex: '/apiicons/chatgpt.svg',
-  'claude-code': '/apiicons/anthropic.svg',
+  codex: '/apiicons/codex-color.svg',
+  'claude-code': '/apiicons/claudecode-color.svg',
+  claude: '/apiicons/claude-color.svg',
+  'gemini-cli': '/apiicons/geminicli-color.svg',
+  gemini: '/apiicons/gemini-color.svg',
+  opencode: '/apiicons/opencode.svg',
+  'opencode-go': '/apiicons/opencode.svg',
+  'opencode-zen': '/apiicons/opencode.svg',
   ollama: '/apiicons/ollama.svg',
   custom: '/apiicons/custom-api.svg',
   openai: '/apiicons/openai.svg',
   anthropic: '/apiicons/anthropic.svg',
-  gemini: '/apiicons/google.svg',
-  deepseek: '/apiicons/deepseek.svg',
-  kimi: '/apiicons/moonshotai.svg',
-  glm: '/apiicons/zhipuai.svg',
-  ark: '/apiicons/bytedance-seed.svg',
-  qwen: '/apiicons/alibaba.svg',
+  deepseek: '/apiicons/deepseek-color.svg',
+  'deep-seek': '/apiicons/deepseek-color.svg',
+  kimi: '/apiicons/kimi.svg',
+  'kimi-code': '/apiicons/kimi.svg',
+  glm: '/apiicons/zhipu-color.svg',
+  'glm-coding': '/apiicons/zhipu-color.svg',
+  ark: '/apiicons/volcengine-color.svg',
+  'ark-coding': '/apiicons/volcengine-color.svg',
+  qwen: '/apiicons/qwen-color.svg',
+  'bailian-plan': '/apiicons/qwen-color.svg',
   openrouter: '/apiicons/openrouter.svg',
-  siliconflow: '/apiicons/siliconflow.svg',
+  siliconflow: '/apiicons/siliconcloud-color.svg',
   groq: '/apiicons/groq.svg',
   xai: '/apiicons/xai.svg',
-  minimax: '/apiicons/minimax.svg',
-  'minimax-code': '/apiicons/minimax.svg',
-  'kimi-code': '/apiicons/moonshotai.svg',
-  'glm-coding': '/apiicons/zhipuai.svg',
-  'ark-coding': '/apiicons/bytedance-seed.svg',
-  'bailian-plan': '/apiicons/alibaba.svg',
-  mistral: '/apiicons/mistral.svg',
-  stepfun: '/apiicons/stepfun.svg',
-  together: '/apiicons/togetherai.svg',
-  fireworks: '/apiicons/fireworks-ai.svg',
-  nvidia: '/apiicons/nvidia.svg',
+  minimax: '/apiicons/minimax-color.svg',
+  'minimax-code': '/apiicons/minimax-color.svg',
+  mistral: '/apiicons/mistral-color.svg',
+  stepfun: '/apiicons/stepfun-color.svg',
+  together: '/apiicons/together-color.svg',
+  fireworks: '/apiicons/fireworks-color.svg',
+  nvidia: '/apiicons/nvidia-color.svg',
+  modelscope: '/apiicons/modelscope-color.svg',
 };
 
 const aliasVendorIcons: [string, string][] = [
-  ['codex', '/apiicons/chatgpt.svg'],
-  ['chatgpt', '/apiicons/chatgpt.svg'],
-  ['claude', '/apiicons/anthropic.svg'],
+  ['claude-code', '/apiicons/claudecode-color.svg'],
+  ['claude', '/apiicons/claude-color.svg'],
   ['anthropic', '/apiicons/anthropic.svg'],
+  ['codex', '/apiicons/codex-color.svg'],
+  ['chatgpt', '/apiicons/openai.svg'],
   ['openai', '/apiicons/openai.svg'],
-  ['gemini', '/apiicons/google.svg'],
-  ['google', '/apiicons/google.svg'],
-  ['deepseek', '/apiicons/deepseek.svg'],
-  ['deep-seek', '/apiicons/deepseek.svg'],
-  ['kimi', '/apiicons/moonshotai.svg'],
-  ['moonshot', '/apiicons/moonshotai.svg'],
-  ['zhipu', '/apiicons/zhipuai.svg'],
-  ['glm', '/apiicons/zhipuai.svg'],
-  ['volcengine', '/apiicons/bytedance-seed.svg'],
-  ['bytedance', '/apiicons/bytedance-seed.svg'],
-  ['doubao', '/apiicons/bytedance-seed.svg'],
-  ['ark', '/apiicons/bytedance-seed.svg'],
-  ['qwen', '/apiicons/alibaba.svg'],
-  ['dashscope', '/apiicons/alibaba.svg'],
-  ['alibaba', '/apiicons/alibaba.svg'],
+  ['gemini-cli', '/apiicons/geminicli-color.svg'],
+  ['gemini', '/apiicons/gemini-color.svg'],
+  ['google', '/apiicons/gemini-color.svg'],
+  ['opencode', '/apiicons/opencode.svg'],
+  ['deepseek', '/apiicons/deepseek-color.svg'],
+  ['deep-seek', '/apiicons/deepseek-color.svg'],
+  ['kimi', '/apiicons/kimi.svg'],
+  ['moonshot', '/apiicons/kimi.svg'],
+  ['zhipu', '/apiicons/zhipu-color.svg'],
+  ['glm', '/apiicons/zhipu-color.svg'],
+  ['volcengine', '/apiicons/volcengine-color.svg'],
+  ['bytedance', '/apiicons/volcengine-color.svg'],
+  ['doubao', '/apiicons/volcengine-color.svg'],
+  ['ark', '/apiicons/volcengine-color.svg'],
+  ['qwen', '/apiicons/qwen-color.svg'],
+  ['dashscope', '/apiicons/qwen-color.svg'],
+  ['bailian', '/apiicons/qwen-color.svg'],
+  ['alibaba', '/apiicons/qwen-color.svg'],
   ['openrouter', '/apiicons/openrouter.svg'],
-  ['siliconflow', '/apiicons/siliconflow.svg'],
+  ['siliconflow', '/apiicons/siliconcloud-color.svg'],
   ['groq', '/apiicons/groq.svg'],
   ['xai', '/apiicons/xai.svg'],
   ['grok', '/apiicons/xai.svg'],
   ['ollama', '/apiicons/ollama.svg'],
-  ['mistral', '/apiicons/mistral.svg'],
-  ['nvidia', '/apiicons/nvidia.svg'],
-  ['minimax', '/apiicons/minimax.svg'],
-  ['together', '/apiicons/togetherai.svg'],
-  ['azure', '/apiicons/azure.svg'],
+  ['mistral', '/apiicons/mistral-color.svg'],
+  ['nvidia', '/apiicons/nvidia-color.svg'],
+  ['minimax', '/apiicons/minimax-color.svg'],
+  ['together', '/apiicons/together-color.svg'],
+  ['azure', '/apiicons/azure-color.svg'],
   ['perplexity', '/apiicons/perplexity.svg'],
-  ['fireworks', '/apiicons/fireworks-ai.svg'],
+  ['fireworks', '/apiicons/fireworks-color.svg'],
   ['cerebras', '/apiicons/cerebras.svg'],
-  ['stepfun', '/apiicons/stepfun.svg'],
+  ['stepfun', '/apiicons/stepfun-color.svg'],
+  ['modelscope', '/apiicons/modelscope-color.svg'],
   ['huggingface', '/apiicons/huggingface.svg'],
-  ['baidu', '/apiicons/baidu.svg'],
-  ['qianfan', '/apiicons/baidu.svg'],
+  ['baidu', '/apiicons/baidu-color.svg'],
+  ['qianfan', '/apiicons/baidu-color.svg'],
 ];
 
 export function resolveVendorIcon(id: string): string {
@@ -97,16 +109,21 @@ export function resolveVendorIcon(id: string): string {
 
 export function ProviderIcon({ id, small = false }: { id: string; small?: boolean }) {
   const src = resolveVendorIcon(id);
+  const isColor = src.endsWith('-color.svg');
   return (
     <span className={`provider-icon ${small ? 'small' : ''} ${id}`}>
-      <span
-        className="vendor-icon-glyph"
-        style={{
-          maskImage: `url(${src})`,
-          WebkitMaskImage: `url(${src})`,
-        }}
-        aria-hidden="true"
-      />
+      {isColor ? (
+        <img className="vendor-icon-img" src={src} alt="" aria-hidden="true" />
+      ) : (
+        <span
+          className="vendor-icon-glyph"
+          style={{
+            maskImage: `url(${src})`,
+            WebkitMaskImage: `url(${src})`,
+          }}
+          aria-hidden="true"
+        />
+      )}
     </span>
   );
 }

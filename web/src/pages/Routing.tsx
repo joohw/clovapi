@@ -1,4 +1,5 @@
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ArrowDown, ArrowUp, Check, CircleAlert, GitFork, LoaderCircle, Pencil, PlugZap, Plus, Power, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
 import { checked, useApp } from '../context';
@@ -374,11 +375,16 @@ function RoutingGroupEditor({
         <div className="form-grid">
           <label className="field">
             {tr('路由策略', 'Routing strategy')}
-            <select value={strategy} onChange={event => setStrategy(event.target.value as RoutingStrategy)}>
-              <option value="priority">{tr('优先级故障转移（推荐）', 'Priority failover (Recommended)')}</option>
-              <option value="round_robin">{tr('轮询负载均衡', 'Round-robin')}</option>
-              <option value="manual">{tr('手动锁定单一模型', 'Manual lock')}</option>
-            </select>
+            <Select value={strategy} onValueChange={v => setStrategy(v as RoutingStrategy)}>
+              <SelectTrigger className="field-select" aria-label={tr('路由策略', 'Routing strategy')}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent position="popper" align="start">
+                <SelectItem value="priority">{tr('优先级故障转移（推荐）', 'Priority failover (Recommended)')}</SelectItem>
+                <SelectItem value="round_robin">{tr('轮询负载均衡', 'Round-robin')}</SelectItem>
+                <SelectItem value="manual">{tr('手动锁定单一模型', 'Manual lock')}</SelectItem>
+              </SelectContent>
+            </Select>
           </label>
           <label className="field">
             {tr('用途备注（可选）', 'Description (optional)')}
@@ -389,19 +395,27 @@ function RoutingGroupEditor({
         <div className="field">
           <span>{tr('添加成员模型', 'Add member models')}</span>
           <div className="proxy-address-input">
-            <select
-              value={selectedModelKey}
-              onChange={event => {
-                setSelectedModelKey(event.target.value);
-                if (event.target.value) addMember(event.target.value);
+            <Select
+              value={selectedModelKey || '__pick__'}
+              onValueChange={val => {
+                if (val && val !== '__pick__') {
+                  addMember(val);
+                }
               }}
             >
-              <option value="">{addableModels.length ? tr('选择要加入的模型…', 'Pick a model to add…') : tr('所有已配置模型均已加入或暂无模型', 'No more models available')}</option>
-              {addableModels.map(m => {
-                const key = `${m.providerId}/${m.modelId}`;
-                return <option key={key} value={key}>{key} ({m.apiStyle})</option>;
-              })}
-            </select>
+              <SelectTrigger className="field-select" aria-label={tr('添加成员模型', 'Add member models')}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent position="popper" align="start">
+                <SelectItem value="__pick__">
+                  {addableModels.length ? tr('选择要加入的模型…', 'Pick a model to add…') : tr('所有已配置模型均已加入或暂无模型', 'No more models available')}
+                </SelectItem>
+                {addableModels.map(m => {
+                  const key = `${m.providerId}/${m.modelId}`;
+                  return <SelectItem key={key} value={key}>{key} ({m.apiStyle})</SelectItem>;
+                })}
+              </SelectContent>
+            </Select>
           </div>
         </div>
 

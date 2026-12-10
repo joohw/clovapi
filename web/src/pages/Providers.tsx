@@ -1,4 +1,5 @@
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ArrowDown, ArrowUp, Check, ChevronDown, CircleAlert, Eye, EyeOff, FolderSearch, Globe, LoaderCircle, Pencil, PlugZap, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
@@ -743,12 +744,17 @@ function ProviderEditor({
         </label>
         <label className="field">
           {tr('默认 API 格式', 'Default API format')}
-          <select value={apiStyle} onChange={event => setApiStyle(event.target.value)}>
-            <option value="chat">OpenAI Chat Completions</option>
-            <option value="responses">OpenAI Responses</option>
-            <option value="message">Anthropic Messages</option>
-            <option value="gemini">Google Gemini</option>
-          </select>
+          <Select value={apiStyle} onValueChange={setApiStyle}>
+            <SelectTrigger className="field-select" aria-label={tr('默认 API 格式', 'Default API format')}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent position="popper" align="start">
+              <SelectItem value="chat">OpenAI Chat Completions</SelectItem>
+              <SelectItem value="responses">OpenAI Responses</SelectItem>
+              <SelectItem value="message">Anthropic Messages</SelectItem>
+              <SelectItem value="gemini">Google Gemini</SelectItem>
+            </SelectContent>
+          </Select>
         </label>
       </div>
       <label className="field">
@@ -819,7 +825,19 @@ function ModelEditor({ vendor, model, onClose }: { vendor: Vendor; model?: Vendo
   return <Dialog title={model ? tr('编辑模型', 'Edit model') : tr('添加模型', 'Add model')} description={tr('配置模型映射与协议格式，客户端通过统一网关调用。', 'Configure model mapping and API format for unified gateway routing.')} onClose={onClose}><form onSubmit={submit}>
     <div className="form-grid"><label className="field">{tr('显示名称', 'Display name')}<Input required autoFocus value={label} onChange={event => setLabel(event.target.value)} placeholder="DeepSeek Chat" /></label><label className="field">{tr('上游模型', 'Upstream model')}<Input required value={upstream} onChange={event => { setUpstream(event.target.value); if (!idEdited) setId(modelSlug(event.target.value)); }} placeholder="deepseek-chat" /></label></div>
     <label className="field">{tr('模型 ID', 'Model ID')}<Input required value={id} disabled={Boolean(model)} onChange={event => { setIdEdited(true); setId(event.target.value); }} /><small>{tr('统一调用时使用 供应商ID/模型ID 或裸模型名。', 'Invoke via provider/model or bare model ID.')}</small></label>
-    <label className="field">{tr('API 格式', 'API format')}<select value={style} onChange={event => setStyle(event.target.value)}><option value="chat">OpenAI Chat Completions</option><option value="responses">OpenAI Responses</option><option value="message">Anthropic Messages</option><option value="gemini">Google Gemini</option></select></label>
+    <label className="field">{tr('API 格式', 'API format')}
+      <Select value={style} onValueChange={setStyle}>
+        <SelectTrigger className="field-select" aria-label={tr('API 格式', 'API format')}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent position="popper" align="start">
+          <SelectItem value="chat">OpenAI Chat Completions</SelectItem>
+          <SelectItem value="responses">OpenAI Responses</SelectItem>
+          <SelectItem value="message">Anthropic Messages</SelectItem>
+          <SelectItem value="gemini">Google Gemini</SelectItem>
+        </SelectContent>
+      </Select>
+    </label>
     <label className="field">Base URL{!needsModelEndpoint && <span className="muted"> ({tr('留空则继承供应商', 'Optional, inherits provider')})</span>}<Input required={needsModelEndpoint} type="url" value={baseUrl} onChange={event => setBaseUrl(event.target.value)} placeholder={vendor.baseUrl || 'https://api.example.com/v1'} /></label>
     <label className="field">API Key{!needsModelEndpoint && <span className="muted"> ({tr('留空则继承供应商', 'Optional, inherits provider')})</span>}<div className="password-input"><Input required={needsModelEndpoint && !vendor.apiKey} type={showKey ? 'text' : 'password'} autoComplete="off" value={apiKey} onChange={event => setApiKey(event.target.value)} placeholder="sk-…" /><IconButton label={showKey ? tr('隐藏密钥', 'Hide API key') : tr('显示密钥', 'Show API key')} onClick={() => setShowKey(!showKey)}>{showKey ? <EyeOff size={16} /> : <Eye size={16} />}</IconButton></div></label>
     <div className="dialog-actions"><Button onClick={onClose} disabled={busy.has('save-model')}>{tr('取消', 'Cancel')}</Button><Button type="submit" variant="primary" busy={busy.has('save-model')}>{tr('保存模型', 'Save model')}</Button></div>

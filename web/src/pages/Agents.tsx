@@ -1,3 +1,4 @@
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronDown, RefreshCw } from 'lucide-react';
 import { checked, useApp } from '../context';
@@ -5,6 +6,7 @@ import type { AgentStatus } from '../types';
 import { IconButton, PageHeading, ProviderIcon } from '../components/common';
 
 const preferredGroupKey = 'clovapi-agent-preferred-groups';
+const AUTO_GROUP_SENTINEL = '__auto__';
 
 function loadPreferredGroups(): Record<string, string> {
   try {
@@ -74,7 +76,8 @@ export function Agents() {
     }
   });
 
-  const handleGroupChange = (agent: AgentStatus, nextGroupId: string) => {
+  const handleGroupChange = (agent: AgentStatus, value: string) => {
+    const nextGroupId = value === AUTO_GROUP_SENTINEL ? '' : value;
     setAgentPreferredGroup(agent.id, nextGroupId);
     if (agent.connected) {
       void toggleAgent(agent, true, nextGroupId);
@@ -102,6 +105,7 @@ export function Agents() {
         const selectedGroup = (agent.groupId && enabledGroups.some(g => g.id === agent.groupId) ? agent.groupId : '')
           || (prefExists ? savedPref : '')
           || '';
+        const selectValue = selectedGroup || AUTO_GROUP_SENTINEL;
         const isBusy = busy.has(`agent:${agent.id}`);
         const groupObj = enabledGroups.find(g => g.id === (agent.groupId || selectedGroup));
 
@@ -128,20 +132,25 @@ export function Agents() {
             </div>
 
             <div className="agent-actions">
-              <select
-                className="agent-group-select"
-                aria-label={`${agent.name} ${tr('路由组', 'routing group')}`}
+              <Select
                 disabled={isBusy}
-                value={selectedGroup}
-                onChange={event => handleGroupChange(agent, event.target.value)}
+                value={selectValue}
+                onValueChange={val => handleGroupChange(agent, val)}
               >
-                <option value="">{tr(`自动新建 (${agent.name} 路由组)`, `Auto-create (${agent.name})`)}</option>
-                {enabledGroups.map(g => (
-                  <option key={g.id} value={g.id}>
-                    {g.name} (group/{g.id})
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger className="agent-group-select" aria-label={`${agent.name} ${tr('路由组', 'routing group')}`}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent position="popper" align="end">
+                  <SelectItem value={AUTO_GROUP_SENTINEL}>
+                    {tr(`自动路由组 (group/${agent.id})`, `Auto (group/${agent.id})`)}
+                  </SelectItem>
+                  {enabledGroups.map(g => (
+                    <SelectItem key={g.id} value={g.id}>
+                      {g.name} (group/{g.id})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
 
               <button
                 type="button"

@@ -54,6 +54,7 @@ const aliasVendorIcons: [string, string][] = [
   ['gemini', '/apiicons/google.svg'],
   ['google', '/apiicons/google.svg'],
   ['deepseek', '/apiicons/deepseek.svg'],
+  ['deep-seek', '/apiicons/deepseek.svg'],
   ['kimi', '/apiicons/moonshotai.svg'],
   ['moonshot', '/apiicons/moonshotai.svg'],
   ['zhipu', '/apiicons/zhipuai.svg'],

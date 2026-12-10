@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev --webpack",
-    "build": "next build",
+    "build": "next build --webpack",
     "build:cloudflare": "node ../scripts/validate-cloudflare-release.mjs landing && npm run lint && npm run build",
     "preview": "wrangler dev",
     "deploy": "wrangler deploy --strict",

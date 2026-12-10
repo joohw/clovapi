@@ -12,76 +12,91 @@ const en = {
     switchToEn: "Switch to English",
   },
   home: {
-    title: "A shared model API network",
+    title: "Local unified AI API gateway",
     subtitle:
-      "Call online shared models with one platform API key, without installing the CLI or contributing a resource first.",
+      "Aggregate 12+ built-in presets, custom APIs, Claude / Codex OAuth subscriptions, and local Ollama behind http://127.0.0.1:27483/v1 with bidirectional transcoding and priority failover.",
     quickStart: "Quick start",
-    quickStartHint: "Create a platform API key, then point tools at https://api.clovapi.com/v1.",
-    useCaseAlt: "clovapi desktop showing provider profiles, proxy status, and request logs",
+    quickStartHint: "Start the local gateway and point your tools at http://127.0.0.1:27483/v1.",
+    useCaseAlt: "clovapi desktop showing provider profiles, local unified gateway, and SQLite request logs",
     copy: "Copy",
     copySuccess: "Commands copied to clipboard",
     copyFailed: "Copy failed",
-    apiStyles: "API styles it converts",
-    apiStylesSubtitle: "Use the request format your client expects while clovapi converts subscription or upstream responses locally.",
-    featuresTitle: "Shared, unified, and ready to call",
+    apiStyles: "Four protocols, translated both ways",
+    apiStylesSubtitle:
+      "Clients speak their native format while clovapi bridges streaming SSE, tool calls, reasoning, and token usage locally.",
+    featuresTitle: "Minimalist, fast, and strictly local",
     featuresSubtitle:
-      "Use online models directly. Run a contribution node only when you want to add authorized supply.",
+      "No cloud relay or account required. Manage every model backend, protocol translation, and call log on your machine.",
     features: {
-      profiles: {
-        title: "Local configuration",
-        description: "Keep subscriptions, base URLs, API keys, API styles, and model names on your machine.",
+      gateway: {
+        title: "Unified /v1 Gateway",
+        description:
+          "OpenAI clients use http://127.0.0.1:27483/v1; Anthropic and Gemini clients use http://127.0.0.1:27483. Supports exact provider/model routing.",
       },
-      switch: {
-        title: "Stable local endpoints",
-        description: "Call paths like /codex/v1/responses or /custom/v1/chat/completions for different upstreams.",
+      presets: {
+        title: "12+ Presets & Custom APIs",
+        description:
+          "Built-in presets for OpenAI, Anthropic, Gemini, DeepSeek, Kimi, Zhipu GLM, Volcengine Ark, Qwen, OpenRouter, SiliconFlow, Groq, xAI, and Custom API.",
       },
-      subscription: {
-        title: "Subscriptions to API",
-        description: "Turn official Codex and Claude subscription sessions into model APIs callable through localhost.",
+      transcoding: {
+        title: "Cross-Protocol Transcoding",
+        description:
+          "Bidirectional translation across OpenAI Chat, OpenAI Responses, Anthropic Messages, and Gemini—preserving SSE streaming, tool calls, reasoning, and usage.",
       },
-      multiCli: {
-        title: "Request visibility",
-        description: "Inspect inbound requests, upstream responses, token usage, and system events from the desktop app.",
+      failover: {
+        title: "Priority Failover",
+        description:
+          "Call a bare model ID to try matching enabled backends in your configured priority order whenever an upstream hits errors or rate limits.",
       },
-      apiStyle: {
-        title: "Protocol conversion",
-        description: "Bridge OpenAI Chat Completions, OpenAI Responses, Anthropic Messages, and Gemini-style requests.",
+      oauthOllama: {
+        title: "OAuth & Local Ollama",
+        description:
+          "Expose official Claude and Codex OAuth subscriptions alongside local Ollama models through the exact same localhost gateway.",
       },
-      opensource: {
-        title: "No hosted gateway",
-        description: "Requests, keys, and subscription sessions stay local; use the Go core, npm launcher, or Electron desktop.",
+      privacyLogs: {
+        title: "Local Privacy & SQLite Logs",
+        description:
+          "Profiles and keys stay in ~/.config/clovapi/profiles.json (%APPDATA%\\clovapi\\profiles.json on Windows) with local SQLite call and system logs.",
       },
     },
     downloadMac: "Download for macOS",
     downloadWindows: "Download for Windows",
-    ctaTitle: "Connect to shared models with one API key",
+    ctaTitle: "One local gateway for every model API",
     ctaSubtitle:
-      "Choose from the online model catalog and connect applications and agents through one compatible API.",
+      "Download the Clov API代理 desktop app, or run npm i -g @clovapi/cli and clovapi serve for the embedded web UI.",
     ctaGithub: "View on GitHub",
     apiStyleItems: {
       chatCompletions: {
         title: "OpenAI Chat Completions",
-        description: "Expose /v1/chat/completions for clients that expect the classic OpenAI chat API.",
-      },
-      anthropicMessages: {
-        title: "Anthropic Messages",
-        description: "Accept /v1/messages-style requests and translate them through the configured upstream.",
+        endpoint: "POST http://127.0.0.1:27483/v1/chat/completions",
+        description:
+          "Works with editors, agents, and classic OpenAI SDKs using exact provider/model IDs or bare-model failover.",
       },
       openaiResponses: {
         title: "OpenAI Responses",
-        description: "Support /v1/responses for modern OpenAI-compatible clients.",
+        endpoint: "POST http://127.0.0.1:27483/v1/responses",
+        description:
+          "Supports modern OpenAI clients and Codex subscription flows with full bidirectional tool-call and reasoning mapping.",
+      },
+      anthropicMessages: {
+        title: "Anthropic Messages",
+        endpoint: "POST http://127.0.0.1:27483/v1/messages",
+        description:
+          "Drop-in support for Claude Code and Anthropic SDKs, bridging seamlessly to any OpenAI or Gemini upstream.",
       },
       gemini: {
-        title: "Gemini",
-        description: "Route Gemini-compatible generateContent requests through the same provider profile model.",
+        title: "Google Gemini",
+        endpoint: "POST http://127.0.0.1:27483/v1beta/models/{model}:generateContent",
+        description:
+          "Accepts native generateContent and streamGenerateContent requests and routes them across any configured backend.",
       },
     },
-    footerTagline: "Shared model API network",
+    footerTagline: "Local unified AI API gateway",
     footerCopyright: "(c) 2026 clovapi",
   },
   skill: {
     title: "clovapi Skill",
-    subtitle: "A compact guide for AI assistants to discover, call, and contribute models through clovapi.",
+    subtitle: "A compact guide for AI assistants to configure providers and call the local unified gateway.",
     promptLabel: "Prompt",
     prompt: "Read and use this clovapi skill: {{url}}",
     copy: "Copy",
@@ -90,7 +105,7 @@ const en = {
   },
   blog: {
     indexTitle: "Articles",
-    indexSubtitle: "Tutorials and posts on shared-model calls, contribution nodes, protocol conversion, and debugging.",
+    indexSubtitle: "Tutorials and posts on the local unified gateway, subscription access, protocol transcoding, and debugging.",
     guideLabel: "Tutorial",
     blogLabel: "Blog",
     backToBlog: "Back to articles",

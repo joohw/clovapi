@@ -1,5 +1,5 @@
 export const SITE_NAME = "clovapi";
-export const SITE_TAGLINE = "Great models, within reach";
+export const SITE_TAGLINE = "Local unified AI API gateway & multi-provider manager";
 export const PUBLIC_SITE_URL = "https://clovapi.com";
 export const GITHUB_REPO_URL = "https://github.com/joohw/clovapi";
 
@@ -34,6 +34,6 @@ export function getPublicSiteUrlFromRequest(host?: string): string {
   return PUBLIC_SITE_URL;
 }
 
-export const HOME_TITLE = "Great models, within reach · clovapi";
+export const HOME_TITLE = "clovapi · Local unified AI API gateway";
 export const DEFAULT_DESCRIPTION =
-  "clovapi is a shared network for free and affordable model APIs: contribute spare API capacity, earn credits, and spend them on the models you need.";
+  "clovapi is a minimalist, lightweight, high-speed local unified AI API gateway and multi-provider manager with cross-protocol transcoding, provider/model routing, and priority failover.";

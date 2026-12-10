@@ -1,22 +1,30 @@
 "use client";
 
+import Link from "next/link";
 import { FaApple, FaWindows } from "react-icons/fa";
+import { ArrowUpRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
   actionButtonPrimaryClass,
   actionButtonSecondaryClass,
 } from "@/components/home/client-download-buttons";
 import { getDesktopDownloadUrls } from "@/lib/downloads";
+import { localizedPath } from "@/lib/seo-data";
+import { GITHUB_REPO_URL } from "@/lib/site";
 
 export function HomeCta() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const language = i18n.language.startsWith("en") ? "en" : "zh-CN";
+  const english = language === "en";
   const { mac, windows } = getDesktopDownloadUrls();
 
   return (
-    <section className="relative z-[1] px-5 py-12 sm:px-6 md:py-16">
-      <div className="mx-auto max-w-3xl text-center">
-        <h2 className="text-2xl font-medium leading-tight tracking-[-0.02em] text-foreground">{t("home.ctaTitle")}</h2>
-        <p className="mx-auto mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">
+    <section className="relative z-[1] border-t border-border/60 px-5 py-14 sm:px-6 md:py-20">
+      <div className="mx-auto max-w-4xl rounded-xl border border-border/80 bg-card px-6 py-10 text-center sm:px-10 sm:py-14">
+        <h2 className="text-2xl font-medium leading-[1.4] tracking-[0.01em] text-foreground sm:text-3xl">
+          {t("home.ctaTitle")}
+        </h2>
+        <p className="mx-auto mt-3 max-w-2xl text-sm leading-[1.85] tracking-[0.015em] text-muted-foreground sm:text-base">
           {t("home.ctaSubtitle")}
         </p>
 
@@ -28,6 +36,14 @@ export function HomeCta() {
           <a href={windows} className={actionButtonSecondaryClass} download rel="noopener noreferrer">
             <FaWindows className="size-4 shrink-0" aria-hidden />
             {t("home.downloadWindows")}
+          </a>
+          <Link href={localizedPath("/docs/quick-start", language)} className={actionButtonSecondaryClass}>
+            {english ? "Quick Start" : "快速开始"}
+            <ArrowUpRight className="size-4 shrink-0" aria-hidden />
+          </Link>
+          <a href={GITHUB_REPO_URL} target="_blank" rel="noopener noreferrer" className={actionButtonSecondaryClass}>
+            {t("home.ctaGithub")}
+            <ArrowUpRight className="size-4 shrink-0" aria-hidden />
           </a>
         </div>
       </div>

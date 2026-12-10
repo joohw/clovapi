@@ -1,5 +1,12 @@
 import { notFound } from "next/navigation";
-import { SharedLanding } from "@/components/home/shared-landing";
+import { HomeApiStyles } from "@/components/home/api-styles";
+import { HomeArchitecture } from "@/components/home/architecture";
+import { HomeCta } from "@/components/home/cta";
+import { HomeFaq } from "@/components/home/faq";
+import { HomeFeatures } from "@/components/home/features";
+import { HomeFooter } from "@/components/home/footer";
+import { HomeHero } from "@/components/home/hero";
+import { LandingBackdrop } from "@/components/home/landing-backdrop";
 import { StructuredData } from "@/components/structured-data";
 import { isAppLanguage } from "@/i18n/config";
 import { buildFaqJsonLd, buildPageMetadata } from "@/lib/seo";
@@ -21,9 +28,16 @@ export default async function HomePage({ params }: HomePageProps) {
   const faqLd = buildFaqJsonLd({ siteUrl: PUBLIC_SITE_URL, language: locale });
 
   return (
-    <>
+    <div className="relative flex min-h-full flex-col">
       <StructuredData data={faqLd} />
-      <SharedLanding language={locale} />
-    </>
+      <LandingBackdrop />
+      <HomeHero />
+      <HomeArchitecture />
+      <HomeFeatures />
+      <HomeApiStyles />
+      <HomeCta />
+      <HomeFaq />
+      <HomeFooter />
+    </div>
   );
 }

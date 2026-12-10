@@ -5,53 +5,62 @@ export function buildSkillMarkdown(siteUrl: string): string {
 
   return `# clovapi skill
 
-Use this skill when a user wants to discover or call shared models through clovapi, integrate the platform API, contribute an authorized model resource, or use the advanced local proxy.
+Use this skill when a user wants to configure providers, run the local unified AI API gateway, convert between OpenAI / Anthropic / Gemini protocols, or inspect local proxy call logs with clovapi.
 
 ## What clovapi does
 
-clovapi is a shared model API network. Consumers create one platform API key and call models that are currently online through:
+clovapi is a minimalist, lightweight, high-speed local unified AI API gateway and multi-provider manager. It aggregates 12+ built-in API presets (OpenAI, Anthropic, Google Gemini, DeepSeek, Kimi, Zhipu GLM, Volcengine Ark, Qwen, OpenRouter, SiliconFlow, Groq, xAI), Custom APIs, Claude / Codex OAuth subscriptions, and local Ollama behind one localhost gateway:
 
-- \`GET https://api.clovapi.com/v1/models\`
-- \`POST https://api.clovapi.com/v1/chat/completions\`
-- \`POST https://api.clovapi.com/v1/responses\`
+- OpenAI base URL: \`http://127.0.0.1:27483/v1\` (\`/v1/models\`, \`/v1/chat/completions\`, \`/v1/responses\`)
+- Anthropic & Gemini base URL: \`http://127.0.0.1:27483\` (\`/v1/messages\`, \`/v1beta/models/{model}:generateContent\`)
+- Embedded Web UI: \`clovapi serve\` -> \`http://127.0.0.1:27484\`
 
-Consumers do not need to install the CLI, configure an upstream, or contribute capacity first. The CLI is an optional contribution-node runtime: it keeps upstream credentials local, advertises available model IDs, and adapts common API styles.
+## Routing & protocol transcoding
 
-## Consumer workflow
+- **Exact \`provider/model\` routing**: e.g. \`deepseek/deepseek-chat\` or \`openrouter/anthropic/claude-sonnet-4\`.
+- **Bare-model priority failover**: passing a bare model ID tries matching enabled backends in configured priority order.
+- **Bidirectional transcoding**: translates OpenAI Chat Completions, OpenAI Responses, Anthropic Messages, and Google Gemini requests/responses including SSE streaming, tool calls, reasoning, and token usage.
 
-\`\`\`bash
-curl https://api.clovapi.com/v1/models \\
-  -H "Authorization: Bearer YOUR_CONSUMER_API_KEY"
-
-curl https://api.clovapi.com/v1/chat/completions \\
-  -H "Authorization: Bearer YOUR_CONSUMER_API_KEY" \\
-  -H "Content-Type: application/json" \\
-  -d '{"model":"MODEL_FROM_LIST","messages":[{"role":"user","content":"Hello"}]}'
-\`\`\`
-
-Create the Consumer API Key in the clovapi console. Use the complete model ID returned by \`/v1/models\`; never guess or silently substitute a model.
-
-## Contributor workflow
+## CLI workflow
 
 \`\`\`bash
+# Install CLI
 npm i -g @clovapi/cli
-clovapi share start --key YOUR_CLI_CONNECTION_KEY
+
+# Save a provider profile (connectivity tested before save)
+clovapi add --name DeepSeek --api-style chat --base-url https://api.deepseek.com/v1 --api-key YOUR_KEY --model deepseek-chat
+
+# Or connect Claude / Codex OAuth subscription
+clovapi auth login --provider codex
+
+# Start the local unified gateway
+clovapi proxy start
+
+# Launch the embedded browser Web UI on http://127.0.0.1:27484
+clovapi serve
 \`\`\`
 
-Configure and test only upstream resources the contributor is authorized to share. The node automatically syncs locally available models. Consumer API keys, CLI connection keys, and node credentials are not interchangeable.
+## Calling the local gateway
 
-## Agent guidance
+\`\`\`bash
+curl http://127.0.0.1:27483/v1/models
 
-1. Prefer the platform \`/v1\` API when the user wants to use shared models.
-2. Query \`/v1/models\` before selecting a model because online supply can change.
-3. Do not require CLI installation or contribution for consumer-only use.
-4. Use the CLI sharing flow only when the user wants to contribute an authorized resource.
-5. Treat the local proxy as an advanced node-side capability, not clovapi's primary product identity.
+curl http://127.0.0.1:27483/v1/chat/completions \\
+  -H "Content-Type: application/json" \\
+  -d '{"model":"deepseek/deepseek-chat","messages":[{"role":"user","content":"Hello"}]}'
+\`\`\`
+
+## Local storage & logs
+
+- Profiles: \`~/.config/clovapi/profiles.json\` (macOS/Linux) or \`%APPDATA%\\clovapi\\profiles.json\` (Windows).
+- Call logs (SQLite): \`clovapi proxy logs list\`, \`clovapi proxy logs read <id>\`, \`clovapi proxy logs export --out call-logs.jsonl\`.
+- System logs (SQLite): \`clovapi proxy syslogs list\`.
 
 ## References
 
 - Website: ${baseUrl}
-- Articles: ${baseUrl}/blog
+- Docs: ${baseUrl}/en/docs
+- Providers & presets: ${baseUrl}/en/models
 - Skill markdown: ${baseUrl}/skill.md
 - GitHub: https://github.com/joohw/clovapi
 `;

@@ -13,67 +13,75 @@ type SeoCopy = {
 export const SEO_COPY: Record<AppLanguage, Record<SeoPageKey, SeoCopy>> = {
   "zh-CN": {
     home: {
-      title: "接入共享模型网络 | clovapi",
+      title: "clovapi · 本地统一 AI API 网关与多供应商管理器",
       description:
-        "clovapi 是一个共享模型 API 网络：使用一个平台 API Key 发现并调用在线模型，无需安装 CLI 或先贡献资源。",
-      ogImage: "/sharing-og.png",
+        "极简轻量的本地统一 AI API 网关：聚合 12+ 预设与自定义 API、Claude / Codex OAuth 订阅及本地 Ollama，提供双向协议转换、provider/model 路由与优先级故障转移。",
+      ogImage: "/use-case-zh.png",
     },
     models: {
-      title: "模型 · clovapi",
-      description: "查看 clovapi 当前可调用的共享模型、可用节点与近期请求量。",
-      ogImage: "/sharing-og.png",
+      title: "预设与模型 · clovapi",
+      description:
+        "查看 clovapi 内置的 12 个供应商预设、自定义 API、Claude / Codex OAuth 订阅与本地 Ollama 集成示例及统一 /v1 调用方式。",
+      ogImage: "/use-case-zh.png",
     },
     skill: {
       title: "Skill · clovapi",
-      description: "给 AI 助手使用的 clovapi skill，说明共享模型发现、平台 API 调用与贡献节点接入。",
+      description:
+        "给 AI 助手使用的 clovapi skill，说明本地统一网关 http://127.0.0.1:27483/v1 的路由、协议转换与 CLI 管理命令。",
       ogImage: "/use-case-zh.png",
     },
     blog: {
       title: "博客 · clovapi",
-      description: "教程和博客文章，涵盖本地模型 API、订阅接入、协议转换和调用调试。",
+      description: "教程和博客文章，涵盖本地统一 AI API 网关、订阅接入、协议转换和调用调试。",
       ogImage: "/use-case-zh.png",
     },
     about: {
       title: "关于 clovapi",
-      description: "了解 clovapi 的共享模型 API、积分结算机制，以及用于安全贡献资源的开源本地代理。",
-      ogImage: "/sharing-og.png",
+      description:
+        "了解 clovapi 如何作为本地统一 AI API 网关聚合多供应商、执行双向协议转换，并保持配置文件与 SQLite 日志完全留在本地。",
+      ogImage: "/use-case-zh.png",
     },
     privacy: {
       title: "隐私说明 · clovapi",
-      description: "clovapi 账户、调用凭证、贡献节点与开源本地代理的数据处理说明。",
+      description: "clovapi 的本地优先隐私架构：profiles.json 配置、SQLite 日志与直接上游路由边界说明。",
       ogImage: "/use-case-zh.png",
     },
   },
   en: {
     home: {
-      title: "Connect to the shared model network | clovapi",
+      title: "clovapi · Local unified AI API gateway & multi-provider manager",
       description:
-        "clovapi is a shared model API network: discover and call online models with one platform API key, without installing the CLI or contributing first.",
-      ogImage: "/sharing-og.png",
+        "A minimalist, lightweight, high-speed local unified AI API gateway aggregating 12+ presets, custom APIs, Claude / Codex OAuth subscriptions, and local Ollama with bidirectional transcoding and priority failover.",
+      ogImage: "/use-case-en.png",
     },
     models: {
-      title: "Models · clovapi",
-      description: "Explore available shared models, serving nodes, and recent request volume on clovapi.",
-      ogImage: "/sharing-og.png",
+      title: "Providers & Models · clovapi",
+      description:
+        "Browse clovapi built-in provider presets, custom APIs, Claude / Codex OAuth subscriptions, and local Ollama examples with unified /v1 snippets.",
+      ogImage: "/use-case-en.png",
     },
     skill: {
       title: "Skill · clovapi",
-      description: "A clovapi skill for AI assistants covering shared-model discovery, platform API calls, and contribution nodes.",
+      description:
+        "A clovapi skill for AI assistants covering the local unified gateway at http://127.0.0.1:27483/v1, protocol transcoding, and CLI workflows.",
       ogImage: "/use-case-en.png",
     },
     blog: {
       title: "Articles · clovapi",
-      description: "Tutorials and posts on local model APIs, subscription access, protocol conversion, and call debugging.",
+      description:
+        "Tutorials and posts on local unified AI API gateways, subscription access, protocol transcoding, and call debugging.",
       ogImage: "/use-case-en.png",
     },
     about: {
       title: "About clovapi",
-      description: "Learn how clovapi shares model API capacity, settles contribution credits, and uses an open-source local proxy to contribute resources safely.",
-      ogImage: "/sharing-og.png",
+      description:
+        "Learn how clovapi aggregates providers behind a local unified gateway, translates protocols bidirectionally, and keeps profiles and SQLite logs on your machine.",
+      ogImage: "/use-case-en.png",
     },
     privacy: {
       title: "Privacy · clovapi",
-      description: "How clovapi handles account, API credential, contribution node, and open-source local proxy data.",
+      description:
+        "How clovapi keeps profiles.json, credentials, OAuth tokens, and SQLite request logs strictly on your local machine.",
       ogImage: "/use-case-en.png",
     },
   },
@@ -82,30 +90,56 @@ export const SEO_COPY: Record<AppLanguage, Record<SeoPageKey, SeoCopy>> = {
 export const FAQ_ITEMS: Record<AppLanguage, FaqItem[]> = {
   "zh-CN": [
     {
-      question: "现在可以做什么？",
-      answer: "当前开发版支持创建调用凭证并调用在线模型。从控制台复制 clovapi share start --key … 命令，在本地运行后自动接入节点并同步可用模型；积分结算尚未开放。",
+      question: "统一本地网关暴露了哪些地址与接口？",
+      answer:
+        "OpenAI 兼容客户端可将 Base URL 设为 http://127.0.0.1:27483/v1（支持 /v1/models、/v1/chat/completions 与 /v1/responses）；Anthropic 与 Gemini 客户端可直接指向 http://127.0.0.1:27483（支持 /v1/messages 与 /v1beta/models/{model}:generateContent）。旧版 /{providerId}/v1/... 路径也继续兼容。",
     },
     {
-      question: "没有 API 可以分享，也能使用吗？",
-      answer: "可以。创建平台 API Key 即可调用当前在线并开放共享的模型，无需先贡献 API。测试阶段按请求次数限额，免费额度发放尚未开放。",
+      question: "provider/model 精确路由和裸模型名故障转移有什么区别？",
+      answer:
+        "传入带前缀的模型 ID（如 deepseek/deepseek-chat 或 openrouter/anthropic/claude-sonnet-4）时，网关会精确命中该供应商配置；只传裸模型名（如 claude-sonnet-4）时，网关会按你在本地配置的优先级顺序自动尝试多个后端并完成故障转移。",
     },
     {
-      question: "贡献积分如何获得？",
-      answer: "结算服务开放后，其他用户通过你的资源完成有效调用才会产生积分。接入或在线本身不计分，贡献资源需获得共享授权。",
+      question: "支持哪些协议的双向转换？",
+      answer:
+        "支持 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages 与 Google Gemini 四种协议之间的双向无损适配，覆盖流式 SSE 输出、工具调用（tool calls）、推理字段（reasoning）与 token 用量统计。",
+    },
+    {
+      question: "数据会上传到云端吗？配置文件和日志保存在哪里？",
+      answer:
+        "不会。clovapi 完全本地运行，请求直接从本机发往你配置的上游供应商。配置文件保存在 ~/.config/clovapi/profiles.json（Windows 为 %APPDATA%\\clovapi\\profiles.json），调用与系统日志写入本地 SQLite 数据库。",
+    },
+    {
+      question: "有哪些使用方式？需要下载桌面端还是 CLI？",
+      answer:
+        "你可以按习惯任选其一：通过 npm i -g @clovapi/cli 安装 Go CLI，运行 clovapi serve 在 http://127.0.0.1:27484 打开内置 Web 管理界面；也可以直接下载 Electron 桌面应用「Clov API代理」（macOS / Windows）。",
     },
   ],
   en: [
     {
-      question: "What’s available now?",
-      answer: "Create a platform API key to call online models. Copy the clovapi share start --key … command from the console and run it locally to connect a CLI node and sync its available models automatically. Credit settlement is not yet available.",
+      question: "Which endpoints does the unified local gateway expose?",
+      answer:
+        "Point OpenAI-compatible clients at http://127.0.0.1:27483/v1 (/v1/models, /v1/chat/completions, /v1/responses), and Anthropic or Gemini clients at http://127.0.0.1:27483 (/v1/messages and /v1beta/models/{model}:generateContent). Provider-scoped /{providerId}/v1/... paths remain supported.",
     },
     {
-      question: "Do I need to contribute an API?",
-      answer: "No. Create a platform API key to call models that are online and accepting requests. The beta uses request-count limits. Free allowance grants are not yet available.",
+      question: "How do provider/model routing and bare-model priority failover work?",
+      answer:
+        "Pass a prefixed ID such as deepseek/deepseek-chat or openrouter/anthropic/claude-sonnet-4 to target a specific provider directly. Pass a bare model name to try matching enabled backends in your configured priority order with automatic failover.",
     },
     {
-      question: "How are contribution credits earned?",
-      answer: "Once settlement is live, valid requests completed through your resources earn credits. Connecting or staying online alone does not. You must be authorized to share the resource.",
+      question: "Which protocols can be transcoded bidirectionally?",
+      answer:
+        "clovapi translates requests and responses bidirectionally across OpenAI Chat Completions, OpenAI Responses, Anthropic Messages, and Google Gemini—including SSE streaming, tool calls, reasoning blocks, and token usage.",
+    },
+    {
+      question: "Is any prompt or credential sent to a clovapi cloud server?",
+      answer:
+        "No. clovapi runs strictly on your machine and sends traffic directly to your configured upstreams. Profiles live in ~/.config/clovapi/profiles.json (%APPDATA%\\clovapi\\profiles.json on Windows), and call/system logs stay in local SQLite databases.",
+    },
+    {
+      question: "How do I manage providers and start the gateway?",
+      answer:
+        "Install the CLI with npm i -g @clovapi/cli and run clovapi serve to open the embedded web UI at http://127.0.0.1:27484, use CLI commands directly, or download the Clov API代理 Electron desktop app for macOS or Windows.",
     },
   ],
 };
@@ -160,19 +194,19 @@ export function buildBaseJsonLdGraph(options: {
       {
         "@type": "SoftwareApplication",
         "@id": `${siteUrl}/#software`,
-        name: "clovapi CLI",
+        name: "clovapi",
         applicationCategory: "DeveloperApplication",
         operatingSystem: "Windows, macOS, Linux",
         offers: {
           "@type": "Offer",
-          name: language === "zh-CN" ? "开源贡献节点 CLI" : "Open-source contribution node CLI",
+          name: language === "zh-CN" ? "开源本地统一 AI API 网关" : "Open-source local unified AI API gateway",
           price: "0",
           priceCurrency: "USD",
           url: "https://www.npmjs.com/package/@clovapi/cli",
         },
         description: language === "zh-CN"
-          ? "clovapi 共享模型 API 网络的开源贡献节点 CLI，负责本地凭据保管、模型同步与协议转换；消费者无需安装。"
-          : "The open-source contribution node CLI for the clovapi shared model API network. It keeps upstream credentials local, syncs models, and translates protocols; consumers do not need to install it.",
+          ? "极简轻量的本地统一 AI API 网关与多供应商管理器，支持 12+ 预设、Claude / Codex OAuth 订阅、本地 Ollama、双向协议转换与优先级故障转移。"
+          : "A minimalist, lightweight local unified AI API gateway and multi-provider manager supporting 12+ presets, Claude / Codex OAuth subscriptions, local Ollama, bidirectional protocol transcoding, and priority failover.",
         url: "https://github.com/joohw/clovapi",
         downloadUrl: "https://www.npmjs.com/package/@clovapi/cli",
         publisher: { "@id": `${siteUrl}/#organization` },

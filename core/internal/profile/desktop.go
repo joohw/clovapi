@@ -132,6 +132,7 @@ func NormalizeVendorProfile(p Profile, index int) Profile {
 		APIKey:                 p.APIKey,
 		Model:                  aggregateModel,
 		Models:                 models,
+		OutboundProxy:          strings.TrimSpace(p.OutboundProxy),
 		UsageQuery:             normalizeUsageQuery(p.UsageQuery, kind),
 	}
 }

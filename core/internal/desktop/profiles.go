@@ -10,6 +10,7 @@ import (
 	"github.com/clovapi/switcher/internal/apistyle"
 	"github.com/clovapi/switcher/internal/config"
 	"github.com/clovapi/switcher/internal/discovery"
+	"github.com/clovapi/switcher/internal/netproxy"
 	"github.com/clovapi/switcher/internal/profile"
 	"github.com/clovapi/switcher/internal/usage"
 )
@@ -36,6 +37,7 @@ type UIVendor struct {
 	APIStyle               string        `json:"apiStyle,omitempty"`
 	BaseURL                string        `json:"baseUrl,omitempty"`
 	APIKey                 string        `json:"apiKey,omitempty"`
+	OutboundProxy          string        `json:"outboundProxy,omitempty"`
 	UsageQuery             *UsageQueryUI `json:"usageQuery,omitempty"`
 	Usage                  any           `json:"usage,omitempty"`
 	UsageSupported         bool          `json:"usageSupported,omitempty"`
@@ -52,6 +54,7 @@ type UISubscriptionAccount struct {
 	NativeCredential bool      `json:"nativeCredential,omitempty"`
 	Status           string    `json:"status,omitempty"`
 	Plan             string    `json:"plan,omitempty"`
+	OutboundProxy    string    `json:"outboundProxy,omitempty"`
 	Models           []UIModel `json:"models,omitempty"`
 }
 
@@ -73,6 +76,7 @@ type UIProxyConfig struct {
 	Enabled        bool   `json:"enabled"`
 	Host           string `json:"host"`
 	Port           int    `json:"port"`
+	OutboundProxy  string `json:"outboundProxy,omitempty"`
 	DebugLocalOnly *bool  `json:"debugLocalOnly,omitempty"`
 }
 
@@ -136,6 +140,7 @@ func vendorToUI(p profile.Profile) UIVendor {
 		APIStyle:               string(p.APIStyle),
 		BaseURL:                p.BaseURL,
 		APIKey:                 p.APIKey,
+		OutboundProxy:          p.OutboundProxy,
 		UsageQuery:             usageQueryToUI(p.UsageQuery),
 		UsageSupported:         usageSupported,
 		Models:                 models,
@@ -167,6 +172,7 @@ func vendorFromUI(v UIVendor) profile.Profile {
 		APIStyle:               vendorStyle,
 		BaseURL:                v.BaseURL,
 		APIKey:                 v.APIKey,
+		OutboundProxy:          strings.TrimSpace(v.OutboundProxy),
 		UsageQuery:             usageQueryFromUI(v.UsageQuery),
 		Models:                 models,
 	}, 0)
@@ -199,6 +205,7 @@ func subscriptionAccountToUI(account profile.SubscriptionAccount) UISubscription
 		NativeCredential: isExternalCredentialRef(account.CredentialRef),
 		Status:           account.Status,
 		Plan:             plan,
+		OutboundProxy:    account.OutboundProxy,
 		Models:           models,
 	}
 }
@@ -222,6 +229,7 @@ func subscriptionAccountFromUI(input UISubscriptionAccount) profile.Subscription
 		CredentialRef: strings.TrimSpace(input.CredentialRef),
 		Status:        strings.TrimSpace(input.Status),
 		Plan:          strings.TrimSpace(input.Plan),
+		OutboundProxy: strings.TrimSpace(input.OutboundProxy),
 		Models:        models,
 	}
 }
@@ -316,6 +324,7 @@ func storeToUI(s *profile.Store) LoadResult {
 			Enabled:        s.Proxy.Enabled,
 			Host:           s.Proxy.Host,
 			Port:           s.Proxy.Port,
+			OutboundProxy:  s.Proxy.OutboundProxy,
 			DebugLocalOnly: boolPtr(s.Proxy.DebugLocalOnly),
 		},
 		Profiles:             profiles,
@@ -341,6 +350,9 @@ func SaveProfiles(input SaveInput) SaveResult {
 	incoming := make([]profile.Profile, 0, len(input.Profiles))
 	incomingNames := map[string]struct{}{}
 	for _, v := range input.Profiles {
+		if _, _, perr := netproxy.ParseChoice(v.OutboundProxy); perr != nil {
+			return SaveResult{OK: false, Error: perr.Error()}
+		}
 		p := vendorFromUI(v)
 		if !profile.IsAllowedStoreProfile(p) {
 			continue
@@ -366,10 +378,14 @@ func SaveProfiles(input SaveInput) SaveResult {
 		current.List = append(incoming, preserved...)
 
 		if input.Proxy != nil {
+			if _, _, perr := netproxy.ParseChoice(input.Proxy.OutboundProxy); perr != nil {
+				return false, perr
+			}
 			current.Proxy = profile.ProxyConfig{
 				Enabled:        input.Proxy.Enabled,
 				Host:           strings.TrimSpace(input.Proxy.Host),
 				Port:           input.Proxy.Port,
+				OutboundProxy:  strings.TrimSpace(input.Proxy.OutboundProxy),
 				DebugLocalOnly: current.Proxy.DebugLocalOnly,
 			}
 			if input.Proxy.DebugLocalOnly != nil {
@@ -380,6 +396,9 @@ func SaveProfiles(input SaveInput) SaveResult {
 			beforeAccounts := append([]profile.SubscriptionAccount(nil), current.Subscriptions...)
 			current.Subscriptions = current.Subscriptions[:0]
 			for _, item := range input.SubscriptionAccounts {
+				if _, _, perr := netproxy.ParseChoice(item.OutboundProxy); perr != nil {
+					return false, perr
+				}
 				account := subscriptionAccountFromUI(item)
 				if account.ID == "" || account.ProviderID == "" {
 					continue
@@ -445,6 +464,7 @@ func proxyConfigFromStore(s *profile.Store) UIProxyConfig {
 		Enabled:        s.Proxy.Enabled,
 		Host:           s.Proxy.Host,
 		Port:           s.Proxy.Port,
+		OutboundProxy:  s.Proxy.OutboundProxy,
 		DebugLocalOnly: boolPtr(s.Proxy.DebugLocalOnly),
 	}
 }
@@ -460,11 +480,15 @@ func LoadProxyConfig() ProxyConfigResult {
 
 // SaveProxyConfig merges proxy settings into profiles.json.
 func SaveProxyConfig(input UIProxyConfig) ProxyConfigResult {
+	if _, _, perr := netproxy.ParseChoice(input.OutboundProxy); perr != nil {
+		return ProxyConfigResult{OK: false, Error: perr.Error()}
+	}
 	saved, err := profile.WithLockedDesktopStore(func(current *profile.Store) (bool, error) {
 		current.Proxy = profile.ProxyConfig{
 			Enabled:        input.Enabled,
 			Host:           strings.TrimSpace(input.Host),
 			Port:           input.Port,
+			OutboundProxy:  strings.TrimSpace(input.OutboundProxy),
 			DebugLocalOnly: current.Proxy.DebugLocalOnly,
 		}
 		if input.DebugLocalOnly != nil {

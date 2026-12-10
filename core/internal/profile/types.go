@@ -22,6 +22,7 @@ type Profile struct {
 	AccountID              string         `json:"account_id,omitempty"` // ChatGPT account id for Codex subscription upstream
 	Model                  string         `json:"model,omitempty"`      // required for new profiles; used for probes and proxy defaults
 	Models                 []Model        `json:"models,omitempty"`
+	OutboundProxy          string         `json:"outbound_proxy,omitempty"`
 	UsageQuery             *UsageQuery    `json:"usage_query,omitempty"`
 	RouteBackendID         string         `json:"-"`
 	RouteSourceType        string         `json:"-"`
@@ -56,6 +57,7 @@ type SubscriptionAccount struct {
 	CredentialRef string  `json:"credential_ref,omitempty"`
 	Status        string  `json:"status,omitempty"`
 	Plan          string  `json:"plan,omitempty"`
+	OutboundProxy string  `json:"outbound_proxy,omitempty"`
 	Models        []Model `json:"models,omitempty"`
 	CreatedAt     string  `json:"created_at,omitempty"`
 	UpdatedAt     string  `json:"updated_at,omitempty"`
@@ -86,6 +88,7 @@ type ProxyConfig struct {
 	Enabled        bool   `json:"enabled"`
 	Host           string `json:"host"`
 	Port           int    `json:"port"`
+	OutboundProxy  string `json:"outbound_proxy,omitempty"`
 	DebugLocalOnly bool   `json:"debug_local_only,omitempty"`
 }
 

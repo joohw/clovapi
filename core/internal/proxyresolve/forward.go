@@ -26,6 +26,7 @@ type ForwardRoute struct {
 
 	APIKey         string // credential material
 	AccountID      string // ChatGPT account id for Codex subscription upstream
+	OutboundProxy  string // effective outbound proxy choice ("", "direct", or proxy URL)
 	BaseNormalized string // trailing-slash trimmed base URL
 	UpstreamURL    string // JoinURL(BaseNormalized, pathSuffix) computed like ResolveIngressContext
 }
@@ -165,6 +166,7 @@ func forwardRouteFromFlat(ctx IngressContext, flat profile.Profile) (ForwardRout
 		Source:         src,
 		APIKey:         strings.TrimSpace(flat.APIKey),
 		AccountID:      strings.TrimSpace(flat.AccountID),
+		OutboundProxy:  strings.TrimSpace(flat.OutboundProxy),
 		BaseNormalized: NormalizeBaseURL(flat.BaseURL),
 		UpstreamURL:    JoinURL(NormalizeBaseURL(flat.BaseURL), suffix),
 	}, true

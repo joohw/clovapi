@@ -63,6 +63,7 @@ export type ProxyConfig = {
   enabled?: boolean;
   host?: string;
   port?: number;
+  outboundProxy?: string;
   debugLocalOnly?: boolean;
 };
 
@@ -247,6 +248,7 @@ export type SubscriptionAccount = {
   nativeCredential?: boolean;
   status?: string;
   plan?: string;
+  outboundProxy?: string;
   models?: VendorModel[];
 };
 
@@ -377,6 +379,7 @@ export type Vendor = {
   usageQuery?: VendorUsageQuery;
   usage?: VendorUsageCacheItem;
   usageSupported?: boolean;
+  outboundProxy?: string;
   models: VendorModel[];
 };
 

@@ -17,6 +17,7 @@ import (
 	"github.com/clovapi/switcher/internal/apistyle"
 	"github.com/clovapi/switcher/internal/buildinfo"
 	"github.com/clovapi/switcher/internal/desktop"
+	"github.com/clovapi/switcher/internal/netproxy"
 	"github.com/clovapi/switcher/internal/profile"
 	"github.com/clovapi/switcher/internal/protocol"
 	"github.com/clovapi/switcher/internal/provider"
@@ -806,11 +807,13 @@ func (s *Server) tryProxyRoute(
 	trace.setUpstreamRequest(upReq.Method, upReq.URL.String())
 
 	authHdr := proxyresolve.UpstreamAuthHeaders(proxyresolve.UpstreamAuth{
-		Style:     route.EgressStyle,
-		APIKey:    route.APIKey,
-		Source:    route.Source,
-		AccountID: route.AccountID,
-		Stream:    ir.Stream,
+		Style:         route.EgressStyle,
+		APIKey:        route.APIKey,
+		Source:        route.Source,
+		AccountID:     route.AccountID,
+		Stream:        ir.Stream,
+		UpstreamURL:   route.UpstreamURL,
+		ClientHeaders: r.Header,
 	})
 	for k, vv := range authHdr {
 		upReq.Header[k] = vv
@@ -820,7 +823,7 @@ func (s *Server) tryProxyRoute(
 	upReq.Header.Set("Accept-Encoding", "identity")
 	trace.setUpstreamRequestHeaders(upReq)
 
-	upResp, err := s.upstreamHTTP().Do(upReq)
+	upResp, err := s.upstreamHTTPForRoute(route).Do(upReq)
 	if err != nil {
 		failure := classifyUpstreamRequestFailure(r.Context(), err)
 		*lastErr = failure.Detail
@@ -1006,6 +1009,13 @@ func (s *Server) upstreamHTTP() *http.Client {
 		return s.HTTPClient
 	}
 	return defaultUpstreamHTTPClient()
+}
+
+func (s *Server) upstreamHTTPForRoute(route proxyresolve.ForwardRoute) *http.Client {
+	if s.HTTPClient != nil {
+		return s.HTTPClient
+	}
+	return netproxy.ClientFor(route.OutboundProxy, s.Config.Port)
 }
 
 func isModelsPath(pathSuffix string) bool {

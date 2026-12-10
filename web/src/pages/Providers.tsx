@@ -1,7 +1,7 @@
 import { Input } from '@/components/ui/input';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { ArrowDown, ArrowUp, Check, ChevronDown, CircleAlert, Eye, EyeOff, FolderSearch, LoaderCircle, Pencil, Plug, PlugZap, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, ChevronDown, CircleAlert, Eye, EyeOff, FolderSearch, Globe, LoaderCircle, Pencil, PlugZap, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
 import { checked, useApp } from '../context';
 import { modelSlug, providerId, removeAccount, removeVendor, reorderAccounts, saveModel, upsertVendor } from '../domain';
 import type { DiscoveredSource, Preset, PresetCategory, SubscriptionAccount, Vendor, VendorModel, VendorUsageResult } from '../types';
@@ -32,6 +32,7 @@ export function Providers() {
   const [search, setSearch] = useState('');
   const [providerEditor, setProviderEditor] = useState<{ vendor?: Vendor; category?: PresetCategory | 'all' } | null>(null);
   const [modelEditor, setModelEditor] = useState<{ vendor: Vendor; model?: VendorModel } | null>(null);
+  const [accountProxyEditor, setAccountProxyEditor] = useState<SubscriptionAccount | null>(null);
   const [discoveryOpen, setDiscoveryOpen] = useState(false);
   const [discovered, setDiscovered] = useState<DiscoveredSource[]>([]);
   const [confirm, setConfirm] = useState<{ title: string; description: string; action: () => Promise<void> } | null>(null);
@@ -309,6 +310,7 @@ export function Providers() {
                   {vendorModels.length} {tr('个模型', 'models')}
                   {vendor.kind === 'subscription' && <> · {accounts.length} {tr('个账号', 'accounts')} · {loggedIn ? tr('已连接', 'Connected') : tr('未登录', 'Not connected')}</>}
                   {isNamedAPI && vendor.baseUrl && <> · <code>{vendor.baseUrl}</code></>}
+                  {isNamedAPI && vendor.outboundProxy && <> · <span className="protocol-tag">{vendor.outboundProxy}</span></>}
                 </p>
                 {vendor.kind === 'api' && vendor.usageSupported && <Usage value={usage[vendor.name]} />}
                 {vendor.kind === 'subscription' && accounts.length === 0 && loggedIn && <Usage value={usage[vendor.name]} />}
@@ -397,6 +399,7 @@ export function Providers() {
                           )}
                           {account.plan && <span className="protocol-tag">{account.plan}</span>}
                           {account.nativeCredential && <span className="protocol-tag">{tr('本机复用', 'Local reuse')}</span>}
+                          {account.outboundProxy && <span className="protocol-tag">{account.outboundProxy}</span>}
                         </div>
                         <Usage value={usage[account.id] || config.usageCache?.usages?.find(item => item.sourceId === account.id)} />
                       </div>
@@ -405,6 +408,7 @@ export function Providers() {
                           <IconButton label={tr('上移账号', 'Move account up')} disabled={index === 0 || busy.has(`order:${id}`) || Boolean(query)} onClick={() => void run(`order:${id}`, () => mutate(current => reorderAccounts(current, id, index, index - 1)))}><ArrowUp size={14} /></IconButton>
                           <IconButton label={tr('下移账号', 'Move account down')} disabled={index === accounts.length - 1 || busy.has(`order:${id}`) || Boolean(query)} onClick={() => void run(`order:${id}`, () => mutate(current => reorderAccounts(current, id, index, index + 1)))}><ArrowDown size={14} /></IconButton>
                         </>}
+                        <IconButton label={tr('设置账号出站代理', 'Set account proxy')} onClick={() => setAccountProxyEditor(account)}><Globe size={14} /></IconButton>
                         <IconButton label={tr('刷新账号模型', 'Refresh account models')} disabled={busy.has(`fetch:${account.id}`)} onClick={() => void fetchModels(vendor, account)}><RefreshCw size={14} className={busy.has(`fetch:${account.id}`) ? 'spin' : ''} /></IconButton>
                         <IconButton label={tr('移除账号', 'Remove account')} onClick={() => setConfirm({ title: tr('移除订阅账号？', 'Remove subscription account?'), description: `${accountTitle} — ${account.nativeCredential ? tr('仅从 clovapi 取消复用关联，不会删除你本机原生 CLI 凭据。', 'Only unlinks from clovapi; your native CLI credentials stay intact.') : tr('将移除此账号的本地凭据与路由配置。', 'Local credentials and routes for this account will be removed.')}`, action: () => mutate(current => removeAccount(current, account)) })}><Trash2 size={14} /></IconButton>
                       </div>
@@ -503,6 +507,7 @@ export function Providers() {
     )}
     {providerEditor && <ProviderEditor key={`${providerEditor.vendor?.name || 'new-provider'}:${providerEditor.category || 'all'}`} vendor={providerEditor.vendor} initialCategory={providerEditor.category} presets={presets} onClose={() => setProviderEditor(null)} onNotify={notify} />}
     {modelEditor && <ModelEditor key={`${modelEditor.vendor.name}/${modelEditor.model?.id || 'new'}`} {...modelEditor} onClose={() => setModelEditor(null)} />}
+    {accountProxyEditor && <AccountProxyEditor key={accountProxyEditor.id} account={accountProxyEditor} onClose={() => setAccountProxyEditor(null)} />}
     {confirm && <Confirm {...confirm} busy={busy.has('delete')} onClose={() => setConfirm(null)} onConfirm={() => void run('delete', confirm.action, tr('已删除', 'Deleted')).then(ok => { if (ok) setConfirm(null); })} />}
   </>;
 }
@@ -626,6 +631,7 @@ function ProviderEditor({
   const [baseUrl, setBaseUrl] = useState(vendor?.baseUrl || '');
   const [apiKey, setApiKey] = useState(vendor?.apiKey || '');
   const [apiStyle, setApiStyle] = useState(vendor?.apiStyle || 'chat');
+  const [outboundProxy, setOutboundProxy] = useState(vendor?.outboundProxy || '');
   const [starterModel, setStarterModel] = useState('');
   const [autoFetch, setAutoFetch] = useState(!vendor);
   const [showKey, setShowKey] = useState(false);
@@ -671,6 +677,7 @@ function ProviderEditor({
         apiStyle,
         baseUrl: baseUrl.trim(),
         apiKey: apiKey.trim(),
+        outboundProxy: outboundProxy.trim(),
         models: initialModels,
       }, vendor?.name));
 
@@ -755,6 +762,10 @@ function ProviderEditor({
           <IconButton label={showKey ? tr('隐藏密钥', 'Hide API key') : tr('显示密钥', 'Show API key')} onClick={() => setShowKey(!showKey)}>{showKey ? <EyeOff size={16} /> : <Eye size={16} />}</IconButton>
         </div>
       </label>
+      <label className="field">
+        {tr('出站代理（可选）', 'Outbound proxy (optional)')}
+        <Input value={outboundProxy} onChange={event => setOutboundProxy(event.target.value)} placeholder={tr('留空继承全局；支持 http:// / socks5:// 或 direct', 'Empty inherits global; supports http://, socks5:// or direct')} />
+      </label>
       {!vendor && (
         <label className="field">
           {tr('保底模型（可选）', 'Fallback model (optional)')}
@@ -813,4 +824,42 @@ function ModelEditor({ vendor, model, onClose }: { vendor: Vendor; model?: Vendo
     <label className="field">API Key{!needsModelEndpoint && <span className="muted"> ({tr('留空则继承供应商', 'Optional, inherits provider')})</span>}<div className="password-input"><Input required={needsModelEndpoint && !vendor.apiKey} type={showKey ? 'text' : 'password'} autoComplete="off" value={apiKey} onChange={event => setApiKey(event.target.value)} placeholder="sk-…" /><IconButton label={showKey ? tr('隐藏密钥', 'Hide API key') : tr('显示密钥', 'Show API key')} onClick={() => setShowKey(!showKey)}>{showKey ? <EyeOff size={16} /> : <Eye size={16} />}</IconButton></div></label>
     <div className="dialog-actions"><Button onClick={onClose} disabled={busy.has('save-model')}>{tr('取消', 'Cancel')}</Button><Button type="submit" variant="primary" busy={busy.has('save-model')}>{tr('保存模型', 'Save model')}</Button></div>
   </form></Dialog>;
+}
+
+function AccountProxyEditor({ account, onClose }: { account: SubscriptionAccount; onClose: () => void }) {
+  const { tr, mutate, run, busy } = useApp();
+  const [proxy, setProxy] = useState(account.outboundProxy || '');
+  const title = account.accountName || account.email || account.label;
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const ok = await run(`proxy:${account.id}`, async () => {
+      await mutate(current => ({
+        ...current,
+        subscriptionAccounts: current.subscriptionAccounts.map(item =>
+          item.id === account.id ? { ...item, outboundProxy: proxy.trim() } : item,
+        ),
+      }));
+    }, tr('账号出站代理已保存', 'Account outbound proxy saved'));
+    if (ok) onClose();
+  };
+  return (
+    <Dialog
+      title={tr('设置账号出站代理', 'Account outbound proxy')}
+      description={`${title} — ${tr('为该订阅账号单独指定代理，实现多账号网络隔离。留空则继承全局设置。', 'Bind an isolated outbound proxy for this subscription account. Leave empty to inherit global settings.')}`}
+      onClose={onClose}
+    >
+      <form onSubmit={submit}>
+        <label className="field">
+          {tr('代理地址', 'Proxy URL')}
+          <Input autoFocus value={proxy} onChange={event => setProxy(event.target.value)} placeholder="socks5://127.0.0.1:7891 / http://127.0.0.1:7890 / direct" />
+          <small>{tr('支持 http://、https://、socks5://、socks5h://，或填 direct 强制直连。', 'Supports http://, https://, socks5://, socks5h://, or "direct" to force direct connection.')}</small>
+        </label>
+        <div className="dialog-actions">
+          {proxy.trim() && <Button disabled={busy.has(`proxy:${account.id}`)} onClick={() => setProxy('')}>{tr('恢复继承全局', 'Clear')}</Button>}
+          <Button onClick={onClose} disabled={busy.has(`proxy:${account.id}`)}>{tr('取消', 'Cancel')}</Button>
+          <Button type="submit" variant="primary" busy={busy.has(`proxy:${account.id}`)}>{tr('保存', 'Save')}</Button>
+        </div>
+      </form>
+    </Dialog>
+  );
 }

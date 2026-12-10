@@ -77,6 +77,7 @@ func normalizeSubscriptionAccount(raw SubscriptionAccount) SubscriptionAccount {
 		CredentialRef: strings.TrimSpace(raw.CredentialRef),
 		Status:        status,
 		Plan:          strings.TrimSpace(raw.Plan),
+		OutboundProxy: strings.TrimSpace(raw.OutboundProxy),
 		Models:        models,
 		CreatedAt:     strings.TrimSpace(raw.CreatedAt),
 		UpdatedAt:     strings.TrimSpace(raw.UpdatedAt),

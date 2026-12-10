@@ -15,6 +15,7 @@ import (
 
 	"github.com/clovapi/switcher/internal/buildinfo"
 	"github.com/clovapi/switcher/internal/config"
+	"github.com/clovapi/switcher/internal/netproxy"
 	"github.com/clovapi/switcher/internal/profile"
 	"github.com/clovapi/switcher/internal/provider"
 )
@@ -471,8 +472,13 @@ func firstDisplayLabel(values ...string) string {
 const fetchTimeout = 20 * time.Second
 
 func httpGetJSON(url string, headers map[string]string) ([]byte, error) {
-	client := &http.Client{Timeout: fetchTimeout}
-	req, err := http.NewRequest(http.MethodGet, url, nil)
+	return httpGetJSONWithProxy(url, headers, "")
+}
+
+func httpGetJSONWithProxy(targetURL string, headers map[string]string, outboundProxy string) ([]byte, error) {
+	base := netproxy.ClientFor(outboundProxy, profile.DefaultProxyPort)
+	client := &http.Client{Transport: base.Transport, Timeout: fetchTimeout}
+	req, err := http.NewRequest(http.MethodGet, targetURL, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -702,14 +708,14 @@ func fetchOpenAICompatibleModels(vendor profile.Profile, defaultStyle string) ([
 	headers := vendorModelFetchHeaders(vendor, defaultStyle)
 	var lastErr error
 	for _, url := range modelsURLCandidates(vendor.BaseURL) {
-		body, err := httpGetJSON(url, headers)
+		body, err := httpGetJSONWithProxy(url, headers, vendor.OutboundProxy)
 		if err != nil && strings.EqualFold(strings.TrimSpace(defaultStyle), "message") && strings.TrimSpace(vendor.APIKey) != "" {
 			if _, hasXAPIKey := headers["x-api-key"]; !hasXAPIKey {
 				altHeaders := map[string]string{
 					"x-api-key":         strings.TrimSpace(vendor.APIKey),
 					"anthropic-version": "2023-06-01",
 				}
-				if altBody, altErr := httpGetJSON(url, altHeaders); altErr == nil {
+				if altBody, altErr := httpGetJSONWithProxy(url, altHeaders, vendor.OutboundProxy); altErr == nil {
 					body, err = altBody, nil
 				}
 			}
@@ -786,12 +792,12 @@ func fetchClaudeSubscriptionModels(vendor profile.Profile, defaultStyle string) 
 	if strings.TrimSpace(flat.APIKey) == "" {
 		return nil, "", fmt.Errorf("Claude 订阅未登录或凭据已过期")
 	}
-	body, err := httpGetJSON("https://api.anthropic.com/v1/models", map[string]string{
+	body, err := httpGetJSONWithProxy("https://api.anthropic.com/v1/models", map[string]string{
 		"Authorization":     "Bearer " + flat.APIKey,
 		"anthropic-version": "2023-06-01",
 		"anthropic-beta":    "oauth-2025-04-20",
 		"x-app":             "claude-code",
-	})
+	}, flat.OutboundProxy)
 	if err != nil {
 		return nil, "", err
 	}
@@ -948,12 +954,13 @@ func fetchCodexSubscriptionModels(vendor profile.Profile, defaultStyle string) (
 		return nil, "", fmt.Errorf("Codex 订阅未登录或凭据不完整")
 	}
 	url := codexModelsListURL()
-	body, err := httpGetJSON(url, map[string]string{
+	body, err := httpGetJSONWithProxy(url, map[string]string{
 		"Authorization":      "Bearer " + flat.APIKey,
 		"Chatgpt-Account-Id": flat.AccountID,
 		"OpenAI-Beta":        "responses=experimental",
-		"Originator":         "clovapi",
-	})
+		"Originator":         "codex_cli_rs",
+		"User-Agent":         "codex_cli_rs/0.104.0",
+	}, flat.OutboundProxy)
 	if err != nil {
 		return nil, "", err
 	}
@@ -1000,12 +1007,20 @@ func ListVendorModelsWithCredential(vendorName, credentialRef string) ListModels
 	if !ok {
 		return ListModelsResult{OK: false, Error: fmt.Sprintf("未找到供应商: %s", name)}
 	}
+	accountProxy := ""
 	if ref := strings.TrimSpace(credentialRef); ref != "" && strings.TrimSpace(vendor.SubscriptionProviderID) != "" {
+		for _, acc := range s.Subscriptions {
+			if strings.EqualFold(acc.ProviderID, vendor.SubscriptionProviderID) && strings.EqualFold(acc.CredentialRef, ref) {
+				accountProxy = acc.OutboundProxy
+				break
+			}
+		}
 		profile.HydrateSubscriptionAccountCredentials(&vendor, profile.SubscriptionAccount{
 			ProviderID:    vendor.SubscriptionProviderID,
 			CredentialRef: ref,
 		})
 	}
+	vendor.OutboundProxy = netproxy.ResolveChoice(accountProxy, vendor.OutboundProxy, s.Proxy.OutboundProxy)
 
 	adapterID := strings.TrimSpace(vendor.ModelAdapter)
 	if adapterID == "" {

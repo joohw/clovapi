@@ -183,5 +183,6 @@
 .routing-member-row.picked{background:color-mix(in oklch,var(--primary) 6%,var(--background))}
 .routing-member-info{display:flex;align-items:baseline;gap:8px;flex:1;min-width:0}
 .routing-member-info strong{font-size:var(--type-caption);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.routing-member-info span{white-space:nowrap;flex-shrink:0;font-size:var(--type-caption)}
 .routing-editor-members{display:flex;flex-direction:column;gap:4px;max-height:240px;overflow:auto;border:1px solid var(--border);border-radius:8px;padding:6px 12px}
 

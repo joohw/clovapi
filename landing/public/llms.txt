@@ -15,12 +15,9 @@ Key capabilities:
 Useful paths:
 
 - Home: /en and /zh-CN
-- Embedded Web UI & Desktop guide: /en/console and /zh-CN/console
-- Providers & Presets catalog: /en/models and /zh-CN/models
-- Documentation: /en/docs and /zh-CN/docs
+- Articles and guides: /en/blog and /zh-CN/blog
 - About: /en/about and /zh-CN/about
 - Privacy: /en/privacy and /zh-CN/privacy
-- Articles and guides: /en/blog and /zh-CN/blog
 - Agent skill page: /en/skill and /zh-CN/skill
 - Agent-readable skill source: /skill.md
 - GitHub: https://github.com/joohw/clovapi

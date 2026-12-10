@@ -1,6 +1,9 @@
 import { notFound } from "next/navigation";
+import { StructuredData } from "@/components/structured-data";
 import { isAppLanguage } from "@/i18n/config";
 import { buildPageMetadata } from "@/lib/seo";
+import { buildBreadcrumbJsonLd } from "@/lib/seo-data";
+import { PUBLIC_SITE_URL } from "@/lib/site";
 
 type PrivacyPageProps = {
   params: Promise<{ locale: string }>;
@@ -16,11 +19,26 @@ export default async function PrivacyPage({ params }: PrivacyPageProps) {
   const { locale } = await params;
   if (!isAppLanguage(locale)) notFound();
   const english = locale === "en";
+  const breadcrumb = buildBreadcrumbJsonLd({
+    siteUrl: PUBLIC_SITE_URL,
+    language: locale,
+    items: [
+      { name: english ? "Home" : "首页", pathname: "/" },
+      { name: english ? "Privacy" : "隐私", pathname: "/privacy" },
+    ],
+  });
 
   return (
     <div className="page-wrap relative">
+      <StructuredData data={breadcrumb} />
       <article className="site-container site-readable-container page-content page-content--with-bottom relative z-[1]">
-        <h1 className="text-3xl font-medium tracking-[0.01em] text-foreground sm:text-4xl">
+        <h1
+          className={
+            english
+              ? "text-3xl font-medium leading-[1.18] tracking-[-0.02em] text-foreground sm:text-4xl"
+              : "text-3xl font-medium leading-[1.32] tracking-[0.015em] text-foreground sm:text-4xl"
+          }
+        >
           {english ? "Privacy" : "隐私说明"}
         </h1>
         <p className="mt-4 text-sm text-muted-foreground">

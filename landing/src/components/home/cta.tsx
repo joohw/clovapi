@@ -19,7 +19,7 @@ export function HomeCta() {
   const { mac, windows } = getDesktopDownloadUrls();
 
   return (
-    <section className="relative z-[1] border-t border-border/60 px-5 py-14 sm:px-6 md:py-20">
+    <section id="download" className="relative z-[1] border-t border-border/60 px-5 py-14 sm:px-6 md:py-20">
       <div className="mx-auto max-w-4xl rounded-xl border border-border/80 bg-card px-6 py-10 text-center sm:px-10 sm:py-14">
         <h2
           className={
@@ -49,8 +49,8 @@ export function HomeCta() {
             <FaWindows className="size-4 shrink-0" aria-hidden />
             {t("home.downloadWindows")}
           </a>
-          <Link href={localizedPath("/docs/quick-start", language)} className={actionButtonSecondaryClass}>
-            {english ? "Quick Start" : "快速开始"}
+          <Link href={localizedPath("/blog", language)} className={actionButtonSecondaryClass}>
+            {english ? "Read Articles" : "技术文章"}
             <ArrowUpRight className="size-4 shrink-0" aria-hidden />
           </Link>
           <a href={GITHUB_REPO_URL} target="_blank" rel="noopener noreferrer" className={actionButtonSecondaryClass}>

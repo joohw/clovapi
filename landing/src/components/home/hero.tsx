@@ -1,12 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowUpRight, Check, Copy } from "lucide-react";
 import { ClientDownloadButtons } from "@/components/home/client-download-buttons";
 import { useToast } from "@/components/ui/toast-provider";
-import { localizedPath } from "@/lib/seo-data";
+import { GITHUB_REPO_URL } from "@/lib/site";
 import styles from "@/app/page.module.css";
 
 const WORKFLOW_LINES = [
@@ -227,13 +226,15 @@ export function HomeHero() {
 
           <div className="mt-7 flex flex-wrap items-center gap-3">
             <ClientDownloadButtons />
-            <Link
-              href={localizedPath("/models", language)}
+            <a
+              href={GITHUB_REPO_URL}
+              target="_blank"
+              rel="noopener noreferrer"
               className="inline-flex h-11 min-h-11 items-center justify-center gap-1.5 rounded-lg border border-border bg-transparent px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted/70 sm:px-5"
             >
-              {english ? "Presets & Models" : "预设与模型"}
+              {t("home.ctaGithub")}
               <ArrowUpRight className="size-4" aria-hidden />
-            </Link>
+            </a>
           </div>
 
           <div className="mt-5 flex flex-wrap items-center gap-2.5 text-xs text-muted-foreground">

@@ -25,20 +25,20 @@ export function HomeFooter() {
         </div>
 
         <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-          <Link href={localizedPath("/docs", language)} className="text-muted-foreground hover:text-foreground">
-            {english ? "Docs" : "文档"}
-          </Link>
-          <Link href={localizedPath("/models", language)} className="text-muted-foreground hover:text-foreground">
-            {english ? "Presets" : "预设与模型"}
+          <Link href={localizedPath("/", language)} className="text-muted-foreground hover:text-foreground">
+            {english ? "Home" : "首页"}
           </Link>
           <Link href={localizedPath("/blog", language)} className="text-muted-foreground hover:text-foreground">
-            {english ? "Blog" : "博客"}
+            {english ? "Articles" : "博客"}
           </Link>
           <Link href={localizedPath("/about", language)} className="text-muted-foreground hover:text-foreground">
             {english ? "About" : "关于"}
           </Link>
           <Link href={localizedPath("/privacy", language)} className="text-muted-foreground hover:text-foreground">
             {english ? "Privacy" : "隐私"}
+          </Link>
+          <Link href={localizedPath("/skill", language)} className="text-muted-foreground hover:text-foreground">
+            Skill
           </Link>
           <a href={GITHUB_REPO_URL} target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-foreground">
             GitHub

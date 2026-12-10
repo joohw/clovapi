@@ -1,12 +1,13 @@
 import type { AppLanguage } from "@/i18n/config";
-import { normalizePath, SITE_NAME } from "@/lib/site";
+import { GITHUB_REPO_URL, normalizePath, SITE_NAME } from "@/lib/site";
 
-export type SeoPageKey = "home" | "models" | "skill" | "blog" | "about" | "privacy";
+export type SeoPageKey = "home" | "skill" | "blog" | "about" | "privacy";
 export type FaqItem = { question: string; answer: string };
 
 type SeoCopy = {
   title: string;
   description: string;
+  keywords: string[];
   ogImage: string;
 };
 
@@ -15,35 +16,54 @@ export const SEO_COPY: Record<AppLanguage, Record<SeoPageKey, SeoCopy>> = {
     home: {
       title: "clovapi · 本地统一 AI API 网关与多供应商管理器",
       description:
-        "极简轻量的本地统一 AI API 网关：聚合 12+ 预设与自定义 API、Claude / Codex OAuth 订阅及本地 Ollama，提供双向协议转换、provider/model 路由与优先级故障转移。",
-      ogImage: "/use-case-zh.png",
-    },
-    models: {
-      title: "预设与模型 · clovapi",
-      description:
-        "查看 clovapi 内置的 12 个供应商预设、自定义 API、Claude / Codex OAuth 订阅与本地 Ollama 集成示例及统一 /v1 调用方式。",
+        "极简轻量的本地统一 AI API 网关：聚合 OpenAI、Anthropic、Gemini、DeepSeek、Kimi、智谱 GLM、火山方舟、Qwen、OpenRouter、Claude / Codex OAuth 订阅及本地 Ollama 到 http://127.0.0.1:27483/v1，支持双向协议转换与优先级故障转移。",
+      keywords: [
+        "clovapi",
+        "Clov API代理",
+        "本地 AI API 网关",
+        "统一大模型网关",
+        "OpenAI API 本地代理",
+        "Anthropic Messages 转换",
+        "Gemini API 转换",
+        "Claude OAuth 本地 API",
+        "Codex OAuth 本地 API",
+        "Ollama 统一网关",
+        "大模型故障转移",
+        "provider/model 路由",
+      ],
       ogImage: "/use-case-zh.png",
     },
     skill: {
       title: "Skill · clovapi",
       description:
         "给 AI 助手使用的 clovapi skill，说明本地统一网关 http://127.0.0.1:27483/v1 的路由、协议转换与 CLI 管理命令。",
+      keywords: ["clovapi skill", "AI 编程助手", "本地统一网关", "skill.md"],
       ogImage: "/use-case-zh.png",
     },
     blog: {
-      title: "博客 · clovapi",
-      description: "教程和博客文章，涵盖本地统一 AI API 网关、订阅接入、协议转换和调用调试。",
+      title: "技术博客 · clovapi",
+      description:
+        "深入介绍本地统一 AI API 网关架构、Codex / Claude OAuth 订阅转接、四协议双向转换与本地 SQLite 日志调试方法。",
+      keywords: [
+        "clovapi 博客",
+        "Codex 订阅本地 API",
+        "本地大模型代理",
+        "OpenAI Responses 转换",
+        "SQLite API 日志调试",
+      ],
       ogImage: "/use-case-zh.png",
     },
     about: {
-      title: "关于 clovapi",
+      title: "关于 clovapi · 本地统一 AI API 网关",
       description:
         "了解 clovapi 如何作为本地统一 AI API 网关聚合多供应商、执行双向协议转换，并保持配置文件与 SQLite 日志完全留在本地。",
+      keywords: ["关于 clovapi", "本地 AI 网关", "多供应商管理", "协议转换"],
       ogImage: "/use-case-zh.png",
     },
     privacy: {
       title: "隐私说明 · clovapi",
       description: "clovapi 的本地优先隐私架构：profiles.json 配置、SQLite 日志与直接上游路由边界说明。",
+      keywords: ["clovapi 隐私", "本地优先", "profiles.json", "SQLite 本地日志"],
       ogImage: "/use-case-zh.png",
     },
   },
@@ -51,37 +71,53 @@ export const SEO_COPY: Record<AppLanguage, Record<SeoPageKey, SeoCopy>> = {
     home: {
       title: "clovapi · Local unified AI API gateway & multi-provider manager",
       description:
-        "A minimalist, lightweight, high-speed local unified AI API gateway aggregating 12+ presets, custom APIs, Claude / Codex OAuth subscriptions, and local Ollama with bidirectional transcoding and priority failover.",
-      ogImage: "/use-case-en.png",
-    },
-    models: {
-      title: "Providers & Models · clovapi",
-      description:
-        "Browse clovapi built-in provider presets, custom APIs, Claude / Codex OAuth subscriptions, and local Ollama examples with unified /v1 snippets.",
+        "A minimalist, lightweight, high-speed local unified AI API gateway aggregating OpenAI, Anthropic, Gemini, DeepSeek, Kimi, Zhipu GLM, Volcengine Ark, Qwen, OpenRouter, Claude / Codex OAuth subscriptions, and local Ollama behind http://127.0.0.1:27483/v1.",
+      keywords: [
+        "clovapi",
+        "local AI API gateway",
+        "unified LLM gateway",
+        "OpenAI Anthropic Gemini proxy",
+        "protocol transcoding",
+        "Claude OAuth local API",
+        "Codex OAuth local API",
+        "Ollama unified endpoint",
+        "LLM priority failover",
+        "multi-provider AI router",
+      ],
       ogImage: "/use-case-en.png",
     },
     skill: {
       title: "Skill · clovapi",
       description:
         "A clovapi skill for AI assistants covering the local unified gateway at http://127.0.0.1:27483/v1, protocol transcoding, and CLI workflows.",
+      keywords: ["clovapi skill", "AI coding assistant", "local unified gateway", "skill.md"],
       ogImage: "/use-case-en.png",
     },
     blog: {
       title: "Articles · clovapi",
       description:
-        "Tutorials and posts on local unified AI API gateways, subscription access, protocol transcoding, and call debugging.",
+        "Guides and technical posts on local unified AI API gateways, Codex & Claude OAuth access, protocol transcoding, and SQLite log debugging.",
+      keywords: [
+        "clovapi blog",
+        "Codex subscription API",
+        "local model API proxy",
+        "OpenAI Responses transcoding",
+        "SQLite API call logs",
+      ],
       ogImage: "/use-case-en.png",
     },
     about: {
-      title: "About clovapi",
+      title: "About clovapi · Local unified AI API gateway",
       description:
         "Learn how clovapi aggregates providers behind a local unified gateway, translates protocols bidirectionally, and keeps profiles and SQLite logs on your machine.",
+      keywords: ["about clovapi", "local AI gateway", "multi-provider manager", "protocol bridge"],
       ogImage: "/use-case-en.png",
     },
     privacy: {
       title: "Privacy · clovapi",
       description:
         "How clovapi keeps profiles.json, credentials, OAuth tokens, and SQLite request logs strictly on your local machine.",
+      keywords: ["clovapi privacy", "local-first AI gateway", "profiles.json", "SQLite logs"],
       ogImage: "/use-case-en.png",
     },
   },
@@ -167,6 +203,7 @@ export function buildBaseJsonLdGraph(options: {
   language: AppLanguage;
 }): Record<string, unknown> {
   const { siteUrl, language } = options;
+  const english = language === "en";
   return {
     "@context": "https://schema.org",
     "@graph": [
@@ -178,7 +215,7 @@ export function buildBaseJsonLdGraph(options: {
         description: SEO_COPY[language].home.description,
         logo: `${siteUrl}/clover-light.svg`,
         sameAs: [
-          "https://github.com/joohw/clovapi",
+          GITHUB_REPO_URL,
           "https://www.npmjs.com/package/@clovapi/cli",
         ],
       },
@@ -195,20 +232,38 @@ export function buildBaseJsonLdGraph(options: {
         "@type": "SoftwareApplication",
         "@id": `${siteUrl}/#software`,
         name: "clovapi",
+        alternateName: "Clov API代理",
         applicationCategory: "DeveloperApplication",
         operatingSystem: "Windows, macOS, Linux",
+        inLanguage: language,
+        featureList: english
+          ? [
+              "Unified local /v1 gateway for OpenAI, Anthropic, and Gemini SDKs",
+              "12+ built-in provider presets and Custom API endpoints",
+              "Claude & Codex OAuth subscriptions and local Ollama integration",
+              "Bidirectional protocol transcoding across Chat, Responses, Messages, and Gemini",
+              "Exact provider/model routing and bare-model priority failover",
+              "Local profiles.json configuration and SQLite call/system logs",
+            ]
+          : [
+              "统一本地 /v1 网关，兼容 OpenAI、Anthropic 与 Gemini 客户端",
+              "内置 12+ 供应商预设与自定义 API 接口",
+              "接入 Claude / Codex 官方 OAuth 订阅与本机 Ollama",
+              "OpenAI Chat、Responses、Anthropic Messages 与 Gemini 双向协议转换",
+              "provider/model 精确路由与裸模型优先级故障转移",
+              "本地 profiles.json 配置与 SQLite 调用/系统日志",
+            ],
         offers: {
           "@type": "Offer",
-          name: language === "zh-CN" ? "开源本地统一 AI API 网关" : "Open-source local unified AI API gateway",
+          name: english ? "Open-source local unified AI API gateway" : "开源本地统一 AI API 网关",
           price: "0",
           priceCurrency: "USD",
           url: "https://www.npmjs.com/package/@clovapi/cli",
         },
-        description: language === "zh-CN"
-          ? "极简轻量的本地统一 AI API 网关与多供应商管理器，支持 12+ 预设、Claude / Codex OAuth 订阅、本地 Ollama、双向协议转换与优先级故障转移。"
-          : "A minimalist, lightweight local unified AI API gateway and multi-provider manager supporting 12+ presets, Claude / Codex OAuth subscriptions, local Ollama, bidirectional protocol transcoding, and priority failover.",
-        url: "https://github.com/joohw/clovapi",
+        description: SEO_COPY[language].home.description,
+        url: GITHUB_REPO_URL,
         downloadUrl: "https://www.npmjs.com/package/@clovapi/cli",
+        screenshot: `${siteUrl}${SEO_COPY[language].home.ogImage}`,
         publisher: { "@id": `${siteUrl}/#organization` },
       },
     ],
@@ -223,11 +278,34 @@ export function buildFaqJsonLd(options: {
   return {
     "@context": "https://schema.org",
     "@type": "FAQPage",
-    "@id": `${siteUrl}/#faq`,
+    "@id": `${siteUrl}/${language}/#faq`,
+    inLanguage: language,
     mainEntity: FAQ_ITEMS[language].map((item) => ({
       "@type": "Question",
       name: item.question,
       acceptedAnswer: { "@type": "Answer", text: item.answer },
+    })),
+  };
+}
+
+export function buildBreadcrumbJsonLd(options: {
+  siteUrl: string;
+  language: AppLanguage;
+  items: Array<{ name: string; pathname: string }>;
+}): Record<string, unknown> {
+  const { siteUrl, language, items } = options;
+  const lastPath = items[items.length - 1]?.pathname ?? "/";
+  const pageUrl = `${siteUrl}${localizedPath(lastPath, language)}`;
+
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "@id": `${pageUrl}#breadcrumb`,
+    itemListElement: items.map((item, idx) => ({
+      "@type": "ListItem",
+      position: idx + 1,
+      name: item.name,
+      item: `${siteUrl}${localizedPath(item.pathname, language)}`,
     })),
   };
 }

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { ArrowUpRight, Moon, Sun } from "lucide-react";
 import type { AppLanguage } from "@/i18n/config";
 import { localizedPath } from "@/lib/seo-data";
+import { GITHUB_REPO_URL } from "@/lib/site";
 import { applyThemeMode, persistThemeMode } from "@/lib/theme";
 import styles from "./site-header.module.css";
 
@@ -29,30 +30,24 @@ export function SiteHeader() {
           <img src="/clover-light.svg" alt="" width={18} height={18} />
           <span>CLOVAPI</span>
         </Link>
-        <div className={styles.actions}>
-          <Link
-            href={localizedPath("/docs", language)}
-            className={styles.modelsLink}
-            aria-current={pathname.startsWith(localizedPath("/docs", language)) ? "page" : undefined}
-          >
-            {english ? "Docs" : "文档"}
-          </Link>
-          <Link
-            href={localizedPath("/models", language)}
-            className={styles.modelsLink}
-            aria-current={pathname === localizedPath("/models", language) ? "page" : undefined}
-          >
-            {english ? "Models" : "模型"}
-          </Link>
+        <nav className={styles.actions} aria-label={english ? "Primary navigation" : "主导航"}>
           <Link
             href={localizedPath("/blog", language)}
             className={styles.modelsLink}
             aria-current={pathname.startsWith(localizedPath("/blog", language)) ? "page" : undefined}
           >
-            {english ? "Blog" : "博客"}
+            {english ? "Articles" : "博客"}
+          </Link>
+          <Link
+            href={localizedPath("/about", language)}
+            className={styles.modelsLink}
+            aria-current={pathname === localizedPath("/about", language) ? "page" : undefined}
+          >
+            {english ? "About" : "关于"}
           </Link>
           <Link
             href={alternate}
+            hrefLang={english ? "zh-CN" : "en"}
             className={styles.language}
             aria-label={english ? "切换到中文" : "Switch to English"}
           >
@@ -67,11 +62,16 @@ export function SiteHeader() {
             <Sun size={16} className={styles.sun} />
             <Moon size={15} className={styles.moon} />
           </button>
-          <Link href={localizedPath("/console", language)} className={styles.consoleLink}>
-            {english ? "Web UI" : "本地控制台"}
-            <ArrowUpRight size={14} />
-          </Link>
-        </div>
+          <a
+            href={GITHUB_REPO_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={styles.consoleLink}
+          >
+            GitHub
+            <ArrowUpRight size={14} aria-hidden />
+          </a>
+        </nav>
       </div>
     </header>
   );

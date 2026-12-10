@@ -2,9 +2,10 @@
 / /zh-CN 308
 /about /zh-CN/about 308
 /privacy /zh-CN/privacy 308
-/docs /zh-CN/docs 308
+/docs /zh-CN 308
 /pricing /zh-CN 308
-/models /zh-CN/models 308
+/models /zh-CN 308
+/console /zh-CN 308
 /personal /zh-CN 308
 /apikeys /zh-CN 308
 /token /zh-CN 307
@@ -15,7 +16,18 @@
 /skill /zh-CN/skill 308
 
 # Dynamic aliases follow static rules so the most specific match wins.
-/docs/* /zh-CN/docs/:splat 308
+/docs/* /zh-CN 308
+/console/* /zh-CN 308
 /dashboard/* /zh-CN 308
 /blog/* /zh-CN/blog/:splat 308
 /guides/* /zh-CN/blog/:splat 308
+/en/docs /en 308
+/en/docs/* /en 308
+/en/models /en 308
+/en/console /en 308
+/en/console/* /en 308
+/zh-CN/docs /zh-CN 308
+/zh-CN/docs/* /zh-CN 308
+/zh-CN/models /zh-CN 308
+/zh-CN/console /zh-CN 308
+/zh-CN/console/* /zh-CN 308

@@ -28,7 +28,7 @@ clovapi is a minimalist, lightweight, high-speed local unified AI API gateway an
 npm i -g @clovapi/cli
 
 # Save a provider profile (connectivity tested before save)
-clovapi add --name DeepSeek --api-style chat --base-url https://api.deepseek.com/v1 --api-key YOUR_KEY --model deepseek-chat
+clovapi add --name deepseek --api-style chat --base-url https://api.deepseek.com/v1 --api-key YOUR_KEY --model deepseek-chat
 
 # Or connect Claude / Codex OAuth subscription
 clovapi auth login --provider codex
@@ -59,8 +59,7 @@ curl http://127.0.0.1:27483/v1/chat/completions \\
 ## References
 
 - Website: ${baseUrl}
-- Docs: ${baseUrl}/en/docs
-- Providers & presets: ${baseUrl}/en/models
+- Articles: ${baseUrl}/en/blog
 - Skill markdown: ${baseUrl}/skill.md
 - GitHub: https://github.com/joohw/clovapi
 `;

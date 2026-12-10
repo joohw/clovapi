@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { StructuredData } from "@/components/structured-data";
 import { isAppLanguage } from "@/i18n/config";
 import { buildPageMetadata } from "@/lib/seo";
-import { localizedPath } from "@/lib/seo-data";
-import { GITHUB_REPO_URL } from "@/lib/site";
+import { buildBreadcrumbJsonLd, localizedPath } from "@/lib/seo-data";
+import { GITHUB_REPO_URL, PUBLIC_SITE_URL } from "@/lib/site";
 
 type AboutPageProps = {
   params: Promise<{ locale: string }>;
@@ -19,14 +20,35 @@ export default async function AboutPage({ params }: AboutPageProps) {
   const { locale } = await params;
   if (!isAppLanguage(locale)) notFound();
   const english = locale === "en";
+  const breadcrumb = buildBreadcrumbJsonLd({
+    siteUrl: PUBLIC_SITE_URL,
+    language: locale,
+    items: [
+      { name: english ? "Home" : "首页", pathname: "/" },
+      { name: english ? "About" : "关于", pathname: "/about" },
+    ],
+  });
 
   return (
     <div className="page-wrap relative">
+      <StructuredData data={breadcrumb} />
       <article className="site-container site-readable-container page-content page-content--with-bottom relative z-[1]">
-        <h1 className="text-3xl font-medium tracking-[0.01em] text-foreground sm:text-4xl">
+        <h1
+          className={
+            english
+              ? "text-3xl font-medium leading-[1.18] tracking-[-0.02em] text-foreground sm:text-4xl"
+              : "text-3xl font-medium leading-[1.32] tracking-[0.015em] text-foreground sm:text-4xl"
+          }
+        >
           {english ? "About clovapi" : "关于 clovapi"}
         </h1>
-        <p className="mt-4 text-base leading-[1.85] tracking-[0.015em] text-muted-foreground">
+        <p
+          className={
+            english
+              ? "mt-4 text-base leading-[1.68] tracking-[-0.005em] text-muted-foreground"
+              : "mt-4 text-base leading-[1.85] tracking-[0.015em] text-muted-foreground"
+          }
+        >
           {english
             ? "clovapi is a minimalist, lightweight, high-speed local unified AI API gateway and multi-provider manager."
             : "clovapi 是一个极简、轻量、高速的本地统一 AI API 网关与多供应商管理器。"}
@@ -71,8 +93,8 @@ export default async function AboutPage({ params }: AboutPageProps) {
             </li>
           </ul>
           <p>
-            <Link href={localizedPath("/console", locale)}>
-              {english ? "Open the local Web UI & Desktop guide" : "查看本地 Web UI 与桌面端启动指引"}
+            <Link href={localizedPath("/blog", locale)}>
+              {english ? "Read guides and articles" : "阅读技术文章与使用指引"}
             </Link>
           </p>
 

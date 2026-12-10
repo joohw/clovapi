@@ -1,4 +1,4 @@
-export const pages = ['providers', 'call-logs', 'system-logs', 'settings'] as const;
+export const pages = ['providers', 'quick-start', 'call-logs', 'system-logs', 'settings'] as const;
 export type Page = typeof pages[number];
 
 function knownPage(value: string): Page | null {

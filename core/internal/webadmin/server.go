@@ -119,7 +119,7 @@ func isApplicationRoute(path string) bool {
 		return true
 	}
 	switch strings.TrimSuffix(path, "/") {
-	case "/models", "/providers", "/call-logs", "/system-logs", "/settings":
+	case "/models", "/providers", "/quick-start", "/call-logs", "/system-logs", "/settings":
 		return true
 	default:
 		return false

@@ -152,3 +152,15 @@
 .discovery-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px;font-size:var(--type-caption)}
 .discovery-meta code{overflow-wrap:anywhere}
 
+.quick-start-stack{display:flex;flex-direction:column;gap:14px;overflow:auto;min-height:0;padding:2px}
+.quick-start-stack .gateway-banner{margin-bottom:0}
+.quick-start-card .panel-toolbar{padding:10px 16px}
+.quick-start-code{padding:14px 16px}
+.quick-start-code-head{display:flex;align-items:center;gap:7px;font-size:var(--type-caption);margin-bottom:10px}
+.quick-start-code pre{margin:0;padding:14px 16px;border-radius:8px;background:var(--secondary);border:1px solid var(--border);overflow:auto;line-height:1.6}
+.quick-start-endpoints{display:flex;flex-direction:column}
+.endpoint-row{display:grid;grid-template-columns:220px 1fr auto;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--border);font-size:var(--type-caption)}
+.endpoint-row:last-child{border-bottom:0}
+.endpoint-row code{overflow-wrap:anywhere;color:var(--muted-foreground)}
+@media(max-width:760px){.endpoint-row{grid-template-columns:1fr auto}.endpoint-row strong{grid-column:span 2}}
+

@@ -3,7 +3,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { useMemo, useState, type FormEvent } from 'react';
 import { ArrowDown, ArrowUp, Check, ChevronDown, CircleAlert, Eye, EyeOff, FolderSearch, LoaderCircle, Pencil, Plug, PlugZap, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
 import { checked, useApp } from '../context';
-import { modelSlug, providerId, proxyAddresses, removeAccount, removeVendor, reorderAccounts, saveModel, upsertVendor } from '../domain';
+import { modelSlug, providerId, removeAccount, removeVendor, reorderAccounts, saveModel, upsertVendor } from '../domain';
 import type { DiscoveredSource, Preset, PresetCategory, SubscriptionAccount, Vendor, VendorModel, VendorUsageResult } from '../types';
 import { useModelTests } from '../model-tests';
 import { Button, Confirm, CopyButton, Dialog, Empty, IconButton, PageHeading, ProviderIcon, ProviderName } from '../components/common';
@@ -28,7 +28,7 @@ function collectVendorModels(vendor: Vendor, accounts: SubscriptionAccount[]): V
 }
 
 export function Providers() {
-  const { config, api, presets, gatewayUrl, status, busy, run, refresh, mutate, subscriptions, notify, tr } = useApp();
+  const { config, api, presets, busy, run, refresh, mutate, subscriptions, notify, tr } = useApp();
   const [search, setSearch] = useState('');
   const [providerEditor, setProviderEditor] = useState<{ vendor?: Vendor; category?: PresetCategory | 'all' } | null>(null);
   const [modelEditor, setModelEditor] = useState<{ vendor: Vendor; model?: VendorModel } | null>(null);
@@ -58,9 +58,6 @@ export function Providers() {
     }
     if (!ids) setDiscoveryOpen(false);
   });
-
-  const rootUrl = proxyAddresses(status).baseUrl;
-  const unifiedBaseUrl = gatewayUrl || `${rootUrl}/v1`;
 
   const customVendor = config.profiles.find(vendor => vendor.kind === 'api' && vendor.name === 'Custom API');
   const ollamaVendor = config.profiles.find(vendor => vendor.kind === 'local' || providerId(vendor) === 'ollama');
@@ -207,29 +204,6 @@ export function Providers() {
       </Button>
       {renderAddMenu('end')}
     </PageHeading>
-
-    <section className="panel gateway-banner" aria-label={tr('统一网关入口', 'Unified gateway endpoint')}>
-      <div className="gateway-banner-item">
-        <span className="gateway-label">
-          <span className={`status-dot ${status.running ? 'running' : ''}`} />
-          {tr('统一 Base URL (OpenAI 兼容)', 'Unified Base URL (OpenAI)')}
-        </span>
-        <div className="gateway-value">
-          <code>{unifiedBaseUrl}</code>
-          <CopyButton value={unifiedBaseUrl} label={tr('复制统一 Base URL', 'Copy unified base URL')} />
-        </div>
-      </div>
-      <div className="gateway-banner-item">
-        <span className="gateway-label">{tr('Anthropic / Gemini 入口', 'Anthropic / Gemini Root')}</span>
-        <div className="gateway-value">
-          <code>{rootUrl}</code>
-          <CopyButton value={rootUrl} label={tr('复制网关根地址', 'Copy gateway root URL')} />
-        </div>
-      </div>
-      <div className="gateway-banner-hint muted">
-        {tr('请求传入 provider/model（如 deepseek/deepseek-chat）精确路由，或传裸模型名自动多源故障转移。', 'Pass provider/model (e.g. deepseek/deepseek-chat) or a bare model name for automatic multi-provider failover.')}
-      </div>
-    </section>
 
     {visibleVendors.length > 0 && (
       <div className="provider-toolbar">

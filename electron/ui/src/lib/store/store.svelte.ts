@@ -9,6 +9,7 @@ export {
 } from "./model-tests";
 export { runModelTest } from "./model-runner";
 export { refreshModelList } from "./model-list";
+export { loadPresets, applyPresetToForm, applyPresetToModelForm } from "./presets";
 export {
   persistProfiles,
   loadProfilesFromDisk,

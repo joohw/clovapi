@@ -139,28 +139,87 @@ export function isFixedProviderId(providerId: string): providerId is FixedProvid
   return (FIXED_PROVIDER_IDS as readonly string[]).includes(String(providerId || "").trim());
 }
 
-/** Local proxy ingress base URL: http://{host}:{port}/{providerId}/v1 */
-export function buildProxyIngressBaseURL(port: number, providerId: string, host = "127.0.0.1"): string {
-  const id = String(providerId || "").trim();
-  if (!id) return "";
+export function providerSlug(name: string): string {
+  const lower = String(name || "").trim().toLowerCase();
+  if (!lower) return "";
+  if (lower === CUSTOM_API_PROFILE_NAME.toLowerCase()) return "custom";
+  if (lower === OLLAMA_PROFILE_NAME.toLowerCase()) return "ollama";
+  if (lower === "codex subscription") return "codex";
+  if (lower === "claude subscription") return "claude-code";
+  return lower.replace(/[^a-z0-9._]+/g, "-").replace(/^-+|-+$/g, "");
+}
+
+export function normalizeClientHost(host = "127.0.0.1"): string {
+  const value = String(host || "").trim();
+  if (!value || value === "0.0.0.0" || value === "::" || value === "::ffff:0.0.0.0") {
+    return "127.0.0.1";
+  }
+  return value.includes(":") && !value.startsWith("[") ? `[${value}]` : value;
+}
+
+/** Local proxy ingress base URL: http://{host}:{port}/v1 (unified) or /{providerId}/v1 (scoped) */
+export function buildProxyIngressBaseURL(port: number, providerId = "", host = "127.0.0.1"): string {
   const p = Number(port) > 0 ? Number(port) : 27483;
-  const h = String(host || "").trim() || "127.0.0.1";
+  const h = normalizeClientHost(host);
+  const id = String(providerId || "").trim();
+  if (!id) return `http://${h}:${p}/v1`;
   return `http://${h}:${p}/${id}/v1`;
 }
 
-export function providerIdForVendor(vendor: Vendor): FixedProviderId | "" {
-  if (vendor.kind === "subscription") {
-    const subId = String(vendor.subscriptionProviderId || "").trim();
-    if (subId === "claude-code" || subId === "codex") return subId;
+/** Unified gateway base URL: http://{host}:{port}/v1 (OpenAI) or http://{host}:{port} (Anthropic/Gemini). */
+export function buildUnifiedGatewayBaseURL(port: number, host = "127.0.0.1", apiStyle = ""): string {
+  const p = Number(port) > 0 ? Number(port) : 27483;
+  const h = normalizeClientHost(host);
+  const style = apiStyle ? normalizeApiStyle(apiStyle) : "";
+  if (style === "message" || style === "gemini") {
+    return `http://${h}:${p}`;
   }
-  if (vendor.kind === "local" && isDefaultOllamaProfile(vendor.name)) return "ollama";
-  if (vendor.kind === "api" && isDefaultCustomApiProfile(vendor.name)) return "custom";
-  return "";
+  return `http://${h}:${p}/v1`;
 }
 
-/** 固定四个内置供应商：两个订阅、Ollama、自定义 API（不可动态注册）。 */
+export function buildUnifiedModelId(providerId: string, modelId: string): string {
+  const p = String(providerId || "").trim();
+  const m = String(modelId || "").trim();
+  if (p && m) return `${p}/${m}`;
+  return m || p;
+}
+
+export function providerIdForVendor(vendor: Vendor): string {
+  const subId = String(vendor.subscriptionProviderId || "").trim();
+  if (subId) return subId;
+  if (vendor.kind === "local") {
+    return String(vendor.localProvider || "").trim().toLowerCase() || "ollama";
+  }
+  if (vendor.kind === "api") {
+    return providerSlug(vendor.name);
+  }
+  return providerSlug(vendor.name);
+}
+
+export function isNamedApiVendor(vendor: Vendor): boolean {
+  return vendor.kind === "api" && !isDefaultCustomApiProfile(vendor.name);
+}
+
+/** Built-in providers plus any user-configured named API providers. */
 export function managedVendorList(vendors: Vendor[]): Vendor[] {
-  return [...getSubscriptionVendors(vendors), getOllamaVendor(vendors), getCustomApiVendor(vendors)];
+  const builtins = [
+    ...getSubscriptionVendors(vendors),
+    getOllamaVendor(vendors),
+    getCustomApiVendor(vendors),
+  ];
+  const builtinKeys = new Set(builtins.map((vendor) => vendor.name.toLowerCase()));
+  const extras = userVisibleVendors(vendors).filter((vendor) => {
+    const key = vendor.name.trim().toLowerCase();
+    if (!key || builtinKeys.has(key)) return false;
+    if (vendor.kind === "subscription") {
+      const subId = String(vendor.subscriptionProviderId || "").trim();
+      if (SUBSCRIPTION_VENDOR_DEFS.some((def) => def.subscriptionProviderId === subId)) {
+        return false;
+      }
+    }
+    return true;
+  });
+  return [...builtins, ...extras];
 }
 
 export function subscriptionTestStatusKey(providerId: string): string {

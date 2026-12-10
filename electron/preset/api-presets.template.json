@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "Preset definitions for Add API dialog",
+  "description": "Preset definitions for Add API Provider dialog",
   "apiStyles": ["chat", "responses", "message", "gemini"],
   "presets": [
     {
@@ -10,19 +10,10 @@
       "apiStyle": "responses",
       "defaultModel": "",
       "modelAdapter": "openai-compatible",
-      "notes": "User-defined preset. Fields can be left empty."
+      "notes": "User-defined API provider preset."
     },
     {
-      "id": "deepseek-v4-pro",
-      "apiName": "DeepSeek",
-      "baseUrl": "https://api.deepseek.com/v1",
-      "apiStyle": "responses",
-      "defaultModel": "deepseek-v4-pro",
-      "modelAdapter": "openai-compatible",
-      "notes": "OpenAI-compatible endpoint."
-    },
-    {
-      "id": "openai-default",
+      "id": "openai",
       "apiName": "OpenAI",
       "baseUrl": "https://api.openai.com/v1",
       "apiStyle": "responses",
@@ -31,22 +22,103 @@
       "notes": "Official OpenAI API."
     },
     {
-      "id": "anthropic-default",
+      "id": "anthropic",
       "apiName": "Anthropic",
       "baseUrl": "https://api.anthropic.com",
       "apiStyle": "message",
       "defaultModel": "claude-sonnet-4-0",
       "modelAdapter": "manual",
-      "notes": "Anthropic native style."
+      "notes": "Anthropic native messages API."
     },
     {
-      "id": "gemini-default",
-      "apiName": "Google Gemini",
+      "id": "gemini",
+      "apiName": "Gemini",
       "baseUrl": "https://generativelanguage.googleapis.com",
       "apiStyle": "gemini",
       "defaultModel": "gemini-2.5-pro",
       "modelAdapter": "manual",
-      "notes": "Gemini native style."
+      "notes": "Google Gemini native API."
+    },
+    {
+      "id": "deepseek",
+      "apiName": "DeepSeek",
+      "baseUrl": "https://api.deepseek.com/v1",
+      "apiStyle": "chat",
+      "defaultModel": "deepseek-chat",
+      "modelAdapter": "openai-compatible",
+      "notes": "DeepSeek OpenAI-compatible API."
+    },
+    {
+      "id": "kimi",
+      "apiName": "Kimi",
+      "baseUrl": "https://api.moonshot.cn/v1",
+      "apiStyle": "chat",
+      "defaultModel": "kimi-k2-0905-preview",
+      "modelAdapter": "openai-compatible",
+      "notes": "Moonshot AI Kimi OpenAI-compatible API."
+    },
+    {
+      "id": "glm",
+      "apiName": "GLM",
+      "baseUrl": "https://open.bigmodel.cn/api/paas/v4",
+      "apiStyle": "chat",
+      "defaultModel": "glm-4.5",
+      "modelAdapter": "openai-compatible",
+      "notes": "Zhipu GLM OpenAI-compatible API."
+    },
+    {
+      "id": "ark",
+      "apiName": "Ark",
+      "baseUrl": "https://ark.cn-beijing.volces.com/api/v3",
+      "apiStyle": "chat",
+      "defaultModel": "doubao-seed-1-6-250615",
+      "modelAdapter": "openai-compatible",
+      "notes": "Volcengine Ark OpenAI-compatible API."
+    },
+    {
+      "id": "qwen",
+      "apiName": "Qwen",
+      "baseUrl": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+      "apiStyle": "chat",
+      "defaultModel": "qwen-plus",
+      "modelAdapter": "openai-compatible",
+      "notes": "Alibaba DashScope Qwen OpenAI-compatible API."
+    },
+    {
+      "id": "openrouter",
+      "apiName": "OpenRouter",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "apiStyle": "chat",
+      "defaultModel": "openai/gpt-4o-mini",
+      "modelAdapter": "openai-compatible",
+      "notes": "OpenRouter unified upstream API."
+    },
+    {
+      "id": "siliconflow",
+      "apiName": "SiliconFlow",
+      "baseUrl": "https://api.siliconflow.cn/v1",
+      "apiStyle": "chat",
+      "defaultModel": "Qwen/Qwen3-32B",
+      "modelAdapter": "openai-compatible",
+      "notes": "SiliconFlow OpenAI-compatible API."
+    },
+    {
+      "id": "groq",
+      "apiName": "Groq",
+      "baseUrl": "https://api.groq.com/openai/v1",
+      "apiStyle": "chat",
+      "defaultModel": "llama-3.3-70b-versatile",
+      "modelAdapter": "openai-compatible",
+      "notes": "Groq OpenAI-compatible API."
+    },
+    {
+      "id": "xai",
+      "apiName": "xAI",
+      "baseUrl": "https://api.x.ai/v1",
+      "apiStyle": "chat",
+      "defaultModel": "grok-3",
+      "modelAdapter": "openai-compatible",
+      "notes": "xAI Grok OpenAI-compatible API."
     }
   ]
 }

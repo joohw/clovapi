@@ -5,7 +5,7 @@
   import { Label } from "$lib/components/ui/label/index.js";
   import { i18n, t } from "../lib/i18n";
   import { closeModelDialog, saveModelFromDialog, store } from "../lib/store.svelte";
-  import { CUSTOM_API_PROFILE_NAME } from "../lib/constants";
+  import { isDefaultCustomApiProfile } from "../lib/helpers";
   import Select from "./Select.svelte";
 
   const apiStyleOptions = [
@@ -15,9 +15,7 @@
     { value: "gemini", label: "gemini" },
   ];
 
-  const isCustomApi = $derived(
-    store.modelDialogVendorName.trim() === CUSTOM_API_PROFILE_NAME,
-  );
+  const isCustomApi = $derived(isDefaultCustomApiProfile(store.modelDialogVendorName));
 
   const copy = $derived.by(() => {
     void i18n.locale;

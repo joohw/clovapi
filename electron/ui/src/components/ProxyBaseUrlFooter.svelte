@@ -1,5 +1,6 @@
 <script lang="ts">
   import { copyTextWithToast } from "../lib/clipboard";
+  import { buildUnifiedGatewayBaseURL } from "../lib/helpers";
   import { i18n, t } from "../lib/i18n";
   import { store, testProxyHealth } from "../lib/store.svelte";
 
@@ -8,13 +9,18 @@
     return {
       label: t("app.localProxyBaseUrl"),
       hint: t("app.clickToCopyProxyBaseUrl"),
+      endpointHint: t("app.gatewayEndpointHint"),
       running: t("app.localProxyRunning"),
       stopped: t("app.localProxyStopped"),
       testing: t("app.localProxyTesting"),
     };
   });
 
-  const displayUrl = $derived(store.proxyBaseUrl.trim() || `http://127.0.0.1:${store.proxyPort}`);
+  const rootUrl = $derived(
+    store.proxyBaseUrl.trim().replace(/\/+$/, "") ||
+      buildUnifiedGatewayBaseURL(store.proxyPort, store.proxyHost, "message"),
+  );
+  const displayUrl = $derived(`${rootUrl}/v1`);
   const statusLabel = $derived(
     store.proxyStatusTesting ? copy.testing : store.proxyRunning ? copy.running : copy.stopped,
   );
@@ -25,7 +31,7 @@
 </script>
 
 <footer
-  class="electron-no-drag fixed bottom-0 left-1/2 z-10 flex min-h-12 w-full max-w-3xl -translate-x-1/2 items-center bg-gradient-to-t from-background via-background/88 via-55% to-transparent px-5 pb-2 pt-5"
+  class="electron-no-drag fixed bottom-0 left-1/2 z-10 flex min-h-12 w-full max-w-3xl -translate-x-1/2 items-center gap-2 bg-gradient-to-t from-background via-background/88 via-55% to-transparent px-5 pb-2 pt-5"
 >
   <button
     type="button"
@@ -35,7 +41,8 @@
     aria-label={`${copy.label}: ${displayUrl}. ${copy.hint}`}
   >
     <span class="shrink-0 text-muted-foreground">{copy.label}</span>
-    <span class="min-w-0 flex-1 truncate font-mono text-foreground">{displayUrl}</span>
+    <span class="min-w-0 truncate font-mono text-foreground">{displayUrl}</span>
+    <span class="hidden shrink-0 text-[11px] text-muted-foreground sm:inline">({copy.endpointHint})</span>
   </button>
   <button
     type="button"

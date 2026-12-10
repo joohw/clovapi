@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { Check, Copy, LoaderCircle, X, Inbox } from 'lucide-react';
 import { useApp } from '../context';
 import { Button as ShadcnButton } from '@/components/ui/button';
@@ -168,13 +168,27 @@ export function Empty({ title, description, action }: { title: string; descripti
 export function PageHeading({ title, description, children }: { title: string; description: string; children?: ReactNode }) {
   return <div className="page-heading"><div><h1>{title}</h1><p>{description}</p></div><div className="actions">{children}</div></div>;
 }
+const DialogContainerContext = createContext<HTMLElement | null>(null);
+
+export function useDialogContainer(): HTMLElement | null {
+  return useContext(DialogContainerContext);
+}
+
 export function Dialog({ title, description, children, onClose, wide = false }: { title: string; description?: string; children: ReactNode; onClose: () => void; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const [container, setContainer] = useState<HTMLDialogElement | null>(null);
   const id = useId();
   const { tr } = useApp();
-  useEffect(() => { const dialog = ref.current!; dialog.showModal(); return () => dialog.close(); }, []);
+  useEffect(() => {
+    const dialog = ref.current!;
+    setContainer(dialog);
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
   return <dialog ref={ref} className={`dialog ${wide ? 'wide' : ''}`} aria-labelledby={id} onCancel={event => { event.preventDefault(); onClose(); }}>
-    <div className="dialog-heading"><div><h2 id={id}>{title}</h2>{description && <p>{description}</p>}</div><IconButton label={tr('关闭', 'Close')} onClick={onClose}><X size={19} /></IconButton></div>{children}
+    <DialogContainerContext.Provider value={container}>
+      <div className="dialog-heading"><div><h2 id={id}>{title}</h2>{description && <p>{description}</p>}</div><IconButton label={tr('关闭', 'Close')} onClick={onClose}><X size={19} /></IconButton></div>{children}
+    </DialogContainerContext.Provider>
   </dialog>;
 }
 export function Confirm({ title, description, onClose, onConfirm, busy }: { title: string; description: string; onClose: () => void; onConfirm: () => void; busy?: boolean }) {

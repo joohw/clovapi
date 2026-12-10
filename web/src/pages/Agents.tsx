@@ -122,10 +122,10 @@ export function Agents() {
                   <span className="muted">
                     {agent.connected
                       ? tr(
-                          `已接入 · ${groupObj ? `${groupObj.name} (group/${agent.groupId || selectedGroup})` : `group/${agent.groupId}`}`,
+                          `已接入 · ${groupObj ? groupObj.name : `group/${agent.groupId || selectedGroup}`}`,
                           `Connected · group/${agent.groupId || selectedGroup}`,
                         )
-                      : tr('未接入 · 使用默认配置', 'Off · Default settings')}
+                      : tr('未接入', 'Off')}
                   </span>
                 </div>
               </div>
@@ -142,7 +142,7 @@ export function Agents() {
                 </SelectTrigger>
                 <SelectContent position="popper" align="end">
                   <SelectItem value={AUTO_GROUP_SENTINEL}>
-                    {tr(`自动路由组 (group/${agent.id})`, `Auto (group/${agent.id})`)}
+                    {tr(`自动 · group/${agent.id}`, `Auto · group/${agent.id}`)}
                   </SelectItem>
                   {enabledGroups.map(g => (
                     <SelectItem key={g.id} value={g.id}>

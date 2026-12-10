@@ -139,3 +139,14 @@
 .checkbox-field{display:flex;align-items:center;gap:8px;font-size:var(--type-caption);color:var(--foreground);margin-top:14px;cursor:pointer}
 .checkbox-field input{width:15px;height:15px;margin:0;accent-color:var(--primary)}
 
+.scan-badge{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--primary);color:var(--primary-foreground);font-size:11px;font-weight:600;line-height:1}
+.discovery-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;margin-bottom:12px;flex-shrink:0;flex-wrap:wrap}
+.discovery-banner-text{display:flex;align-items:center;gap:9px;font-size:var(--type-caption);min-width:0;flex:1}
+.discovery-list{display:flex;flex-direction:column;gap:8px;max-height:55vh;overflow:auto;padding:2px}
+.discovery-row{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--background)}
+.discovery-info{flex:1;min-width:0}
+.discovery-title{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.discovery-title strong{font-size:var(--type-caption);font-weight:600}
+.discovery-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px;font-size:var(--type-caption)}
+.discovery-meta code{overflow-wrap:anywhere}
+

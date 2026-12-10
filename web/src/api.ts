@@ -81,6 +81,8 @@ export async function initializeAPI() {
     profilesSave: (payload) => request("profiles/save", payload),
     profilesModels: () => request("profiles/models"),
     profilesCatalog: () => request("profiles/catalog"),
+    discoveryScan: () => request("discovery/scan"),
+    discoveryImport: (ids) => request("discovery/import", { ids }),
     profilesListModels: (vendor, credentialRef = "") => request("profiles/list-models", { vendor, credentialRef }),
     profilesUsage: (vendor, credentialRef = "") => request("profiles/usage", { vendor, credentialRef }),
     profilesTest: (payload) => {

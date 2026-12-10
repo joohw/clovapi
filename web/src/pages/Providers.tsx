@@ -1,10 +1,10 @@
 import { Input } from '@/components/ui/input';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { useMemo, useState, type FormEvent } from 'react';
-import { ArrowDown, ArrowUp, Check, ChevronDown, CircleAlert, Eye, EyeOff, LoaderCircle, Pencil, Plug, PlugZap, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { ArrowDown, ArrowUp, Check, ChevronDown, CircleAlert, Eye, EyeOff, FolderSearch, LoaderCircle, Pencil, Plug, PlugZap, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
 import { checked, useApp } from '../context';
 import { modelSlug, providerId, proxyAddresses, removeAccount, removeVendor, reorderAccounts, saveModel, upsertVendor } from '../domain';
-import type { Preset, SubscriptionAccount, Vendor, VendorModel, VendorUsageResult } from '../types';
+import type { DiscoveredSource, Preset, SubscriptionAccount, Vendor, VendorModel, VendorUsageResult } from '../types';
 import { useModelTests } from '../model-tests';
 import { Button, Confirm, CopyButton, Dialog, Empty, IconButton, PageHeading, ProviderIcon, ProviderName } from '../components/common';
 
@@ -32,9 +32,44 @@ export function Providers() {
   const [search, setSearch] = useState('');
   const [providerEditor, setProviderEditor] = useState<{ vendor?: Vendor } | null>(null);
   const [modelEditor, setModelEditor] = useState<{ vendor: Vendor; model?: VendorModel } | null>(null);
+  const [discoveryOpen, setDiscoveryOpen] = useState(false);
+  const [discovered, setDiscovered] = useState<DiscoveredSource[]>([]);
   const [confirm, setConfirm] = useState<{ title: string; description: string; action: () => Promise<void> } | null>(null);
   const [usage, setUsage] = useState<Record<string, VendorUsageResult>>({});
   const { tests, test } = useModelTests();
+
+  const scanLocal = (openDialog = true) => run('scan-local', async () => {
+    const res = checked(await api.discoveryScan());
+    setDiscovered(res.sources || []);
+    if (openDialog) setDiscoveryOpen(true);
+  });
+
+  const importLocal = (ids?: string[]) => run('import-local', async () => {
+    const res = checked(await api.discoveryImport(ids));
+    await refresh();
+    const scanRes = await api.discoveryScan();
+    if (scanRes.ok) setDiscovered(scanRes.sources || []);
+    const count = res.importedCount || 0;
+    if (res.warnings?.length) {
+      notify(tr(`已导入 ${count} 项，部分同步提示：${res.warnings[0]}`, `Imported ${count} item(s), warning: ${res.warnings[0]}`));
+    } else {
+      notify(tr(`已导入 ${count} 项本机配置`, `Imported ${count} local source(s)`));
+    }
+    if (!ids) setDiscoveryOpen(false);
+  });
+
+  useEffect(() => {
+    let active = true;
+    void api.discoveryScan().then(res => {
+      if (active && res.ok && res.sources) setDiscovered(res.sources);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [api]);
+
+  const unaddedDiscoveredCount = useMemo(
+    () => discovered.filter(item => !item.alreadyAdded).length,
+    [discovered],
+  );
 
   const rootUrl = proxyAddresses(status).baseUrl;
   const unifiedBaseUrl = gatewayUrl || `${rootUrl}/v1`;
@@ -170,8 +205,33 @@ export function Providers() {
       title={tr('供应商', 'Providers')}
       description={tr('管理已添加的供应商、账号与模型资源，通过统一网关入口调用。', 'Manage added providers, accounts, and models through one unified gateway.')}
     >
+      <Button variant="default" busy={busy.has('scan-local')} onClick={() => void scanLocal(true)}>
+        <FolderSearch size={15} />
+        {tr('扫描本机', 'Scan local')}
+        {unaddedDiscoveredCount > 0 && <span className="scan-badge">{unaddedDiscoveredCount}</span>}
+      </Button>
       {renderAddMenu('end')}
     </PageHeading>
+
+    {unaddedDiscoveredCount > 0 && (
+      <section className="panel discovery-banner" aria-label={tr('本机已发现配置', 'Discovered local sources')}>
+        <div className="discovery-banner-text">
+          <FolderSearch size={16} aria-hidden="true" />
+          <span>
+            {tr(
+              `检测到 ${unaddedDiscoveredCount} 个本机可用凭据或 CLI 配置（可直接复用，无需重复登录或复制密钥）。`,
+              `Found ${unaddedDiscoveredCount} local credential(s) or CLI configs ready to reuse without re-signing in.`,
+            )}
+          </span>
+        </div>
+        <div className="actions">
+          <Button variant="ghost" onClick={() => void scanLocal(true)}>{tr('查看详情', 'Review')}</Button>
+          <Button variant="primary" busy={busy.has('import-local')} onClick={() => void importLocal()}>
+            {tr('一键全部导入', 'Import all')}
+          </Button>
+        </div>
+      </section>
+    )}
 
     <section className="panel gateway-banner" aria-label={tr('统一网关入口', 'Unified gateway endpoint')}>
       <div className="gateway-banner-item">
@@ -317,6 +377,7 @@ export function Providers() {
                             <span className="muted account-email">{account.email}</span>
                           )}
                           {account.plan && <span className="protocol-tag">{account.plan}</span>}
+                          {account.nativeCredential && <span className="protocol-tag">{tr('本机复用', 'Local reuse')}</span>}
                         </div>
                         <Usage value={usage[account.id] || config.usageCache?.usages?.find(item => item.sourceId === account.id)} />
                       </div>
@@ -327,7 +388,7 @@ export function Providers() {
                         </>}
                         <Button variant="ghost" busy={busy.has(`usage:${account.id}`)} onClick={() => void queryUsage(vendor, account)}>{tr('额度', 'Usage')}</Button>
                         <IconButton label={tr('刷新账号模型', 'Refresh account models')} disabled={busy.has(`fetch:${account.id}`)} onClick={() => void fetchModels(vendor, account)}><RefreshCw size={14} className={busy.has(`fetch:${account.id}`) ? 'spin' : ''} /></IconButton>
-                        <IconButton label={tr('移除账号', 'Remove account')} onClick={() => setConfirm({ title: tr('移除订阅账号？', 'Remove subscription account?'), description: `${accountTitle} — ${tr('将移除此账号的本地凭据与路由配置。', 'Local credentials and routes for this account will be removed.')}`, action: () => mutate(current => removeAccount(current, account)) })}><Trash2 size={14} /></IconButton>
+                        <IconButton label={tr('移除账号', 'Remove account')} onClick={() => setConfirm({ title: tr('移除订阅账号？', 'Remove subscription account?'), description: `${accountTitle} — ${account.nativeCredential ? tr('仅从 clovapi 取消复用关联，不会删除你本机原生 CLI 凭据。', 'Only unlinks from clovapi; your native CLI credentials stay intact.') : tr('将移除此账号的本地凭据与路由配置。', 'Local credentials and routes for this account will be removed.')}`, action: () => mutate(current => removeAccount(current, account)) })}><Trash2 size={14} /></IconButton>
                       </div>
                     </div>
                   );
@@ -422,10 +483,94 @@ export function Providers() {
       )}
     </div>
 
+    {discoveryOpen && (
+      <DiscoveryDialog
+        sources={discovered}
+        busy={busy.has('import-local') || busy.has('scan-local')}
+        onRescan={() => void scanLocal(true)}
+        onImport={(ids) => void importLocal(ids)}
+        onClose={() => setDiscoveryOpen(false)}
+      />
+    )}
     {providerEditor && <ProviderEditor key={providerEditor.vendor?.name || 'new-provider'} vendor={providerEditor.vendor} presets={presets} onClose={() => setProviderEditor(null)} onNotify={notify} />}
     {modelEditor && <ModelEditor key={`${modelEditor.vendor.name}/${modelEditor.model?.id || 'new'}`} {...modelEditor} onClose={() => setModelEditor(null)} />}
     {confirm && <Confirm {...confirm} busy={busy.has('delete')} onClose={() => setConfirm(null)} onConfirm={() => void run('delete', confirm.action, tr('已删除', 'Deleted')).then(ok => { if (ok) setConfirm(null); })} />}
   </>;
+}
+
+function DiscoveryDialog({
+  sources,
+  busy,
+  onRescan,
+  onImport,
+  onClose,
+}: {
+  sources: DiscoveredSource[];
+  busy: boolean;
+  onRescan: () => void;
+  onImport: (ids?: string[]) => void;
+  onClose: () => void;
+}) {
+  const { tr } = useApp();
+  const unadded = sources.filter(item => !item.alreadyAdded);
+  return (
+    <Dialog
+      wide
+      title={tr('扫描本机可用配置', 'Discovered local configurations')}
+      description={tr('只读扫描 ~/.claude、~/.codex、OpenCode、Ollama / LM Studio 与环境变量。原生 OAuth 凭据将直接复用，不会复制或覆盖原文件。', 'Read-only scan of ~/.claude, ~/.codex, OpenCode, Ollama/LM Studio, and env vars. Native OAuth files are reused directly without copying or overwriting.')}
+      onClose={onClose}
+    >
+      {sources.length > 0 ? (
+        <div className="discovery-list">
+          {sources.map(src => {
+            const title = src.accountName || src.email || src.name;
+            return (
+              <div className="discovery-row" key={src.id}>
+                <ProviderIcon id={src.providerId} small />
+                <div className="discovery-info">
+                  <div className="discovery-title">
+                    <strong>{title}</strong>
+                    <span className="protocol-tag">{src.sourceTool}</span>
+                    {src.plan && <span className="protocol-tag">{src.plan}</span>}
+                    {src.apiStyle && <span className="protocol-tag">{src.apiStyle}</span>}
+                  </div>
+                  <div className="discovery-meta muted">
+                    {src.sourcePath && <code>{src.sourcePath}</code>}
+                    {src.baseUrl && <code>{src.baseUrl}</code>}
+                    {src.apiKeyPreview && <code>{src.apiKeyPreview}</code>}
+                    {!!src.models?.length && <span>{src.models.length} {tr('个模型', 'models')}</span>}
+                  </div>
+                </div>
+                <div className="actions">
+                  {src.alreadyAdded ? (
+                    <span className="protocol-tag">{tr('已接入', 'Added')}</span>
+                  ) : (
+                    <Button variant="primary" disabled={busy} onClick={() => onImport([src.id])}>
+                      {src.kind === 'subscription' ? tr('直接复用', 'Reuse') : tr('导入', 'Import')}
+                    </Button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <Empty
+          title={tr('未发现可复用的本机配置', 'No local configurations found')}
+          description={tr('未检测到可用的 ~/.claude、~/.codex、OpenCode、本地 Ollama/LM Studio 或环境变量密钥。', 'No ~/.claude, ~/.codex, OpenCode, local Ollama/LM Studio, or API key env vars were detected.')}
+        />
+      )}
+      <div className="dialog-actions">
+        <Button onClick={onRescan} disabled={busy}><RefreshCw size={14} />{tr('重新扫描', 'Rescan')}</Button>
+        <Button onClick={onClose} disabled={busy}>{tr('关闭', 'Close')}</Button>
+        {unadded.length > 0 && (
+          <Button variant="primary" busy={busy} onClick={() => onImport()}>
+            {tr(`一键导入全部 (${unadded.length})`, `Import all (${unadded.length})`)}
+          </Button>
+        )}
+      </div>
+    </Dialog>
+  );
 }
 
 function Usage({ value }: { value?: VendorUsageResult }) {

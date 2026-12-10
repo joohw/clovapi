@@ -33,6 +33,8 @@ export type ManagementAPI = {
   profilesModels(): Promise<ModelListResult>;
   profilesUsage(vendorName: string, credentialRef?: string): Promise<VendorUsageResult>;
   profilesCatalog(): Promise<ModelAdaptersResult>;
+  discoveryScan(): Promise<DiscoveryScanResult>;
+  discoveryImport(ids?: string[]): Promise<DiscoveryImportResult>;
 
 };
 
@@ -242,9 +244,44 @@ export type SubscriptionAccount = {
   accountName?: string;
   email?: string;
   credentialRef: string;
+  nativeCredential?: boolean;
   status?: string;
   plan?: string;
   models?: VendorModel[];
+};
+
+export type DiscoveredSource = {
+  id: string;
+  kind: VendorKind;
+  providerId: string;
+  name: string;
+  sourceTool: string;
+  sourcePath?: string;
+  accountName?: string;
+  email?: string;
+  plan?: string;
+  credentialRef?: string;
+  baseUrl?: string;
+  apiStyle?: string;
+  apiKeyPreview?: string;
+  models?: VendorModel[];
+  alreadyAdded: boolean;
+};
+
+export type DiscoveryScanResult = {
+  ok?: boolean;
+  sources?: DiscoveredSource[];
+  error?: string;
+};
+
+export type DiscoveryImportResult = {
+  ok?: boolean;
+  importedCount?: number;
+  warnings?: string[];
+  profiles?: Vendor[];
+  subscriptionAccounts?: SubscriptionAccount[];
+  routeBackends?: RouteBackend[];
+  error?: string;
 };
 
 export type RouteBackend = {

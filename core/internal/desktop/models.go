@@ -397,8 +397,18 @@ func subscriptionCredentialUsable(providerID, credentialRef string) bool {
 	if !ok {
 		return false
 	}
-	loggedIn := providerLoggedIn(providerID, data)
-	return providerSubscriptionActive(providerID, loggedIn, data)
+	if providerLoggedIn(providerID, data) {
+		return providerSubscriptionActive(providerID, true, data)
+	}
+	if providerID == provider.ClaudeCodeProviderID {
+		oauth, _ := data["claudeAiOauth"].(map[string]any)
+		if oauth != nil {
+			if rt, _ := oauth["refreshToken"].(string); strings.TrimSpace(rt) != "" {
+				return providerSubscriptionActive(providerID, true, data)
+			}
+		}
+	}
+	return false
 }
 
 func subscriptionUsableForModelList(s *profile.Store, vendor profile.Profile) bool {
@@ -761,15 +771,17 @@ func fetchOllamaModels(vendor profile.Profile, defaultStyle string) ([]profile.M
 }
 
 func fetchClaudeSubscriptionModels(vendor profile.Profile, defaultStyle string) ([]profile.Model, string, error) {
-	authData, ok := readAuthJSONOrClaudeFallback()
-	if !ok || !providerLoggedIn(provider.ClaudeCodeProviderID, authData) {
-		return nil, "", fmt.Errorf("Claude 订阅未登录或凭据已过期")
-	}
-	if !providerSubscriptionActive(provider.ClaudeCodeProviderID, true, authData) {
-		return nil, "", fmt.Errorf("Claude 订阅未激活，请确认账号包含 Pro/Max/Team/Enterprise 订阅")
-	}
 	flat := vendor
-	profile.HydrateSubscriptionCredentials(&flat)
+	if strings.TrimSpace(flat.APIKey) == "" {
+		authData, ok := readAuthJSONOrClaudeFallback()
+		if !ok || !providerLoggedIn(provider.ClaudeCodeProviderID, authData) {
+			return nil, "", fmt.Errorf("Claude 订阅未登录或凭据已过期")
+		}
+		if !providerSubscriptionActive(provider.ClaudeCodeProviderID, true, authData) {
+			return nil, "", fmt.Errorf("Claude 订阅未激活，请确认账号包含 Pro/Max/Team/Enterprise 订阅")
+		}
+		profile.HydrateSubscriptionCredentials(&flat)
+	}
 	if strings.TrimSpace(flat.APIKey) == "" {
 		return nil, "", fmt.Errorf("Claude 订阅未登录或凭据已过期")
 	}

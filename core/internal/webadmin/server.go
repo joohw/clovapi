@@ -151,13 +151,14 @@ func write(w http.ResponseWriter, status int, value any) {
 
 func (s *Server) dispatch(r *http.Request, body []byte) (any, error) {
 	var p struct {
-		Provider      string `json:"provider"`
-		Model         string `json:"model"`
-		Vendor        string `json:"vendor"`
-		CredentialRef string `json:"credentialRef"`
-		ID            string `json:"id"`
-		Host          string `json:"host"`
-		Port          int    `json:"port"`
+		Provider      string   `json:"provider"`
+		Model         string   `json:"model"`
+		Vendor        string   `json:"vendor"`
+		CredentialRef string   `json:"credentialRef"`
+		ID            string   `json:"id"`
+		IDs           []string `json:"ids"`
+		Host          string   `json:"host"`
+		Port          int      `json:"port"`
 	}
 	if err := json.Unmarshal(body, &p); err != nil {
 		return nil, err
@@ -181,6 +182,10 @@ func (s *Server) dispatch(r *http.Request, body []byte) (any, error) {
 		return desktop.ListModels(), nil
 	case "/api/admin/profiles/catalog":
 		return desktop.VendorCatalog(), nil
+	case "/api/admin/discovery/scan":
+		return desktop.ScanLocalSources(), nil
+	case "/api/admin/discovery/import":
+		return desktop.ImportLocalSources(p.IDs), nil
 	case "/api/admin/profiles/list-models":
 		return desktop.ListVendorModelsWithCredential(p.Vendor, p.CredentialRef), nil
 	case "/api/admin/profiles/usage":

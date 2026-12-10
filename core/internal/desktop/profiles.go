@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/clovapi/switcher/internal/apistyle"
@@ -39,15 +40,16 @@ type UIVendor struct {
 }
 
 type UISubscriptionAccount struct {
-	ID            string    `json:"id"`
-	ProviderID    string    `json:"providerId"`
-	Label         string    `json:"label"`
-	AccountName   string    `json:"accountName,omitempty"`
-	Email         string    `json:"email,omitempty"`
-	CredentialRef string    `json:"credentialRef"`
-	Status        string    `json:"status,omitempty"`
-	Plan          string    `json:"plan,omitempty"`
-	Models        []UIModel `json:"models,omitempty"`
+	ID               string    `json:"id"`
+	ProviderID       string    `json:"providerId"`
+	Label            string    `json:"label"`
+	AccountName      string    `json:"accountName,omitempty"`
+	Email            string    `json:"email,omitempty"`
+	CredentialRef    string    `json:"credentialRef"`
+	NativeCredential bool      `json:"nativeCredential,omitempty"`
+	Status           string    `json:"status,omitempty"`
+	Plan             string    `json:"plan,omitempty"`
+	Models           []UIModel `json:"models,omitempty"`
 }
 
 type UIRouteBackend struct {
@@ -178,15 +180,16 @@ func subscriptionAccountToUI(account profile.SubscriptionAccount) UISubscription
 		plan = meta.Plan
 	}
 	return UISubscriptionAccount{
-		ID:            account.ID,
-		ProviderID:    account.ProviderID,
-		Label:         account.Label,
-		AccountName:   meta.AccountName,
-		Email:         meta.Email,
-		CredentialRef: account.CredentialRef,
-		Status:        account.Status,
-		Plan:          plan,
-		Models:        models,
+		ID:               account.ID,
+		ProviderID:       account.ProviderID,
+		Label:            account.Label,
+		AccountName:      meta.AccountName,
+		Email:            meta.Email,
+		CredentialRef:    account.CredentialRef,
+		NativeCredential: isExternalCredentialRef(account.CredentialRef),
+		Status:           account.Status,
+		Plan:             plan,
+		Models:           models,
 	}
 }
 
@@ -234,7 +237,27 @@ func removedSubscriptionAccounts(before []profile.SubscriptionAccount, after []p
 	return removed
 }
 
+func isExternalCredentialRef(ref string) bool {
+	trimmed := strings.TrimSpace(ref)
+	if trimmed == "" || !filepath.IsAbs(trimmed) {
+		return false
+	}
+	subDir, err := cfgpkg.SubscriptionDir()
+	if err != nil || strings.TrimSpace(subDir) == "" {
+		return true
+	}
+	rel, err := filepath.Rel(filepath.Clean(subDir), filepath.Clean(trimmed))
+	if err != nil {
+		return true
+	}
+	return rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
 func removeSubscriptionCredential(account profile.SubscriptionAccount) {
+	if isExternalCredentialRef(account.CredentialRef) {
+		// Never delete native CLI credentials (e.g. ~/.claude/.credentials.json or ~/.codex/auth.json).
+		return
+	}
 	path, err := resolveAuthCredentialRef(account.CredentialRef)
 	if err != nil || strings.TrimSpace(path) == "" {
 		return

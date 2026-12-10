@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/clovapi/switcher/internal/apistyle"
+	"github.com/clovapi/switcher/internal/provider"
 )
 
 // EffectiveCurrent returns one fallback profile for compatibility when the
@@ -26,6 +27,32 @@ func normalizeStoredProfileCopy(p Profile) Profile {
 	return p
 }
 
+// HasProviderID reports whether providerID is a built-in provider or matches
+// any configured vendor/subscription in the store.
+func (s *Store) HasProviderID(providerID string) bool {
+	target := strings.TrimSpace(providerID)
+	if target == "" {
+		return false
+	}
+	if provider.IsFixedProviderID(target) {
+		return true
+	}
+	if s == nil {
+		return false
+	}
+	for _, vendor := range s.List {
+		if strings.EqualFold(ProviderIDFromStoreProfile(vendor), target) {
+			return true
+		}
+	}
+	for _, acc := range s.Subscriptions {
+		if strings.EqualFold(strings.TrimSpace(acc.ProviderID), target) {
+			return true
+		}
+	}
+	return false
+}
+
 // FlatProfileForProviderModel resolves a provider/model pair into a flat
 // Profile suitable for proxy forwarding.
 func (s *Store) FlatProfileForProviderModel(providerID, modelID string) (Profile, bool) {
@@ -38,7 +65,7 @@ func (s *Store) FlatProfileForProviderModel(providerID, modelID string) (Profile
 
 // FlatProfilesForProviderModel resolves all matching provider/model candidates
 // into flat Profiles suitable for proxy forwarding, ordered by route backend
-// priority.
+// priority. Disabled route backends are skipped.
 func (s *Store) FlatProfilesForProviderModel(providerID, modelID string) []Profile {
 	if s == nil {
 		return nil
@@ -51,7 +78,7 @@ func (s *Store) FlatProfilesForProviderModel(providerID, modelID string) []Profi
 	}
 	subscriptionProviders := s.explicitSubscriptionProviders()
 	for _, vendor := range s.List {
-		if ProviderIDFromStoreProfile(vendor) != providerID {
+		if !strings.EqualFold(ProviderIDFromStoreProfile(vendor), providerID) {
 			continue
 		}
 		if strings.EqualFold(strings.TrimSpace(vendor.Kind), "subscription") && subscriptionProviders[providerID] {
@@ -63,24 +90,31 @@ func (s *Store) FlatProfilesForProviderModel(providerID, modelID string) []Profi
 				continue
 			}
 			if p, ok := flattenRouteProfile(s, vendor, m, providerID, routeSourceIDForVendor(vendor)); ok {
+				if enabled, _, _ := routeBackendPreference(s, p.RouteBackendID); !enabled {
+					continue
+				}
 				out = append(out, p)
 			}
 		}
-		if len(vendor.Models) == 0 && strings.TrimSpace(vendor.Model) != "" && strings.EqualFold(modelID, "default") {
+		if len(vendor.Models) == 0 && strings.TrimSpace(vendor.Model) != "" &&
+			(strings.EqualFold(modelID, "default") || strings.EqualFold(strings.TrimSpace(vendor.Model), modelID)) {
 			m := NormalizeModelEntry(Model{
-				ID:       "default",
+				ID:       strings.TrimSpace(vendor.Model),
 				Label:    strings.TrimSpace(vendor.Model),
 				Model:    strings.TrimSpace(vendor.Model),
 				APIStyle: vendor.APIStyle,
 			}, 0)
 			if p, ok := flattenRouteProfile(s, vendor, m, providerID, routeSourceIDForVendor(vendor)); ok {
+				if enabled, _, _ := routeBackendPreference(s, p.RouteBackendID); !enabled {
+					continue
+				}
 				out = append(out, p)
 			}
 		}
 	}
 	for _, raw := range s.Subscriptions {
 		acc := normalizeSubscriptionAccount(raw)
-		if strings.TrimSpace(acc.ProviderID) != providerID {
+		if !strings.EqualFold(strings.TrimSpace(acc.ProviderID), providerID) {
 			continue
 		}
 		for i, rawModel := range acc.Models {
@@ -100,12 +134,128 @@ func (s *Store) FlatProfilesForProviderModel(providerID, modelID string) []Profi
 			p.RouteSourceLabel = acc.Label
 			HydrateSubscriptionAccountCredentials(&p, acc)
 			if strings.TrimSpace(p.BaseURL) != "" && strings.TrimSpace(p.APIKey) != "" {
+				if enabled, _, _ := routeBackendPreference(s, p.RouteBackendID); !enabled {
+					continue
+				}
 				out = append(out, p)
 			}
 		}
 	}
 	sortFlatProfilesByRoutePreference(s, out)
 	return out
+}
+
+// FlatProfilesForUnifiedModel resolves an aggregate gateway model identifier.
+//
+// It first checks whether the string uses explicit `provider/model` syntax for a
+// known configured provider (splitting on the first slash so nested upstream
+// model names like `openrouter/anthropic/claude-sonnet-4` work naturally).
+// Otherwise it matches bare model IDs across all enabled providers and
+// subscription accounts in priority order.
+func (s *Store) FlatProfilesForUnifiedModel(requested string) (resolvedProviderID string, resolvedModelID string, profiles []Profile) {
+	if s == nil {
+		return "", "", nil
+	}
+	req := strings.TrimSpace(requested)
+	if req == "" {
+		return "", "", nil
+	}
+	if prefix, rest, hasSlash := strings.Cut(req, "/"); hasSlash {
+		prefix = strings.TrimSpace(prefix)
+		rest = strings.TrimSpace(rest)
+		if prefix != "" && rest != "" && s.HasProviderID(prefix) {
+			if flats := s.FlatProfilesForProviderModel(prefix, rest); len(flats) > 0 {
+				return prefix, rest, flats
+			}
+		}
+	}
+
+	var out []Profile
+	seenProviders := map[string]bool{}
+	subscriptionProviders := s.explicitSubscriptionProviders()
+	for _, vendor := range s.List {
+		if strings.HasPrefix(strings.TrimSpace(vendor.Name), "__") {
+			continue
+		}
+		pid := ProviderIDFromStoreProfile(vendor)
+		if pid == "" {
+			continue
+		}
+		if strings.EqualFold(strings.TrimSpace(vendor.Kind), "subscription") && subscriptionProviders[pid] {
+			continue
+		}
+		for i, raw := range vendor.Models {
+			m := NormalizeModelEntry(raw, i)
+			if !modelEntryMatches(m, req) {
+				continue
+			}
+			if p, ok := flattenRouteProfile(s, vendor, m, pid, routeSourceIDForVendor(vendor)); ok {
+				if enabled, _, _ := routeBackendPreference(s, p.RouteBackendID); !enabled {
+					continue
+				}
+				seenProviders[pid] = true
+				out = append(out, p)
+			}
+		}
+		if len(vendor.Models) == 0 && strings.TrimSpace(vendor.Model) != "" && strings.EqualFold(strings.TrimSpace(vendor.Model), req) {
+			m := NormalizeModelEntry(Model{
+				ID:       strings.TrimSpace(vendor.Model),
+				Label:    strings.TrimSpace(vendor.Model),
+				Model:    strings.TrimSpace(vendor.Model),
+				APIStyle: vendor.APIStyle,
+			}, 0)
+			if p, ok := flattenRouteProfile(s, vendor, m, pid, routeSourceIDForVendor(vendor)); ok {
+				if enabled, _, _ := routeBackendPreference(s, p.RouteBackendID); !enabled {
+					continue
+				}
+				seenProviders[pid] = true
+				out = append(out, p)
+			}
+		}
+	}
+	for _, raw := range s.Subscriptions {
+		acc := normalizeSubscriptionAccount(raw)
+		if acc.ProviderID == "" {
+			continue
+		}
+		for i, rawModel := range acc.Models {
+			m := NormalizeModelEntry(rawModel, i)
+			if !modelEntryMatches(m, req) {
+				continue
+			}
+			vendor := Profile{
+				Name:                   acc.Label,
+				Kind:                   "subscription",
+				SubscriptionProviderID: acc.ProviderID,
+				ModelAdapter:           "subscription",
+				APIStyle:               subscriptionAPIStyleForProvider(acc.ProviderID),
+			}
+			p := flattenRouteProfileUnchecked(vendor, m, acc.ProviderID, acc.ID)
+			p.RouteSourceID = acc.ID
+			p.RouteSourceLabel = acc.Label
+			HydrateSubscriptionAccountCredentials(&p, acc)
+			if strings.TrimSpace(p.BaseURL) != "" && strings.TrimSpace(p.APIKey) != "" {
+				if enabled, _, _ := routeBackendPreference(s, p.RouteBackendID); !enabled {
+					continue
+				}
+				seenProviders[acc.ProviderID] = true
+				out = append(out, p)
+			}
+		}
+	}
+	sortFlatProfilesByRoutePreference(s, out)
+	if len(out) == 0 {
+		return "", req, nil
+	}
+	pid := ""
+	if len(seenProviders) == 1 {
+		for k := range seenProviders {
+			pid = k
+		}
+	} else if parts := strings.SplitN(out[0].Name, "/", 2); len(parts) == 2 {
+		pid = parts[0]
+	}
+	return pid, req, out
 }
 
 func modelEntryMatches(m Model, modelID string) bool {

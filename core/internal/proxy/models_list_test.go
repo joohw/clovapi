@@ -97,10 +97,10 @@ func TestAggregateModelsListIncludesEveryConfiguredProvider(t *testing.T) {
 	if body.Object != "list" || len(body.Data) != 2 {
 		t.Fatalf("body = %+v", body)
 	}
-	if body.Data[0].ID != "gpt-5.6" || body.Data[0].OwnedBy != "clovapi:codex" {
+	if body.Data[0].ID != "claude-code/claude-sonnet" || body.Data[0].OwnedBy != "clovapi:claude-code" {
 		t.Fatalf("first model = %+v", body.Data[0])
 	}
-	if body.Data[1].ID != "claude-sonnet" || body.Data[1].OwnedBy != "clovapi:claude-code" {
+	if body.Data[1].ID != "codex/gpt-5.6" || body.Data[1].OwnedBy != "clovapi:codex" {
 		t.Fatalf("second model = %+v", body.Data[1])
 	}
 }

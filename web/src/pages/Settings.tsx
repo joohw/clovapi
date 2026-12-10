@@ -50,8 +50,8 @@ export function Settings() {
         </div>
         {status.running && <p className="muted">{tr('保存后会重启代理，请同步更新客户端地址。', 'Saving restarts the proxy. Update your client address to match.')}</p>}
       </form> : <div className="proxy-address-summary">
-        <code>{baseUrl}</code>
-        <div className="actions"><CopyButton value={baseUrl} label={tr('复制代理地址', 'Copy proxy URL')} /><IconButton label={tr('编辑监听地址', 'Edit listen address')} disabled={proxyBusy} onClick={editAddress}><Pencil size={15} /></IconButton></div>
+        <code>{`${baseUrl}/v1`}</code>
+        <div className="actions"><CopyButton value={`${baseUrl}/v1`} label={tr('复制统一 Base URL', 'Copy unified base URL')} /><IconButton label={tr('编辑监听地址', 'Edit listen address')} disabled={proxyBusy} onClick={editAddress}><Pencil size={15} /></IconButton></div>
       </div>}
     </section>
     <section className="settings-panel"><div className="setting-row setting-row-compact"><h2>{tr('界面语言', 'Language')}</h2><div className="filter-tabs"><button className={locale === 'zh' ? 'selected' : ''} onClick={() => setLocale('zh')}>简体中文</button><button className={locale === 'en' ? 'selected' : ''} onClick={() => setLocale('en')}>English</button></div></div></section>

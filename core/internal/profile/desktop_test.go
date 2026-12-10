@@ -288,3 +288,45 @@ func TestMergeVendorModelsSortsCodexAdvancedModelsFirst(t *testing.T) {
 		}
 	}
 }
+
+func TestNormalizeDesktopStorePreservesNamedAPIProviders(t *testing.T) {
+	store := NormalizeDesktopStore(&Store{
+		List: []Profile{
+			{
+				Name:         "DeepSeek",
+				Kind:         "api",
+				ModelAdapter: "openai-compatible",
+				BaseURL:      "https://api.deepseek.com/v1",
+				APIKey:       "sk-ds",
+				Models: []Model{
+					{ID: "deepseek-chat", Model: "deepseek-chat", APIStyle: apistyle.OpenAIChat},
+				},
+			},
+			{
+				Name:         "OpenRouter",
+				Kind:         "api",
+				ModelAdapter: "openai-compatible",
+				BaseURL:      "https://openrouter.ai/api/v1",
+				APIKey:       "sk-or",
+				Models: []Model{
+					{ID: "anthropic/claude-sonnet-4", Model: "anthropic/claude-sonnet-4", APIStyle: apistyle.OpenAIChat},
+				},
+			},
+		},
+	})
+	if store.Index("DeepSeek") < 0 {
+		t.Fatalf("expected DeepSeek profile to be preserved, got %+v", store.List)
+	}
+	if store.Index("OpenRouter") < 0 {
+		t.Fatalf("expected OpenRouter profile to be preserved, got %+v", store.List)
+	}
+	if store.Index(CustomAPIProfileName) < 0 {
+		t.Fatalf("expected default Custom API profile to also exist")
+	}
+	if pid := ProviderIDFromStoreProfile(store.List[store.Index("DeepSeek")]); pid != "deepseek" {
+		t.Fatalf("DeepSeek provider id = %q, want deepseek", pid)
+	}
+	if pid := ProviderIDFromStoreProfile(store.List[store.Index("OpenRouter")]); pid != "openrouter" {
+		t.Fatalf("OpenRouter provider id = %q, want openrouter", pid)
+	}
+}

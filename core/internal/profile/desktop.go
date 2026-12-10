@@ -166,7 +166,7 @@ func isInternalStoreProfileName(name string) bool {
 	return isLocalProxyStubProfileName(key) || key == "__claude_subscription__" || key == "__codex_subscription__"
 }
 
-// ProviderIDFromStoreProfile maps a persisted vendor profile to a fixed provider id.
+// ProviderIDFromStoreProfile maps a persisted vendor profile to a provider id.
 func ProviderIDFromStoreProfile(p Profile) string {
 	kind := strings.ToLower(strings.TrimSpace(p.Kind))
 	switch kind {
@@ -183,12 +183,12 @@ func ProviderIDFromStoreProfile(p Profile) string {
 		if strings.EqualFold(strings.TrimSpace(p.Name), OllamaProfileName) {
 			return provider.OllamaProviderID
 		}
-		return ""
+		return provider.Slug(p.Name)
 	case "api":
 		if strings.EqualFold(strings.TrimSpace(p.Name), CustomAPIProfileName) {
 			return provider.CustomAPIProviderID
 		}
-		return ""
+		return provider.Slug(p.Name)
 	default:
 		return ""
 	}
@@ -777,20 +777,6 @@ func stampModelsWithVendorConnection(models []Model, baseURL, apiKey string) []M
 	return out
 }
 
-func isExtraAPIProfile(p Profile) bool {
-	if p.Kind != "api" {
-		return false
-	}
-	name := strings.TrimSpace(p.Name)
-	if name == "" || strings.HasPrefix(name, "__") {
-		return false
-	}
-	if !IsAllowedUserVendorProfile(p) {
-		return true
-	}
-	return !strings.EqualFold(name, CustomAPIProfileName)
-}
-
 func ensureDefaultCustomAPIVendor(s *Store) bool {
 	if s == nil {
 		return false
@@ -803,47 +789,10 @@ func ensureDefaultCustomAPIVendor(s *Store) bool {
 			break
 		}
 	}
-	extras := make([]Profile, 0)
-	for _, p := range s.List {
-		if isExtraAPIProfile(p) {
-			extras = append(extras, p)
-		}
-	}
 	if customIdx < 0 {
-		merged := defaultCustomAPIStoreProfile()
-		for _, extra := range extras {
-			stamped := stampModelsWithVendorConnection(extra.Models, extra.BaseURL, extra.APIKey)
-			merged.Models = MergeVendorModels(merged.Models, stamped)
-		}
-		s.List = append(s.List, merged)
+		s.List = append(s.List, defaultCustomAPIStoreProfile())
 		customIdx = len(s.List) - 1
 		changed = true
-	} else {
-		custom := &s.List[customIdx]
-		for _, extra := range extras {
-			stamped := stampModelsWithVendorConnection(extra.Models, extra.BaseURL, extra.APIKey)
-			custom.Models = MergeVendorModels(custom.Models, stamped)
-			changed = true
-		}
-	}
-	if len(extras) > 0 {
-		filtered := s.List[:0]
-		for _, p := range s.List {
-			if !isExtraAPIProfile(p) {
-				filtered = append(filtered, p)
-			}
-		}
-		s.List = filtered
-		changed = true
-		for i, p := range s.List {
-			if strings.EqualFold(p.Name, CustomAPIProfileName) && p.Kind == "api" {
-				customIdx = i
-				break
-			}
-		}
-	}
-	if customIdx < 0 || customIdx >= len(s.List) {
-		return changed
 	}
 	profile := &s.List[customIdx]
 	if profile.Name != CustomAPIProfileName {
@@ -856,12 +805,6 @@ func ensureDefaultCustomAPIVendor(s *Store) bool {
 	}
 	if strings.TrimSpace(profile.ModelAdapter) != "manual" {
 		profile.ModelAdapter = "manual"
-		changed = true
-	}
-	if strings.TrimSpace(profile.BaseURL) != "" || strings.TrimSpace(profile.APIKey) != "" {
-		profile.Models = stampModelsWithVendorConnection(profile.Models, profile.BaseURL, profile.APIKey)
-		profile.BaseURL = ""
-		profile.APIKey = ""
 		changed = true
 	}
 	return changed

@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/clovapi/switcher/internal/apistyle"
 	cfgpkg "github.com/clovapi/switcher/internal/config"
 	"github.com/clovapi/switcher/internal/profile"
 )
@@ -29,6 +30,7 @@ type UIVendor struct {
 	LocalProvider          string        `json:"localProvider,omitempty"`
 	SubscriptionProviderID string        `json:"subscriptionProviderId,omitempty"`
 	ModelAdapter           string        `json:"modelAdapter"`
+	APIStyle               string        `json:"apiStyle,omitempty"`
 	BaseURL                string        `json:"baseUrl,omitempty"`
 	APIKey                 string        `json:"apiKey,omitempty"`
 	UsageQuery             *UsageQueryUI `json:"usageQuery,omitempty"`
@@ -118,6 +120,7 @@ func vendorToUI(p profile.Profile) UIVendor {
 		LocalProvider:          p.LocalProvider,
 		SubscriptionProviderID: p.SubscriptionProviderID,
 		ModelAdapter:           adapter,
+		APIStyle:               string(p.APIStyle),
 		BaseURL:                p.BaseURL,
 		APIKey:                 p.APIKey,
 		UsageQuery:             usageQueryToUI(p.UsageQuery),
@@ -137,12 +140,17 @@ func vendorFromUI(v UIVendor) profile.Profile {
 			APIKey:   m.APIKey,
 		})
 	}
+	var vendorStyle apistyle.Style
+	if strings.TrimSpace(v.APIStyle) != "" {
+		vendorStyle = profile.NormalizeAPIStyle(v.APIStyle)
+	}
 	return profile.NormalizeVendorProfile(profile.Profile{
 		Name:                   v.Name,
 		Kind:                   v.Kind,
 		LocalProvider:          v.LocalProvider,
 		SubscriptionProviderID: v.SubscriptionProviderID,
 		ModelAdapter:           v.ModelAdapter,
+		APIStyle:               vendorStyle,
 		BaseURL:                v.BaseURL,
 		APIKey:                 v.APIKey,
 		UsageQuery:             usageQueryFromUI(v.UsageQuery),

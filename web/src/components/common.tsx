@@ -19,8 +19,25 @@ export function ProviderIcon({ id, small = false }: { id: string; small?: boolea
   const Icon = icons[id] || icons.custom;
   return <span className={`provider-icon ${small ? 'small' : ''}`}><Icon size={small ? 16 : 20} aria-hidden="true" /></span>;
 }
-export function ProviderName({ id }: { id: string }) {
-  return <>{({ codex: 'Codex', 'claude-code': 'Claude', ollama: 'Ollama', custom: 'Custom API' } as Record<string, string>)[id] || id}</>;
+export function ProviderName({ id, fallback }: { id: string; fallback?: string }) {
+  return <>{({
+    codex: 'Codex',
+    'claude-code': 'Claude',
+    ollama: 'Ollama',
+    custom: 'Custom API',
+    openai: 'OpenAI',
+    anthropic: 'Anthropic',
+    gemini: 'Google Gemini',
+    deepseek: 'DeepSeek',
+    kimi: 'Kimi',
+    glm: 'Zhipu GLM',
+    ark: 'Volcengine Ark',
+    qwen: 'Qwen',
+    openrouter: 'OpenRouter',
+    siliconflow: 'SiliconFlow',
+    groq: 'Groq',
+    xai: 'xAI Grok',
+  } as Record<string, string>)[id] || fallback || id}</>;
 }
 export function Empty({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
   return <div className="empty"><span className="empty-icon"><Inbox size={25} /></span><h3>{title}</h3>{description && <p>{description}</p>}{action}</div>;

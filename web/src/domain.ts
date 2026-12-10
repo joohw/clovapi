@@ -15,8 +15,48 @@ export function normalizeConfiguration(value: ProfilesLoadResult): Configuration
   };
 }
 
+export function providerSlug(name: string): string {
+  const lower = name.trim().toLowerCase();
+  if (lower === 'custom api') return 'custom';
+  if (lower === 'ollama') return 'ollama';
+  if (lower === 'codex subscription') return 'codex';
+  if (lower === 'claude subscription') return 'claude-code';
+  return lower.replace(/[^a-z0-9_.]+/g, '-').replace(/^[.-]+|[.-]+$/g, '') || 'custom';
+}
+
 export function providerId(vendor: Vendor): string {
-  return vendor.subscriptionProviderId || (vendor.kind === 'local' ? 'ollama' : 'custom');
+  if (vendor.subscriptionProviderId) return vendor.subscriptionProviderId;
+  if (vendor.kind === 'local') return vendor.localProvider || 'ollama';
+  return providerSlug(vendor.name);
+}
+
+export function upsertVendor(config: Configuration, vendor: Vendor, originalName?: string): Configuration {
+  const name = vendor.name.trim();
+  if (!name) throw new Error('Provider name is required');
+  const duplicate = config.profiles.some(
+    item => item.name.toLowerCase() === name.toLowerCase() && item.name !== originalName,
+  );
+  if (duplicate) throw new Error('Provider name already exists');
+  const normalized: Vendor = { ...vendor, name, models: vendor.models || [] };
+  const exists = originalName
+    ? config.profiles.some(item => item.name === originalName)
+    : config.profiles.some(item => item.name.toLowerCase() === name.toLowerCase());
+  const profiles = exists
+    ? config.profiles.map(item =>
+        (originalName ? item.name === originalName : item.name.toLowerCase() === name.toLowerCase()) ? normalized : item,
+      )
+    : [...config.profiles, normalized];
+  return { ...config, profiles };
+}
+
+export function removeVendor(config: Configuration, vendorName: string): Configuration {
+  const target = config.profiles.find(item => item.name === vendorName);
+  const pid = target ? providerId(target) : '';
+  return {
+    ...config,
+    profiles: config.profiles.filter(item => item.name !== vendorName),
+    routeBackends: pid ? config.routeBackends.filter(item => item.providerId !== pid) : config.routeBackends,
+  };
 }
 
 export function modelSlug(model: string): string {

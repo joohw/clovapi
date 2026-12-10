@@ -98,7 +98,7 @@ func ResolveIngressContext(store *profile.Store, providerID, modelID, ingressAPI
 	if store == nil {
 		return out, fmt.Errorf("store unavailable")
 	}
-	if !provider.IsFixedProviderID(providerID) {
+	if !store.HasProviderID(providerID) {
 		return out, fmt.Errorf("unsupported provider id")
 	}
 	providerID = strings.TrimSpace(providerID)

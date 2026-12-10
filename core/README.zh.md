@@ -1,18 +1,6 @@
 # clovapi core
 
-clovapi 共享模型 API 网络的 Go CLI、贡献节点执行器与本地协议适配核心。
-
-Agent CLI 切换已迁移到 [clovagent](https://github.com/joohw/clovagent)。
-
-## 贡献共享模型
-
-消费者直接通过 clovapi 平台调用在线共享模型，不需要安装本 CLI。CLI 面向贡献者：先配置你有权共享的 Provider，再运行控制台生成的连接命令：
-
-```bash
-clovapi share start --key YOUR_CLI_CONNECTION_KEY
-```
-
-节点会自动同步当前配置目录里的可用模型。上游 Base URL 和 API Key 留在本地；平台只接收模型 ID。可使用 `share status`、`share pause` 和 `share resume` 管理节点。
+轻量级本地统一 AI API 网关核心（Go CLI、多供应商路由、协议互转引擎与内嵌 Web 管理服务）。
 
 ## 开发命令
 
@@ -25,35 +13,32 @@ go test ./...
 clovapi proxy start
 clovapi proxy status
 clovapi profiles load --json
-clovapi profiles save --json
-clovapi profiles test --provider custom --model my-model --json
+clovapi profiles models --json
+clovapi profiles test --provider deepseek --model deepseek-chat --json
 ```
 
-## 高级本地代理
+## 统一网关入口
 
-本地代理是贡献节点执行和协议转换的底层能力，也可以独立使用；它不是 clovapi 的主要产品定位。默认监听：
+默认监听：`http://127.0.0.1:27483`
 
-```text
-http://127.0.0.1:27483
-```
+- 统一聚合路由：
+  - `GET /v1/models`（返回所有已启用供应商的 `providerId/modelId` 聚合列表）
+  - `POST /v1/chat/completions`
+  - `POST /v1/responses`
+  - `POST /v1/messages`
+  - `POST /v1beta/models/{model}:generateContent` / `:streamGenerateContent`
+- 供应商前缀兼容路由：
+  - `http://127.0.0.1:27483/{providerId}/v1/...`
 
-Provider 作用域入口：
+## 存储路径
 
-```text
-http://127.0.0.1:27483/{providerId}/v1/...
-```
-
-代理根据 `profiles.json` 解析 `{providerId}`，转发到对应上游，并按需转换请求/响应协议。
-
-## 存储
-
-Profiles 存放在：
+`profiles.json` 存放在：
 
 | OS | Path |
 | --- | --- |
 | Windows | `%APPDATA%\clovapi\profiles.json` |
 | macOS / Linux | `~/.config/clovapi/profiles.json` 或 `$XDG_CONFIG_HOME/clovapi/profiles.json` |
 
-## Browser UI
+## 浏览器管理界面
 
-Build from the repository root with `npm ci --prefix web` and `npm run build`, then run `core/clovapi serve` (`core\clovapi.exe serve` on Windows). Open http://127.0.0.1:27484. The embedded Vite UI is served by Go on a loopback listener independent of the proxy. A direct `go build` without first building the UI produces a CLI-only development binary with a build-instructions page.
+在仓库根目录执行 `npm ci --prefix web` 与 `npm run build`，再运行 `core/clovapi serve`（Windows 为 `core\clovapi.exe serve`），打开 `http://127.0.0.1:27484`。

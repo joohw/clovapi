@@ -120,7 +120,7 @@ func isApplicationRoute(path string) bool {
 		return true
 	}
 	switch strings.TrimSuffix(path, "/") {
-	case "/models", "/providers", "/routing", "/quick-start", "/call-logs", "/system-logs", "/settings":
+	case "/models", "/providers", "/routing", "/agents", "/quick-start", "/call-logs", "/system-logs", "/settings":
 		return true
 	default:
 		return false
@@ -156,6 +156,8 @@ func (s *Server) dispatch(r *http.Request, body []byte) (any, error) {
 		Model         string   `json:"model"`
 		Vendor        string   `json:"vendor"`
 		CredentialRef string   `json:"credentialRef"`
+		AgentID       string   `json:"agentId"`
+		GroupID       string   `json:"groupId"`
 		ID            string   `json:"id"`
 		IDs           []string `json:"ids"`
 		Host          string   `json:"host"`
@@ -189,6 +191,12 @@ func (s *Server) dispatch(r *http.Request, body []byte) (any, error) {
 		return desktop.ImportLocalSources(p.IDs), nil
 	case "/api/admin/routing/health":
 		return routingHealthFromProxy(), nil
+	case "/api/admin/agents/list":
+		return desktop.ListAgents(), nil
+	case "/api/admin/agents/bind":
+		return desktop.BindAgentRoutingGroup(p.AgentID, p.GroupID), nil
+	case "/api/admin/agents/restore":
+		return desktop.RestoreAgentConfig(p.AgentID), nil
 	case "/api/admin/profiles/list-models":
 		return desktop.ListVendorModelsWithCredential(p.Vendor, p.CredentialRef), nil
 	case "/api/admin/profiles/usage":

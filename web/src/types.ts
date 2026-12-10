@@ -35,6 +35,9 @@ export type ManagementAPI = {
   profilesUsage(vendorName: string, credentialRef?: string): Promise<VendorUsageResult>;
   profilesCatalog(): Promise<ModelAdaptersResult>;
   routingHealth(): Promise<RoutingHealthResult>;
+  agentsList(): Promise<AgentsListResult>;
+  agentsBind(agentId: string, groupId: string): Promise<AgentActionResult>;
+  agentsRestore(agentId: string): Promise<AgentActionResult>;
   discoveryScan(): Promise<DiscoveryScanResult>;
   discoveryImport(ids?: string[]): Promise<DiscoveryImportResult>;
 
@@ -337,6 +340,30 @@ export type BackendHealth = {
 export type RoutingHealthResult = {
   ok?: boolean;
   backends?: BackendHealth[];
+  error?: string;
+};
+
+export type AgentStatus = {
+  id: string;
+  name: string;
+  installed: boolean;
+  configPath: string;
+  connected: boolean;
+  groupId?: string;
+  currentModelRaw?: string;
+  hasBackup: boolean;
+};
+
+export type AgentsListResult = {
+  ok?: boolean;
+  agents?: AgentStatus[];
+  error?: string;
+};
+
+export type AgentActionResult = {
+  ok?: boolean;
+  agent?: AgentStatus;
+  agents?: AgentStatus[];
   error?: string;
 };
 

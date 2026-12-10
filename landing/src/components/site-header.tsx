@@ -25,6 +25,8 @@ export function SiteHeader() {
     <header className={styles.header}>
       <div className={styles.inner}>
         <Link href={home} className={styles.brand} aria-label={english ? "clovapi home" : "clovapi 首页"}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/clover-light.svg" alt="" width={18} height={18} />
           <span>CLOVAPI</span>
         </Link>
         <div className={styles.actions}>

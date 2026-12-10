@@ -14,10 +14,22 @@ export function BlogIndexContent({ posts, language }: BlogIndexContentProps) {
   return (
     <div className="page-wrap relative">
       <div className="site-container page-content page-content--with-bottom relative z-[1]">
-        <h1 className="text-balance text-2xl font-medium leading-relaxed tracking-[0.01em] text-foreground sm:text-3xl">
+        <h1
+          className={
+            english
+              ? "text-balance text-2xl font-medium leading-[1.22] tracking-[-0.02em] text-foreground sm:text-3xl"
+              : "text-balance text-2xl font-medium leading-[1.38] tracking-[0.015em] text-foreground sm:text-3xl"
+          }
+        >
           {english ? "Articles" : "博客"}
         </h1>
-        <p className="mt-3 max-w-2xl text-base leading-[1.85] tracking-[0.015em] text-muted-foreground">
+        <p
+          className={
+            english
+              ? "mt-3 max-w-2xl text-base leading-[1.68] tracking-[-0.005em] text-muted-foreground"
+              : "mt-3 max-w-2xl text-base leading-[1.85] tracking-[0.015em] text-muted-foreground"
+          }
+        >
           {english
             ? "Tutorials and posts on the local unified AI API gateway, subscription access, protocol transcoding, and debugging."
             : "教程和博客都在这里：本地统一 AI API 网关、订阅接入、协议转换与调用调试。"}

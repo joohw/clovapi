@@ -25,17 +25,31 @@
   align-items: center;
   gap: 24px;
 }
-.heading h1 {
+.titleZh {
   font-size: 28px;
   font-weight: 500;
-  letter-spacing: 0.01em;
-  line-height: 1.45;
+  letter-spacing: 0.015em;
+  line-height: 1.38;
 }
-.heading p {
-  margin-top: 8px;
+.titleEn {
+  font-size: 30px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+.leadZh {
+  margin-top: 10px;
   color: var(--muted-foreground);
   font-size: 15px;
-  line-height: 1.8;
+  letter-spacing: 0.015em;
+  line-height: 1.85;
+}
+.leadEn {
+  margin-top: 10px;
+  color: var(--muted-foreground);
+  font-size: 15px;
+  letter-spacing: -0.005em;
+  line-height: 1.68;
 }
 .consoleLink {
   display: inline-flex;
@@ -89,6 +103,39 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+.snippetActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.modeGroup {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--background);
+}
+.modeButton, .modeActive {
+  padding: 4px 7px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.modeButton {
+  background: transparent;
+  color: var(--muted-foreground);
+}
+.modeButton:hover {
+  color: var(--foreground);
+}
+.modeActive {
+  background: var(--muted);
+  color: var(--foreground);
 }
 .tabButton, .tabActive {
   padding: 6px 11px;
@@ -259,13 +306,29 @@
   color: var(--foreground);
 }
 .presetUrl {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
   padding: 8px 10px;
+  border: 1px solid transparent;
   border-radius: 6px;
   background: color-mix(in srgb, var(--muted) 55%, var(--background));
   font-family: var(--font-mono);
   font-size: 12px;
   color: var(--muted-foreground);
   overflow-wrap: anywhere;
+  transition: border-color 0.15s, color 0.15s;
+}
+.presetUrl:hover {
+  border-color: var(--border);
+  color: var(--foreground);
+}
+.presetUrl svg {
+  flex-shrink: 0;
+  opacity: 0.7;
 }
 .modelChips {
   display: flex;

@@ -1,32 +1,40 @@
 ---
-title: "用调用日志调试本地模型 API"
-description: "通过入站请求、上游响应片段、token 用量和 API Key 聚合定位调用问题。"
+title: "用本地 SQLite 日志调试模型 API 调用"
+description: "通过调用日志与系统日志定位路径、模型路由、协议转换与上游响应问题。"
 date: "2026-07-08"
 ---
 
-模型 API 调试最常见的问题不是代码本身，而是路径、模型名、认证和协议格式。clovapi 的桌面端把这些信息集中到调用日志里。
+排查本地模型 API 调用时，大多数问题往往不是业务代码本身，而是入口路径、模型前缀（`provider/model`）、认证状态或协议转换细节。clovapi 将每次调用与系统事件完整保存在本地 SQLite 数据库中。
 
-## 日志里有什么
+## 两个本地 SQLite 日志库
 
-每次请求会记录：
+clovapi 在配置目录的 `logs/` 下分别持久化：
 
-- 入站方法和路径
-- 上游状态码
-- 原始响应片段
-- token 用量
-- 工具调用数量
-- 错误信息
+- **`call-logs.sqlite`**：每次请求的入站方法与路径、命中的供应商与模型、协议转换详情、上游状态码、响应片段、tool calls、token 用量与耗时。
+- **`system-logs.sqlite`**：网关启停、配置保存、OAuth 会话刷新与优先级故障转移事件。
 
-这些信息足够判断是客户端路径错了、上游拒绝了，还是模型响应格式不符合预期。
+## 在 Web 控制台或桌面端查看
 
-## 按 API Key 聚合
+运行 `clovapi serve` 打开 `http://127.0.0.1:27484`（或启动「Clov API代理」桌面应用），即可在统一的「供应商 / 调用日志 / 系统日志 / 设置」四栏界面中实时筛选并展开单条请求详情。
 
-如果多个客户端共用本地代理，可以按 API Key 聚合查看调用量。clovapi 不保存完整 Key，只保存脱敏标签和指纹，方便调试也避免日志泄漏。
+## 通过 CLI 快速排查与导出
+
+```bash
+# 查看最近 20 条调用记录
+clovapi proxy logs list --limit 20
+
+# 查看单条调用的完整 JSON 详情
+clovapi proxy logs read CALL_ID
+
+# 导出为 JSONL 供离线分析
+clovapi proxy logs export --out call-logs.jsonl
+
+# 查看系统事件日志
+clovapi proxy syslogs list
+```
 
 ## 推荐排查顺序
 
-1. 先看请求是否进入本地代理。
-2. 再看上游状态码和响应片段。
-3. 最后检查 api_style、模型 ID 和认证状态。
-
-当你同时接入订阅和自定义上游时，这个顺序通常能最快定位问题。
+1. 运行 `clovapi proxy health --json` 确认本地网关正在监听 `127.0.0.1:27483`。
+2. 在 `call-logs` 中查看入站路径是否为 `/v1/chat/completions`、`/v1/responses`、`/v1/messages` 或 `/v1beta/models/...:generateContent`。
+3. 检查 `provider/model` 路由命中结果，或运行 `clovapi profiles test --provider <id> --model <model>` 验证单个上游连通性。

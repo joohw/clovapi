@@ -36,7 +36,7 @@ clovapi auth login --provider codex
 # Start the local unified gateway
 clovapi proxy start
 
-# Launch the embedded browser Web UI on http://127.0.0.1:27484
+# Launch the embedded four-tab browser Web UI (Providers / Call Logs / System Logs / Settings) on http://127.0.0.1:27484
 clovapi serve
 \`\`\`
 

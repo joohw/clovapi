@@ -1,32 +1,40 @@
 ---
-title: "Debug local model API calls with logs"
-description: "Use inbound requests, upstream chunks, token usage, and API key aggregation to diagnose local proxy traffic."
+title: "Debug local model API calls with SQLite logs"
+description: "Inspect call logs and system logs in local SQLite to diagnose routing, protocol transcoding, and upstream errors."
 date: "2026-07-08"
 ---
 
-Model API bugs often come from routes, model names, auth, or protocol shape rather than application code. clovapi keeps those clues together in desktop call logs.
+When debugging model API calls, most failures trace back to endpoint paths, `provider/model` routing, auth state, or protocol shape rather than application code. clovapi records every proxied request and system event in local SQLite databases so nothing is hidden.
 
-## What gets logged
+## Two local SQLite log stores
 
-Each request can show:
+Under the `logs/` directory next to `profiles.json`, clovapi persists:
 
-- inbound method and path
-- upstream status
-- raw response chunks
-- token usage
-- tool call count
-- error messages
+- **`call-logs.sqlite`**: Inbound method and path, resolved provider and model, protocol transcoding details, upstream HTTP status, response chunks, tool calls, token usage, and latency.
+- **`system-logs.sqlite`**: Gateway start/stop lifecycle, profile saves, OAuth session refreshes, and priority failover events.
 
-That is usually enough to tell whether the client path is wrong, the upstream rejected the request, or the response shape is unexpected.
+## Inspect in the Web UI or Desktop app
 
-## Aggregate by API key
+Run `clovapi serve` and open `http://127.0.0.1:27484` (or open the Clov API代理 desktop app) to switch between the four tabs—Providers, Call Logs, System Logs, and Settings—and inspect full request details.
 
-When multiple clients share the local proxy, API key aggregation helps show traffic by caller. clovapi does not persist the full key; it stores a redacted label and fingerprint for debugging.
+## Inspect and export from the CLI
 
-## A useful order
+```bash
+# List the 20 most recent calls
+clovapi proxy logs list --limit 20
 
-1. Check whether the request reached the local proxy.
-2. Inspect upstream status and response chunks.
-3. Verify api_style, model id, and auth state.
+# Inspect one call record as JSON
+clovapi proxy logs read CALL_ID
 
-That order is especially helpful when subscriptions and custom upstreams are both configured.
+# Export all call logs as JSONL
+clovapi proxy logs export --out call-logs.jsonl
+
+# Read persisted system events
+clovapi proxy syslogs list
+```
+
+## Recommended debugging order
+
+1. Run `clovapi proxy health --json` to confirm the gateway is listening on `127.0.0.1:27483`.
+2. Verify the inbound path in Call Logs (`/v1/chat/completions`, `/v1/responses`, `/v1/messages`, or `/v1beta/models/...:generateContent`).
+3. Confirm `provider/model` resolution or probe one backend directly with `clovapi profiles test --provider <id> --model <model>`.

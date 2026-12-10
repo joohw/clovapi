@@ -4,7 +4,6 @@ import { HomeArchitecture } from "@/components/home/architecture";
 import { HomeCta } from "@/components/home/cta";
 import { HomeFaq } from "@/components/home/faq";
 import { HomeFeatures } from "@/components/home/features";
-import { HomeFooter } from "@/components/home/footer";
 import { HomeHero } from "@/components/home/hero";
 import { LandingBackdrop } from "@/components/home/landing-backdrop";
 import { StructuredData } from "@/components/structured-data";
@@ -37,7 +36,6 @@ export default async function HomePage({ params }: HomePageProps) {
       <HomeApiStyles />
       <HomeCta />
       <HomeFaq />
-      <HomeFooter />
     </div>
   );
 }

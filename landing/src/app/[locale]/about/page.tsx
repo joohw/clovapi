@@ -66,8 +66,8 @@ export default async function AboutPage({ params }: AboutPageProps) {
             </li>
             <li>
               {english
-                ? "Embedded Web UI via clovapi serve on http://127.0.0.1:27484."
-                : "通过 clovapi serve 启动的内置浏览器管理界面（http://127.0.0.1:27484）。"}
+                ? "Embedded four-tab Web UI via clovapi serve on http://127.0.0.1:27484 (Providers, Call Logs, System Logs, Settings)."
+                : "通过 clovapi serve 启动的内置四栏浏览器管理界面（http://127.0.0.1:27484，包含「供应商 / 调用日志 / 系统日志 / 设置」）。"}
             </li>
           </ul>
           <p>

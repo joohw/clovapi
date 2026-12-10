@@ -378,13 +378,17 @@ export type Vendor = {
   models: VendorModel[];
 };
 
+export type PresetCategory = "official" | "coding-plan" | "aggregator";
+
 export type Preset = {
   id: string;
   name: string;
+  category?: PresetCategory;
   baseUrl: string;
   apiStyle: string;
   defaultModel?: string;
   modelAdapter?: ModelAdapterId;
+  note?: string;
 };
 
 export type SubscriptionVendorRow = SubscriptionItem & {

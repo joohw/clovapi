@@ -32,6 +32,17 @@ const exactVendorIcons: Record<string, string> = {
   siliconflow: '/apiicons/siliconflow.svg',
   groq: '/apiicons/groq.svg',
   xai: '/apiicons/xai.svg',
+  minimax: '/apiicons/minimax.svg',
+  'minimax-code': '/apiicons/minimax.svg',
+  'kimi-code': '/apiicons/moonshotai.svg',
+  'glm-coding': '/apiicons/zhipuai.svg',
+  'ark-coding': '/apiicons/bytedance-seed.svg',
+  'bailian-plan': '/apiicons/alibaba.svg',
+  mistral: '/apiicons/mistral.svg',
+  stepfun: '/apiicons/stepfun.svg',
+  together: '/apiicons/togetherai.svg',
+  fireworks: '/apiicons/fireworks-ai.svg',
+  nvidia: '/apiicons/nvidia.svg',
 };
 
 const aliasVendorIcons: [string, string][] = [
@@ -117,6 +128,20 @@ export function ProviderName({ id, fallback }: { id: string; fallback?: string }
     siliconflow: 'SiliconFlow',
     groq: 'Groq',
     xai: 'xAI Grok',
+    minimax: 'MiniMax',
+    'minimax-code': 'MiniMax Code',
+    'opencode-go': 'OpenCode Go',
+    'opencode-zen': 'OpenCode Zen',
+    'kimi-code': 'Kimi Code',
+    'glm-coding': 'GLM Coding Plan',
+    'ark-coding': 'Ark Coding Plan',
+    'bailian-plan': 'Bailian Token Plan',
+    mistral: 'Mistral',
+    stepfun: 'StepFun',
+    together: 'Together AI',
+    fireworks: 'Fireworks',
+    nvidia: 'NVIDIA NIM',
+    modelscope: 'ModelScope',
   } as Record<string, string>)[id] || fallback || id}</>;
 }
 export function Empty({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {

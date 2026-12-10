@@ -125,8 +125,11 @@ func Scan(store *profile.Store, opts Options) []Source {
 		}
 	}
 
-	// 3. OpenCode provider config
+	// 3. OpenCode provider config & auth.json
 	for _, src := range scanOpenCode(opts) {
+		appendSource(src)
+	}
+	for _, src := range scanOpenCodeAuth(opts) {
 		appendSource(src)
 	}
 
@@ -775,6 +778,89 @@ func scanOpenCode(opts Options) []Source {
 	return out
 }
 
+var openCodeAuthPresetMap = map[string]string{
+	"opencode-go":            "opencode-go",
+	"opencode":               "opencode-zen",
+	"openai":                 "openai",
+	"anthropic":              "anthropic",
+	"google":                 "gemini",
+	"deepseek":               "deepseek",
+	"xai":                    "xai",
+	"mistral":                "mistral",
+	"groq":                   "groq",
+	"openrouter":             "openrouter",
+	"togetherai":             "together",
+	"fireworks-ai":           "fireworks",
+	"siliconflow-cn":         "siliconflow",
+	"nvidia":                 "nvidia",
+	"modelscope":             "modelscope",
+	"minimax":                "minimax",
+	"minimax-coding-plan":    "minimax-code",
+	"minimax-cn-coding-plan": "minimax-code",
+	"moonshotai-cn":          "kimi",
+	"kimi-code-plan-cn":      "kimi-code",
+	"zhipuai":                "glm",
+	"zhipuai-coding-plan":    "glm-coding",
+	"volcengine-coding-plan": "ark-coding",
+	"alibaba-cn":             "qwen",
+	"alibaba-token-plan-cn":  "bailian-plan",
+}
+
+func scanOpenCodeAuth(opts Options) []Source {
+	var paths []string
+	if xdg := strings.TrimSpace(opts.EnvLookup("XDG_DATA_HOME")); xdg != "" {
+		paths = append(paths, filepath.Join(xdg, "opencode", "auth.json"))
+	}
+	if opts.HomeDir != "" {
+		paths = append(paths, filepath.Join(opts.HomeDir, ".local", "share", "opencode", "auth.json"))
+	}
+	presetByID := map[string]provider.Preset{}
+	for _, p := range provider.Presets() {
+		presetByID[p.ID] = p
+	}
+	var out []Source
+	for _, p := range paths {
+		data, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		var all map[string]struct {
+			Type string `json:"type"`
+			Key  string `json:"key"`
+		}
+		if json.Unmarshal(data, &all) != nil {
+			continue
+		}
+		abs, _ := filepath.Abs(p)
+		for id, entry := range all {
+			if entry.Type != "api" || strings.TrimSpace(entry.Key) == "" {
+				continue
+			}
+			presetID, ok := openCodeAuthPresetMap[strings.ToLower(strings.TrimSpace(id))]
+			if !ok {
+				continue
+			}
+			preset, ok := presetByID[presetID]
+			if !ok || isSelfGatewayURL(preset.BaseURL, opts.ProxyPort) {
+				continue
+			}
+			out = append(out, Source{
+				ID:            "api:opencode-auth:" + shortHash(abs+id),
+				Kind:          "api",
+				ProviderID:    preset.ID,
+				Name:          preset.Name,
+				SourceTool:    "OpenCode auth.json",
+				SourcePath:    abs,
+				BaseURL:       strings.TrimRight(preset.BaseURL, "/"),
+				APIStyle:      apistyle.Style(preset.APIStyle),
+				APIKeyPreview: maskKey(entry.Key),
+				apiKey:        strings.TrimSpace(entry.Key),
+			})
+		}
+	}
+	return out
+}
+
 // --- Local Runtime Probes (Ollama / LM Studio) ---
 
 func probeOllama(client *http.Client) (Source, bool) {
@@ -909,6 +995,12 @@ var envProviderSpecs = []envProviderSpec{
 	{KeyEnv: "SILICONFLOW_API_KEY", PresetID: "siliconflow", Name: "SiliconFlow", BaseURL: "https://api.siliconflow.cn/v1", APIStyle: apistyle.OpenAIChat},
 	{KeyEnv: "GROQ_API_KEY", PresetID: "groq", Name: "Groq", BaseURL: "https://api.groq.com/openai/v1", APIStyle: apistyle.OpenAIChat},
 	{KeyEnv: "XAI_API_KEY", PresetID: "xai", Name: "xAI Grok", BaseURL: "https://api.x.ai/v1", APIStyle: apistyle.OpenAIChat},
+	{KeyEnv: "MINIMAX_API_KEY", PresetID: "minimax", Name: "MiniMax", BaseURL: "https://api.minimaxi.com/v1", APIStyle: apistyle.OpenAIChat},
+	{KeyEnv: "MISTRAL_API_KEY", PresetID: "mistral", Name: "Mistral", BaseURL: "https://api.mistral.ai/v1", APIStyle: apistyle.OpenAIChat},
+	{KeyEnv: "STEPFUN_API_KEY", PresetID: "stepfun", Name: "StepFun", BaseURL: "https://api.stepfun.com/v1", APIStyle: apistyle.OpenAIChat},
+	{KeyEnv: "TOGETHER_API_KEY", PresetID: "together", Name: "Together AI", BaseURL: "https://api.together.xyz/v1", APIStyle: apistyle.OpenAIChat},
+	{KeyEnv: "FIREWORKS_API_KEY", PresetID: "fireworks", Name: "Fireworks", BaseURL: "https://api.fireworks.ai/inference/v1", APIStyle: apistyle.OpenAIChat},
+	{KeyEnv: "NVIDIA_API_KEY", PresetID: "nvidia", Name: "NVIDIA NIM", BaseURL: "https://integrate.api.nvidia.com/v1", APIStyle: apistyle.OpenAIChat},
 }
 
 func scanEnvProviders(opts Options) []Source {

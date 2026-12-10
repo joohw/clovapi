@@ -167,6 +167,37 @@ func TestProbeOllamaDiscoversModels(t *testing.T) {
 	}
 }
 
+func TestScanOpenCodeAuthDiscoversOpenCodeGoAndMiniMaxCode(t *testing.T) {
+	home := t.TempDir()
+	authDir := filepath.Join(home, ".local", "share", "opencode")
+	if err := os.MkdirAll(authDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(authDir, "auth.json"), []byte(`{
+  "opencode-go": {"type": "api", "key": "oc-go-123456"},
+  "minimax-coding-plan": {"type": "api", "key": "mm-code-123456"},
+  "openai": {"type": "api", "key": "sk-openai-123456"}
+}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store := profile.NormalizeDesktopStore(&profile.Store{})
+	sources := Scan(store, Options{
+		HomeDir:          home,
+		EnvLookup:        func(string) string { return "" },
+		DisableLocalHTTP: true,
+	})
+	var names []string
+	for _, s := range sources {
+		names = append(names, s.ProviderID+":"+s.Name)
+	}
+	joined := strings.Join(names, ",")
+	for _, want := range []string{"opencode-go:OpenCode Go", "minimax-code:MiniMax Code", "openai:OpenAI"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("missing %q in %v", want, names)
+		}
+	}
+}
+
 type rewriteHostTransport struct {
 	target string
 	base   http.RoundTripper

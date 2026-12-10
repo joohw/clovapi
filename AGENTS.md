@@ -42,6 +42,6 @@ Core code uses standard `encoding/json`. There is no shared `common/json.go` wra
 - Build distributables with `npm run build` from the repository root (Vite assets before Go embedding).
 - `core/`: use `go build` and `go test ./...` from `core/` (or `npm run check:core` from root).
 
-### Dev core version must advance on core changes
+### Core version updates only on release
 
-The core dev build version lives in `core/internal/buildinfo/buildinfo.go` as a `devX.Y.Z` string. Increment this dev core version when local development changes modify Go core code or behavior (`core/`); UI-only changes (such as `web/` or `landing/`) do not require bumping the core dev version.
+The core build version lives in `core/internal/buildinfo/buildinfo.go`. Do not increment this version on routine local development or feature commits; only update it when cutting a release (or when explicitly requested).

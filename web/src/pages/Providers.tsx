@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ArrowDown, ArrowUp, Check, ChevronDown, CircleAlert, Eye, EyeOff, FolderSearch, LoaderCircle, Pencil, Plug, PlugZap, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
 import { checked, useApp } from '../context';
 import { modelSlug, providerId, proxyAddresses, removeAccount, removeVendor, reorderAccounts, saveModel, upsertVendor } from '../domain';
-import type { DiscoveredSource, Preset, SubscriptionAccount, Vendor, VendorModel, VendorUsageResult } from '../types';
+import type { DiscoveredSource, Preset, PresetCategory, SubscriptionAccount, Vendor, VendorModel, VendorUsageResult } from '../types';
 import { useModelTests } from '../model-tests';
 import { Button, Confirm, CopyButton, Dialog, Empty, IconButton, PageHeading, ProviderIcon, ProviderName } from '../components/common';
 
@@ -30,7 +30,7 @@ function collectVendorModels(vendor: Vendor, accounts: SubscriptionAccount[]): V
 export function Providers() {
   const { config, api, presets, gatewayUrl, status, busy, run, refresh, mutate, subscriptions, notify, tr } = useApp();
   const [search, setSearch] = useState('');
-  const [providerEditor, setProviderEditor] = useState<{ vendor?: Vendor } | null>(null);
+  const [providerEditor, setProviderEditor] = useState<{ vendor?: Vendor; category?: PresetCategory | 'all' } | null>(null);
   const [modelEditor, setModelEditor] = useState<{ vendor: Vendor; model?: VendorModel } | null>(null);
   const [discoveryOpen, setDiscoveryOpen] = useState(false);
   const [discovered, setDiscovered] = useState<DiscoveredSource[]>([]);
@@ -162,19 +162,21 @@ export function Providers() {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align={align} className="provider-add-options">
-        <DropdownMenuLabel>{tr('API 接入', 'API')}</DropdownMenuLabel>
-        <DropdownMenuItem onSelect={() => setProviderEditor({})}>
-          <span className="provider-icon small"><Plug size={15} aria-hidden="true" /></span>
-          <span>{tr('API 供应商（OpenAI / DeepSeek / 兼容端点）', 'API provider (OpenAI / DeepSeek / compatible)')}</span>
+        <DropdownMenuLabel>{tr('API 供应商', 'API Providers')}</DropdownMenuLabel>
+        <DropdownMenuItem onSelect={() => setProviderEditor({ category: 'official' })}>
+          <ProviderIcon id="openai" small />
+          <span>{tr('官方 API（OpenAI / Anthropic / Gemini / DeepSeek / MiniMax…）', 'Official API (OpenAI / Anthropic / Gemini / DeepSeek…)')}</span>
         </DropdownMenuItem>
-        {customVendor && (
-          <DropdownMenuItem onSelect={() => setModelEditor({ vendor: customVendor })}>
-            <ProviderIcon id="custom" small />
-            <span>{tr('自定义单模型', 'Custom single model')}</span>
-          </DropdownMenuItem>
-        )}
+        <DropdownMenuItem onSelect={() => setProviderEditor({ category: 'coding-plan' })}>
+          <ProviderIcon id="minimax-code" small />
+          <span>{tr('Coding Plan 套餐（OpenCode Go / MiniMax Code / Kimi Code…）', 'Coding Plan (OpenCode Go / MiniMax Code / Kimi Code…)')}</span>
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => setProviderEditor({ category: 'aggregator' })}>
+          <ProviderIcon id="openrouter" small />
+          <span>{tr('聚合网关 / 平台（OpenRouter / SiliconFlow / Groq…）', 'Aggregator / Platform (OpenRouter / SiliconFlow / Groq…)')}</span>
+        </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuLabel>{tr('官方订阅', 'Subscriptions')}</DropdownMenuLabel>
+        <DropdownMenuLabel>{tr('官方订阅（OAuth）', 'Subscriptions (OAuth)')}</DropdownMenuLabel>
         {subscriptionVendors.map(({ id, vendor }) => (
           <DropdownMenuItem
             key={id}
@@ -186,7 +188,13 @@ export function Providers() {
           </DropdownMenuItem>
         ))}
         <DropdownMenuSeparator />
-        <DropdownMenuLabel>{tr('本地模型', 'Local')}</DropdownMenuLabel>
+        <DropdownMenuLabel>{tr('特殊类型 & 本地模型', 'Special & Local')}</DropdownMenuLabel>
+        {customVendor && (
+          <DropdownMenuItem onSelect={() => setModelEditor({ vendor: customVendor })}>
+            <ProviderIcon id="custom" small />
+            <span>{tr('自定义 API（每条模型独立端点与 Key）', 'Custom API (per-model endpoint & key)')}</span>
+          </DropdownMenuItem>
+        )}
         {ollamaVendor && (
           <DropdownMenuItem
             disabled={busy.has(`fetch:${ollamaVendor.name}`)}
@@ -276,6 +284,17 @@ export function Providers() {
     <div className="provider-list" role="region" tabIndex={0} aria-label={tr('已添加的供应商', 'Added providers')}>
       {filteredEntries.length ? filteredEntries.map(({ vendor, id, accounts, vendorModels, shownAccounts, shownModels }) => {
         const isNamedAPI = vendor.kind === 'api' && vendor.name !== 'Custom API';
+        const isCustomAPI = vendor.kind === 'api' && vendor.name === 'Custom API';
+        const matchedPreset = presets.find(p => p.id === id || p.name.toLowerCase() === vendor.name.toLowerCase());
+        const categoryTag = isCustomAPI
+          ? tr('特殊 · 自定义多端点', 'Special · Per-model API')
+          : matchedPreset?.category === 'official'
+            ? tr('官方 API', 'Official API')
+            : matchedPreset?.category === 'coding-plan'
+              ? 'Coding Plan'
+              : matchedPreset?.category === 'aggregator'
+                ? tr('聚合平台', 'Aggregator')
+                : '';
         const loggedIn = accounts.length > 0 || subscriptions.some(item => item.id === id && item.loggedIn);
         return <section className="panel provider-panel" key={vendor.name}>
           <div className="provider-heading">
@@ -285,8 +304,9 @@ export function Providers() {
                 <h2>
                   <ProviderName id={id} fallback={vendor.name} />
                   <span className="type-tag">
-                    {vendor.kind === 'subscription' ? tr('官方订阅', 'Subscription') : vendor.kind === 'local' ? tr('本地模型', 'Local') : id}
+                    {vendor.kind === 'subscription' ? tr('官方订阅', 'Subscription') : vendor.kind === 'local' ? tr('本地模型', 'Local') : categoryTag || id}
                   </span>
+                  {vendor.kind === 'api' && !isCustomAPI && categoryTag && <span className="type-tag">{id}</span>}
                 </h2>
                 <p>
                   {vendorModels.length} {tr('个模型', 'models')}
@@ -492,7 +512,7 @@ export function Providers() {
         onClose={() => setDiscoveryOpen(false)}
       />
     )}
-    {providerEditor && <ProviderEditor key={providerEditor.vendor?.name || 'new-provider'} vendor={providerEditor.vendor} presets={presets} onClose={() => setProviderEditor(null)} onNotify={notify} />}
+    {providerEditor && <ProviderEditor key={`${providerEditor.vendor?.name || 'new-provider'}:${providerEditor.category || 'all'}`} vendor={providerEditor.vendor} initialCategory={providerEditor.category} presets={presets} onClose={() => setProviderEditor(null)} onNotify={notify} />}
     {modelEditor && <ModelEditor key={`${modelEditor.vendor.name}/${modelEditor.model?.id || 'new'}`} {...modelEditor} onClose={() => setModelEditor(null)} />}
     {confirm && <Confirm {...confirm} busy={busy.has('delete')} onClose={() => setConfirm(null)} onConfirm={() => void run('delete', confirm.action, tr('已删除', 'Deleted')).then(ok => { if (ok) setConfirm(null); })} />}
   </>;
@@ -582,16 +602,19 @@ function Usage({ value }: { value?: VendorUsageResult }) {
 
 function ProviderEditor({
   vendor,
+  initialCategory = 'all',
   presets,
   onClose,
   onNotify,
 }: {
   vendor?: Vendor;
+  initialCategory?: PresetCategory | 'all';
   presets: Preset[];
   onClose: () => void;
   onNotify: (msg: string, isErr?: boolean) => void;
 }) {
   const { api, tr, mutate, refresh, run, busy } = useApp();
+  const [category, setCategory] = useState<PresetCategory | 'all'>(initialCategory);
   const [selectedPreset, setSelectedPreset] = useState<string>('');
   const [name, setName] = useState(vendor?.name || '');
   const [baseUrl, setBaseUrl] = useState(vendor?.baseUrl || '');
@@ -600,6 +623,15 @@ function ProviderEditor({
   const [starterModel, setStarterModel] = useState('');
   const [autoFetch, setAutoFetch] = useState(!vendor);
   const [showKey, setShowKey] = useState(false);
+
+  const visiblePresets = useMemo(
+    () => category === 'all' ? presets : presets.filter(item => item.category === category),
+    [presets, category],
+  );
+  const selectedPresetDef = useMemo(
+    () => presets.find(item => item.id === selectedPreset),
+    [presets, selectedPreset],
+  );
 
   const applyPreset = (preset: Preset) => {
     setSelectedPreset(preset.id);
@@ -660,9 +692,23 @@ function ProviderEditor({
     <form onSubmit={submit}>
       {!vendor && presets.length > 0 && (
         <div className="preset-section">
-          <span className="preset-caption">{tr('快速预设', 'Quick presets')}</span>
+          <div className="preset-header">
+            <span className="preset-caption">{tr('供应商类型预设', 'Provider presets')}</span>
+            <div className="filter-tabs">
+              {([
+                ['all', tr('全部', 'All')],
+                ['official', tr('官方 API', 'Official API')],
+                ['coding-plan', 'Coding Plan'],
+                ['aggregator', tr('聚合平台', 'Aggregator')],
+              ] as const).map(([key, label]) => (
+                <button key={key} type="button" className={category === key ? 'selected' : ''} onClick={() => setCategory(key)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="preset-grid">
-            {presets.map(preset => (
+            {visiblePresets.map(preset => (
               <button
                 type="button"
                 key={preset.id}
@@ -674,6 +720,7 @@ function ProviderEditor({
               </button>
             ))}
           </div>
+          {selectedPresetDef?.note && <p className="preset-note muted">{selectedPresetDef.note}</p>}
         </div>
       )}
       <div className="form-grid">

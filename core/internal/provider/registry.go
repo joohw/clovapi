@@ -33,10 +33,12 @@ type Definition struct {
 type Preset struct {
 	ID           string `json:"id"`
 	Name         string `json:"name"`
+	Category     string `json:"category,omitempty"` // "official" | "coding-plan" | "aggregator"
 	BaseURL      string `json:"baseUrl"`
 	APIStyle     string `json:"apiStyle"`
 	DefaultModel string `json:"defaultModel,omitempty"`
 	ModelAdapter string `json:"modelAdapter,omitempty"`
+	Note         string `json:"note,omitempty"`
 }
 
 type Ingress struct {
@@ -55,18 +57,37 @@ var registry = []Definition{
 }
 
 var presets = []Preset{
-	{ID: "openai", Name: "OpenAI", BaseURL: "https://api.openai.com/v1", APIStyle: string(apistyle.OpenAIResponses), DefaultModel: "gpt-4.1", ModelAdapter: "openai-compatible"},
-	{ID: "anthropic", Name: "Anthropic", BaseURL: "https://api.anthropic.com", APIStyle: string(apistyle.Claude), DefaultModel: "claude-sonnet-4-5", ModelAdapter: "openai-compatible"},
-	{ID: "gemini", Name: "Google Gemini", BaseURL: "https://generativelanguage.googleapis.com/v1beta", APIStyle: string(apistyle.Gemini), DefaultModel: "gemini-2.5-pro", ModelAdapter: "openai-compatible"},
-	{ID: "deepseek", Name: "DeepSeek", BaseURL: "https://api.deepseek.com/v1", APIStyle: string(apistyle.OpenAIChat), DefaultModel: "deepseek-chat", ModelAdapter: "openai-compatible"},
-	{ID: "kimi", Name: "Kimi (Moonshot)", BaseURL: "https://api.moonshot.cn/v1", APIStyle: string(apistyle.OpenAIChat), DefaultModel: "kimi-k2.5", ModelAdapter: "openai-compatible"},
-	{ID: "glm", Name: "Zhipu GLM", BaseURL: "https://open.bigmodel.cn/api/paas/v4", APIStyle: string(apistyle.OpenAIChat), DefaultModel: "glm-4.7", ModelAdapter: "openai-compatible"},
-	{ID: "ark", Name: "Volcengine Ark", BaseURL: "https://ark.cn-beijing.volces.com/api/v3", APIStyle: string(apistyle.OpenAIChat), DefaultModel: "doubao-seed-1-6", ModelAdapter: "openai-compatible"},
-	{ID: "qwen", Name: "Qwen (DashScope)", BaseURL: "https://dashscope.aliyuncs.com/compatible-mode/v1", APIStyle: string(apistyle.OpenAIChat), DefaultModel: "qwen3-coder-plus", ModelAdapter: "openai-compatible"},
-	{ID: "openrouter", Name: "OpenRouter", BaseURL: "https://openrouter.ai/api/v1", APIStyle: string(apistyle.OpenAIChat), DefaultModel: "anthropic/claude-sonnet-4", ModelAdapter: "openai-compatible"},
-	{ID: "siliconflow", Name: "SiliconFlow", BaseURL: "https://api.siliconflow.cn/v1", APIStyle: string(apistyle.OpenAIChat), DefaultModel: "deepseek-ai/DeepSeek-V3", ModelAdapter: "openai-compatible"},
-	{ID: "groq", Name: "Groq", BaseURL: "https://api.groq.com/openai/v1", APIStyle: string(apistyle.OpenAIChat), DefaultModel: "llama-3.3-70b-versatile", ModelAdapter: "openai-compatible"},
-	{ID: "xai", Name: "xAI Grok", BaseURL: "https://api.x.ai/v1", APIStyle: string(apistyle.OpenAIChat), DefaultModel: "grok-3", ModelAdapter: "openai-compatible"},
+	// Official vendor APIs
+	{ID: "openai", Name: "OpenAI", Category: "official", BaseURL: "https://api.openai.com/v1", APIStyle: string(apistyle.OpenAIResponses), DefaultModel: "gpt-4.1", ModelAdapter: "openai-compatible"},
+	{ID: "anthropic", Name: "Anthropic", Category: "official", BaseURL: "https://api.anthropic.com", APIStyle: string(apistyle.Claude), DefaultModel: "claude-sonnet-4-5", ModelAdapter: "openai-compatible"},
+	{ID: "gemini", Name: "Google Gemini", Category: "official", BaseURL: "https://generativelanguage.googleapis.com/v1beta", APIStyle: string(apistyle.Gemini), DefaultModel: "gemini-2.5-pro", ModelAdapter: "openai-compatible"},
+	{ID: "deepseek", Name: "DeepSeek", Category: "official", BaseURL: "https://api.deepseek.com/v1", APIStyle: string(apistyle.OpenAIChat), DefaultModel: "deepseek-chat", ModelAdapter: "openai-compatible"},
+	{ID: "kimi", Name: "Kimi (Moonshot)", Category: "official", BaseURL: "https://api.moonshot.cn/v1", APIStyle: string(apistyle.OpenAIChat), DefaultModel: "kimi-k2.5", ModelAdapter: "openai-compatible"},
+	{ID: "glm", Name: "Zhipu GLM", Category: "official", BaseURL: "https://open.bigmodel.cn/api/paas/v4", APIStyle: string(apistyle.OpenAIChat), DefaultModel: "glm-4.7", ModelAdapter: "openai-compatible"},
+	{ID: "ark", Name: "Volcengine Ark", Category: "official", BaseURL: "https://ark.cn-beijing.volces.com/api/v3", APIStyle: string(apistyle.OpenAIChat), DefaultModel: "doubao-seed-1-6", ModelAdapter: "openai-compatible"},
+	{ID: "qwen", Name: "Qwen (DashScope)", Category: "official", BaseURL: "https://dashscope.aliyuncs.com/compatible-mode/v1", APIStyle: string(apistyle.OpenAIChat), DefaultModel: "qwen3-coder-plus", ModelAdapter: "openai-compatible"},
+	{ID: "minimax", Name: "MiniMax", Category: "official", BaseURL: "https://api.minimaxi.com/v1", APIStyle: string(apistyle.OpenAIChat), DefaultModel: "MiniMax-M2.5", ModelAdapter: "openai-compatible", Note: "Global: https://api.minimax.io/v1"},
+	{ID: "xai", Name: "xAI Grok", Category: "official", BaseURL: "https://api.x.ai/v1", APIStyle: string(apistyle.OpenAIChat), DefaultModel: "grok-3", ModelAdapter: "openai-compatible"},
+	{ID: "mistral", Name: "Mistral", Category: "official", BaseURL: "https://api.mistral.ai/v1", APIStyle: string(apistyle.OpenAIChat), DefaultModel: "mistral-large-latest", ModelAdapter: "openai-compatible"},
+	{ID: "stepfun", Name: "StepFun", Category: "official", BaseURL: "https://api.stepfun.com/v1", APIStyle: string(apistyle.OpenAIChat), DefaultModel: "step-2-16k", ModelAdapter: "openai-compatible"},
+
+	// Coding Plans & API Memberships
+	{ID: "opencode-go", Name: "OpenCode Go", Category: "coding-plan", BaseURL: "https://opencode.ai/inference/go/openai/v1", APIStyle: string(apistyle.OpenAIChat), DefaultModel: "glm-5", ModelAdapter: "openai-compatible", Note: "OpenCode Go · Anthropic root: https://opencode.ai/inference/go/anthropic"},
+	{ID: "opencode-zen", Name: "OpenCode Zen", Category: "coding-plan", BaseURL: "https://opencode.ai/zen/v1", APIStyle: string(apistyle.OpenAIChat), DefaultModel: "big-pickle", ModelAdapter: "openai-compatible", Note: "OpenCode Zen"},
+	{ID: "minimax-code", Name: "MiniMax Code", Category: "coding-plan", BaseURL: "https://api.minimaxi.com/anthropic", APIStyle: string(apistyle.Claude), DefaultModel: "MiniMax-M2.5", ModelAdapter: "openai-compatible", Note: "MiniMax Coding Plan · Global: https://api.minimax.io/anthropic"},
+	{ID: "kimi-code", Name: "Kimi Code", Category: "coding-plan", BaseURL: "https://api.kimi.com/coding/v1", APIStyle: string(apistyle.OpenAIChat), DefaultModel: "kimi-for-coding", ModelAdapter: "openai-compatible", Note: "Kimi Code Membership · Global: https://api.kimi.ai/coding/v1"},
+	{ID: "glm-coding", Name: "GLM Coding Plan", Category: "coding-plan", BaseURL: "https://open.bigmodel.cn/api/coding/paas/v4", APIStyle: string(apistyle.OpenAIChat), DefaultModel: "glm-4.7", ModelAdapter: "openai-compatible", Note: "Zhipu Coding Plan"},
+	{ID: "ark-coding", Name: "Ark Coding Plan", Category: "coding-plan", BaseURL: "https://ark.cn-beijing.volces.com/api/coding/v3", APIStyle: string(apistyle.OpenAIChat), DefaultModel: "ark-code-latest", ModelAdapter: "openai-compatible", Note: "Volcengine Ark Coding Plan"},
+	{ID: "bailian-plan", Name: "Bailian Token Plan", Category: "coding-plan", BaseURL: "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1", APIStyle: string(apistyle.OpenAIChat), DefaultModel: "qwen3-coder-plus", ModelAdapter: "openai-compatible", Note: "Alibaba Cloud Bailian Token Plan"},
+
+	// Aggregators & Inference Platforms
+	{ID: "openrouter", Name: "OpenRouter", Category: "aggregator", BaseURL: "https://openrouter.ai/api/v1", APIStyle: string(apistyle.OpenAIChat), DefaultModel: "anthropic/claude-sonnet-4", ModelAdapter: "openai-compatible"},
+	{ID: "siliconflow", Name: "SiliconFlow", Category: "aggregator", BaseURL: "https://api.siliconflow.cn/v1", APIStyle: string(apistyle.OpenAIChat), DefaultModel: "deepseek-ai/DeepSeek-V3", ModelAdapter: "openai-compatible"},
+	{ID: "groq", Name: "Groq", Category: "aggregator", BaseURL: "https://api.groq.com/openai/v1", APIStyle: string(apistyle.OpenAIChat), DefaultModel: "llama-3.3-70b-versatile", ModelAdapter: "openai-compatible"},
+	{ID: "together", Name: "Together AI", Category: "aggregator", BaseURL: "https://api.together.xyz/v1", APIStyle: string(apistyle.OpenAIChat), DefaultModel: "meta-llama/Llama-3.3-70B-Instruct-Turbo", ModelAdapter: "openai-compatible"},
+	{ID: "fireworks", Name: "Fireworks", Category: "aggregator", BaseURL: "https://api.fireworks.ai/inference/v1", APIStyle: string(apistyle.OpenAIChat), DefaultModel: "accounts/fireworks/models/deepseek-v3", ModelAdapter: "openai-compatible"},
+	{ID: "nvidia", Name: "NVIDIA NIM", Category: "aggregator", BaseURL: "https://integrate.api.nvidia.com/v1", APIStyle: string(apistyle.OpenAIChat), DefaultModel: "deepseek-ai/deepseek-v3", ModelAdapter: "openai-compatible"},
+	{ID: "modelscope", Name: "ModelScope", Category: "aggregator", BaseURL: "https://api-inference.modelscope.cn/v1", APIStyle: string(apistyle.OpenAIChat), DefaultModel: "Qwen/Qwen2.5-Coder-32B-Instruct", ModelAdapter: "openai-compatible"},
 }
 
 func Registry() []Definition {

@@ -130,7 +130,9 @@
 @media(max-width:760px){.gateway-banner{grid-template-columns:1fr}.gateway-banner-hint{grid-column:span 1}}
 
 .preset-section{margin-bottom:18px}
-.preset-caption{display:block;font-size:var(--type-caption);color:var(--muted-foreground);margin-bottom:8px;font-weight:500}
+.preset-header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.preset-caption{display:block;font-size:var(--type-caption);color:var(--muted-foreground);font-weight:500}
+.preset-note{margin-top:8px;font-size:var(--type-caption)}
 .preset-grid{display:flex;flex-wrap:wrap;gap:6px}
 .preset-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);background:var(--background);color:var(--foreground);border-radius:6px;padding:5px 10px;font-size:var(--type-caption);font-weight:500;transition:background .12s,border-color .12s}
 .preset-chip:hover{background:var(--secondary)}

@@ -14,78 +14,68 @@ const en = {
   home: {
     title: "Local unified AI API gateway",
     subtitle:
-      "Aggregate 12+ built-in presets, custom APIs, Claude / Codex OAuth subscriptions, and local Ollama behind http://127.0.0.1:27483/v1 with deterministic routing and priority failover.",
+      "Aggregate 12+ cloud presets, Claude & Codex OAuth subscriptions, and local Ollama behind one unified entry point.",
     quickStart: "Quick start",
     quickStartHint: "Start the local gateway and point your tools at http://127.0.0.1:27483/v1.",
     useCaseAlt: "clovapi desktop showing provider profiles, local unified gateway, and SQLite request logs",
     copy: "Copy",
-    copySuccess: "Commands copied to clipboard",
+    copySuccess: "Copied to clipboard",
     copyFailed: "Copy failed",
-    featuresTitle: "Minimalist, fast, and strictly local",
+    featuresTitle: "Minimalist, fast, strictly local",
     featuresSubtitle:
-      "No cloud relay or account required. Manage every model backend, priority failover rule, and call log on your machine.",
-    devFirstTitle: "Developer-first",
-    devFirstSubtitle:
-      "Install via a standard npm package, embed the headless gateway inside agent apps, and automate with plain JSON config and --json CLI output.",
-    devFirstItems: {
-      npmPackage: {
-        title: "One npm package across every OS",
-        description:
-          "@clovapi/cli wraps the native Go binary so developers can install globally or run with npx on macOS, Windows, and Linux without manual setup.",
-      },
-      embeddable: {
-        title: "Embed cleanly inside agent apps",
-        description:
-          "Ship or spawn the single headless gateway inside desktop or CLI agents to gain 12+ presets, OAuth subscriptions, and failover behind one localhost /v1 endpoint.",
-      },
-      plainConfig: {
-        title: "Plain profiles.json as source of truth",
-        description:
-          "Providers, routing priorities, and gateway settings live in one readable local JSON file (%APPDATA%\\clovapi\\profiles.json on Windows) with locked atomic writes.",
-      },
-      scriptableCli: {
-        title: "Scriptable CLI with --json output",
-        description:
-          "Adding a provider probes connectivity before saving. Commands like proxy health, profiles test, and proxy logs emit clean --json for scripts and agents.",
-      },
-    },
+      "No cloud relay or sign-in. One local gateway for aggregation, routing, and logs.",
     features: {
       gateway: {
-        title: "Unified /v1 Gateway",
+        title: "Unified /v1 endpoint",
         description:
-          "OpenAI clients use http://127.0.0.1:27483/v1; Anthropic and Gemini clients use http://127.0.0.1:27483. Supports exact provider/model routing.",
+          "Serve OpenAI, Anthropic, and Gemini clients from one 127.0.0.1:27483 address.",
       },
       presets: {
-        title: "12+ Presets & Custom APIs",
+        title: "Presets, OAuth & Ollama",
         description:
-          "Built-in presets for OpenAI, Anthropic, Gemini, DeepSeek, Kimi, Zhipu GLM, Volcengine Ark, Qwen, OpenRouter, SiliconFlow, Groq, xAI, and Custom API.",
-      },
-      transcoding: {
-        title: "Drop-in Client Compatibility",
-        description:
-          "Serve OpenAI Chat, Responses, Anthropic Messages, and Gemini clients from one endpoint so every tool shares the same backends.",
+          "12+ built-in presets plus Claude / Codex OAuth subscriptions and local Ollama.",
       },
       failover: {
-        title: "Priority Failover",
+        title: "Exact routing & failover",
         description:
-          "Call a bare model ID to try matching enabled backends in your configured priority order whenever an upstream hits errors or rate limits.",
+          "Pass provider/model to pin a backend, or a bare model for priority failover.",
       },
-      oauthOllama: {
-        title: "OAuth & Local Ollama",
+      localControl: {
+        title: "Local privacy & Web UI",
         description:
-          "Expose official Claude and Codex OAuth subscriptions alongside local Ollama models through the exact same localhost gateway.",
+          "Keys stay in profiles.json, with SQLite logs and the clovapi serve four-tab UI.",
       },
-      privacyLogs: {
-        title: "Local Privacy, Web UI & SQLite Logs",
+    },
+    devFirstTitle: "Developer-first",
+    devFirstSubtitle:
+      "Install via npm, embed inside agent apps, and inspect plain local state.",
+    devFirstItems: {
+      npmPackage: {
+        title: "One npm command",
         description:
-          "Profiles stay in local profiles.json and logs in local SQLite. Run clovapi serve for the four-tab Web UI (Providers, Call Logs, System Logs, Settings).",
+          "@clovapi/cli ships the native Go core across macOS, Windows, and Linux.",
+      },
+      embeddable: {
+        title: "Embed in agent apps",
+        description:
+          "Spawn the headless daemon inside desktop or CLI agents for instant multi-model /v1.",
+      },
+      plainConfig: {
+        title: "Plain profiles.json",
+        description:
+          "Providers and priorities stay in readable local JSON with locked atomic writes.",
+      },
+      scriptableCli: {
+        title: "Scriptable --json CLI",
+        description:
+          "Probes before saving; health, test, and logs emit structured JSON for scripts.",
       },
     },
     downloadMac: "Download for macOS",
     downloadWindows: "Download for Windows",
     ctaTitle: "One local gateway for every model API",
     ctaSubtitle:
-      "Download the Clov API代理 desktop app, or run npm i -g @clovapi/cli and clovapi serve for the embedded web UI.",
+      "Download Clov API代理 for desktop, or run @clovapi/cli and clovapi serve.",
     ctaGithub: "View on GitHub",
     footerTagline: "Local unified AI API gateway",
     footerCopyright: "(c) 2026 clovapi",
@@ -101,7 +91,7 @@ const en = {
   },
   blog: {
     indexTitle: "Articles",
-    indexSubtitle: "Tutorials and posts on the local unified gateway, subscription access, protocol transcoding, and debugging.",
+    indexSubtitle: "Local unified gateway, OAuth subscriptions, and SQLite call debugging.",
     guideLabel: "Tutorial",
     blogLabel: "Blog",
     backToBlog: "Back to articles",

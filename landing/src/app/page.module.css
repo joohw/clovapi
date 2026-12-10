@@ -1,27 +1,59 @@
-/* 首页专用样式（避免写入 globals.css） */
+/* 首页专用样式：严格黑/白/灰单色体系（oklch chroma = 0） */
 
-/* 纯灰渐变背景：oklch 第二项为 chroma，全程为 0，避免任何色相 */
+/* 全页嵌入式细网格 + 极克制的明暗灰度区块起伏 */
 .landingBackdrop {
-  opacity: 0.18;
-  background:
-    radial-gradient(ellipse 118% 82% at 50% -20%, oklch(0.91 0 0) 0%, transparent 56%),
-    radial-gradient(ellipse 92% 58% at 96% 42%, oklch(0.87 0 0) 0%, transparent 53%),
-    radial-gradient(ellipse 88% 52% at 6% 88%, oklch(0.93 0 0) 0%, transparent 50%);
+  opacity: 1;
+  background-image:
+    radial-gradient(ellipse 90% 55% at 50% -10%, oklch(0.89 0 0 / 0.36) 0%, transparent 62%),
+    radial-gradient(ellipse 70% 45% at 12% 48%, oklch(0.91 0 0 / 0.24) 0%, transparent 60%),
+    radial-gradient(ellipse 75% 50% at 88% 82%, oklch(0.90 0 0 / 0.26) 0%, transparent 60%),
+    linear-gradient(to right, oklch(0.5 0 0 / 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, oklch(0.5 0 0 / 0.055) 1px, transparent 1px),
+    conic-gradient(
+      from 90deg at 1px 1px,
+      transparent 0deg 90deg,
+      oklch(0.5 0 0 / 0.014) 90deg 180deg,
+      transparent 180deg 270deg,
+      oklch(0.5 0 0 / 0.014) 270deg 360deg
+    );
+  background-size:
+    100% 100%,
+    100% 100%,
+    100% 100%,
+    56px 56px,
+    56px 56px,
+    112px 112px;
 }
 
 :global(.dark) .landingBackdrop {
-  opacity: 0.48;
-  background:
-    radial-gradient(ellipse 118% 82% at 50% -20%, oklch(0.27 0 0) 0%, transparent 56%),
-    radial-gradient(ellipse 92% 58% at 94% 40%, oklch(0.24 0 0) 0%, transparent 53%);
+  opacity: 1;
+  background-image:
+    radial-gradient(ellipse 90% 55% at 50% -10%, oklch(0.27 0 0 / 0.42) 0%, transparent 62%),
+    radial-gradient(ellipse 70% 45% at 12% 48%, oklch(0.24 0 0 / 0.28) 0%, transparent 60%),
+    radial-gradient(ellipse 75% 50% at 88% 82%, oklch(0.25 0 0 / 0.3) 0%, transparent 60%),
+    linear-gradient(to right, oklch(1 0 0 / 0.042) 1px, transparent 1px),
+    linear-gradient(to bottom, oklch(1 0 0 / 0.042) 1px, transparent 1px),
+    conic-gradient(
+      from 90deg at 1px 1px,
+      transparent 0deg 90deg,
+      oklch(1 0 0 / 0.014) 90deg 180deg,
+      transparent 180deg 270deg,
+      oklch(1 0 0 / 0.014) 270deg 360deg
+    );
+  background-size:
+    100% 100%,
+    100% 100%,
+    100% 100%,
+    56px 56px,
+    56px 56px,
+    112px 112px;
 }
 
 .landingBackdropVeil {
-  background: linear-gradient(
-    to bottom,
-    color-mix(in oklch, var(--background) 38%, transparent),
-    color-mix(in oklch, var(--background) 74%, transparent),
-    var(--background)
+  background: radial-gradient(
+    ellipse 120% 90% at 50% 45%,
+    transparent 35%,
+    color-mix(in oklch, var(--background) 55%, transparent) 100%
   );
 }
 
@@ -31,28 +63,34 @@
 
 .terminalCard {
   overflow: hidden;
-  border: 1px solid color-mix(in oklch, var(--border) 80%, transparent);
-  border-radius: 0.75rem;
-  background: color-mix(in oklch, var(--card) 88%, var(--muted) 12%);
+  border: 1px solid color-mix(in oklch, var(--border) 90%, transparent);
+  border-radius: 0;
+  background: color-mix(in oklch, var(--card) 94%, var(--muted) 6%);
+  box-shadow:
+    0 1px 0 0 rgb(255 255 255 / 0.65) inset,
+    0 24px 60px -24px rgb(0 0 0 / 0.12);
+}
+
+:global(.dark) .terminalCard {
+  box-shadow:
+    0 1px 0 0 rgb(255 255 255 / 0.06) inset,
+    0 28px 70px -24px rgb(0 0 0 / 0.72);
 }
 
 .terminalHeader {
   display: flex;
   align-items: center;
-  border-bottom: 1px solid color-mix(in oklch, var(--border) 80%, transparent);
+  border-bottom: 1px solid color-mix(in oklch, var(--border) 85%, transparent);
+  background: color-mix(in oklch, var(--muted) 35%, var(--card));
   padding: 0.75rem 1rem;
 }
 
 .terminalDot {
   display: block;
-  width: 0.75rem;
-  height: 0.75rem;
+  width: 0.65rem;
+  height: 0.65rem;
   border-radius: 9999px;
   background: color-mix(in oklch, var(--muted-foreground) 28%, transparent);
-}
-
-.providerStrip {
-  row-gap: 1rem;
 }
 
 .providerIcon {
@@ -67,4 +105,25 @@
 
 :global(.dark) .providerIcon {
   filter: brightness(0) invert(1);
+}
+
+@keyframes flowDash {
+  from {
+    stroke-dashoffset: 36;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.signalTrace {
+  stroke-dasharray: 5 7;
+  animation: flowDash 1.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .signalTrace {
+    animation: none;
+    stroke-dasharray: none;
+  }
 }

@@ -1,34 +1,156 @@
 "use client";
 
-import { FaApple, FaWindows } from "react-icons/fa";
+import { useEffect, useRef, useState } from "react";
+import { ArrowDownToLine, ChevronDown } from "lucide-react";
+import { FaApple, FaLinux, FaWindows } from "react-icons/fa";
 import { useTranslation } from "react-i18next";
 import { getDesktopDownloadUrls } from "@/lib/downloads";
+import { cn } from "@/lib/utils";
 
-const actionButtonBaseClass =
-  "inline-flex h-11 min-h-11 items-center justify-center gap-2 rounded-lg border px-5 text-sm font-medium transition-[background-color,border-color,color,transform] duration-200 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/45 sm:px-6";
-
-export const actionButtonPrimaryClass = `${actionButtonBaseClass} border-transparent bg-foreground text-background visited:text-background hover:bg-foreground/85`;
-
-export const actionButtonSecondaryClass = `${actionButtonBaseClass} border-border bg-card/70 text-foreground visited:text-foreground hover:bg-muted/70`;
+type OsKey = "macos" | "windows" | "linux";
 
 type ClientDownloadButtonsProps = {
+  align?: "start" | "center";
   className?: string;
 };
 
-export function ClientDownloadButtons({ className = "" }: ClientDownloadButtonsProps) {
-  const { t } = useTranslation();
-  const { mac, windows } = getDesktopDownloadUrls();
+function detectOs(): OsKey {
+  if (typeof navigator === "undefined") return "macos";
+  const ua = navigator.userAgent.toLowerCase();
+  if (ua.includes("win")) return "windows";
+  if (ua.includes("linux") && !ua.includes("android")) return "linux";
+  return "macos";
+}
+
+export function ClientDownloadButtons({
+  align = "start",
+  className = "",
+}: ClientDownloadButtonsProps) {
+  const { i18n } = useTranslation();
+  const english = i18n.language.startsWith("en");
+  const { mac, windows, linux } = getDesktopDownloadUrls();
+  const [open, setOpen] = useState(false);
+  const [osKey, setOsKey] = useState<OsKey>("macos");
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setOsKey(detectOs());
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const onPointerDown = (event: PointerEvent) => {
+      if (!containerRef.current?.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setOpen(false);
+      }
+    };
+
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  const items = [
+    {
+      id: "macos" as const,
+      label: "macOS",
+      meta: "Universal · .dmg",
+      href: mac,
+      download: true as const,
+      Icon: FaApple,
+    },
+    {
+      id: "windows" as const,
+      label: "Windows",
+      meta: "x64 · .exe",
+      href: windows,
+      download: true as const,
+      Icon: FaWindows,
+    },
+    {
+      id: "linux" as const,
+      label: "Linux",
+      meta: "amd64 / arm64 · install.sh",
+      href: linux,
+      download: "install.sh" as const,
+      Icon: FaLinux,
+    },
+  ];
+
+  const ActiveOsIcon =
+    osKey === "windows" ? FaWindows : osKey === "linux" ? FaLinux : FaApple;
 
   return (
-    <div className={`flex flex-wrap gap-3 ${className}`.trim()}>
-      <a href={mac} className={actionButtonPrimaryClass} download rel="noopener noreferrer">
-        <FaApple className="size-4 shrink-0" aria-hidden />
-        {t("home.downloadMac")}
-      </a>
-      <a href={windows} className={actionButtonSecondaryClass} download rel="noopener noreferrer">
-        <FaWindows className="size-4 shrink-0" aria-hidden />
-        {t("home.downloadWindows")}
-      </a>
+    <div
+      ref={containerRef}
+      className={cn(
+        "relative inline-flex",
+        align === "center" ? "justify-center" : "justify-start",
+        className,
+      )}
+    >
+      <button
+        type="button"
+        onClick={() => setOpen((current) => !current)}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        className="inline-flex h-11 min-h-11 cursor-pointer items-center justify-center gap-2.5 rounded-full bg-foreground px-5 text-sm font-medium text-background transition-colors duration-200 hover:bg-foreground/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/45 sm:px-6"
+      >
+        <ActiveOsIcon className="size-4 shrink-0" aria-hidden />
+        <span>{english ? "Download" : "下载客户端"}</span>
+        <ChevronDown
+          className={cn(
+            "size-4 shrink-0 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
+            open && "rotate-180",
+          )}
+          aria-hidden
+        />
+      </button>
+
+      {open ? (
+        <div
+          role="menu"
+          aria-label={english ? "Download options" : "选择下载平台"}
+          className={cn(
+            "absolute top-[calc(100%+0.5rem)] z-30 w-64 rounded-md border border-border bg-card p-1.5 shadow-xl",
+            align === "center" ? "left-1/2 -translate-x-1/2" : "left-0",
+          )}
+        >
+          {items.map(({ id, label, meta, href, download, Icon }) => (
+            <a
+              key={id}
+              role="menuitem"
+              href={href}
+              download={download}
+              rel="noopener noreferrer"
+              onClick={() => setOpen(false)}
+              className="group flex items-center justify-between gap-3 px-3 py-2.5 text-left transition-colors hover:bg-muted/70 focus-visible:bg-muted/70 focus-visible:outline-none"
+            >
+              <span className="flex items-center gap-2.5">
+                <Icon className="size-4 shrink-0 text-foreground" aria-hidden />
+                <span>
+                  <span className="block text-sm font-medium text-foreground">{label}</span>
+                  <span className="block font-mono text-xs text-muted-foreground">{meta}</span>
+                </span>
+              </span>
+              <ArrowDownToLine
+                className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 group-hover:translate-y-0.5 group-hover:text-foreground"
+                aria-hidden
+              />
+            </a>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }

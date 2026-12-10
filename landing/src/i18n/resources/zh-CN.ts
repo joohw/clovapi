@@ -14,78 +14,68 @@ const zhCN = {
   home: {
     title: "本地统一 AI API 网关",
     subtitle:
-      "将 12+ 内置供应商预设、自定义 API、Claude / Codex OAuth 订阅与本地 Ollama 聚合到 http://127.0.0.1:27483/v1，支持精确路由与优先级故障转移。",
+      "将 12+ 云端预设、Claude / Codex OAuth 订阅与本地 Ollama 聚合到同一个入口。",
     quickStart: "快速开始",
-    quickStartHint: "启动本地网关，将任意工具指向 http://127.0.0.1:27483/v1。",
+    quickStartHint: "启动本地网关，将工具指向 http://127.0.0.1:27483/v1。",
     useCaseAlt: "clovapi 桌面端展示多供应商配置、统一本地网关与 SQLite 请求日志",
     copy: "复制",
-    copySuccess: "命令已复制到剪贴板",
+    copySuccess: "已复制到剪贴板",
     copyFailed: "复制失败",
     featuresTitle: "极简、轻量、完全本地",
     featuresSubtitle:
-      "没有云端中转与账号门槛，一个统一网关覆盖多供应商管理、故障转移与本地日志排查。",
-    devFirstTitle: "开发者优先",
-    devFirstSubtitle:
-      "用标准 npm 包一键引入，无头本地网关轻松嵌入 Agent 应用，配合纯 JSON 配置与 --json CLI 输出即装即用。",
-    devFirstItems: {
-      npmPackage: {
-        title: "一行 npm 安装原生网关",
-        description:
-          "通过 @clovapi/cli 封装跨平台 Go 二进制，支持 npm i -g 或 npx 在 macOS、Windows 与 Linux 上零配置拉起统一网关与 Web UI。",
-      },
-      embeddable: {
-        title: "轻松嵌入 Agent 应用",
-        description:
-          "单一无头网关可随桌面端或 CLI Agent 一起分发拉起，把 12+ 供应商预设、OAuth 订阅与故障转移封装进本地 /v1 入口。",
-      },
-      plainConfig: {
-        title: "可读的 profiles.json 单一配置源",
-        description:
-          "所有供应商、路由优先级与网关设置保存在本机 JSON 文件（Windows 为 %APPDATA%\\clovapi\\profiles.json），支持直接检查、备份与原子写入。",
-      },
-      scriptableCli: {
-        title: "CLI 与 --json 自动化优先",
-        description:
-          "新增配置前自动探测连通性；status、health、profiles test 与 logs list 均支持 --json 输出，方便接入脚本、Agent 或 CI 自检。",
-      },
-    },
+      "无云端中转与账号门槛，一个本地网关覆盖聚合、路由与排查。",
     features: {
       gateway: {
-        title: "统一 /v1 本地网关",
+        title: "统一 /v1 入口",
         description:
-          "OpenAI 客户端直连 http://127.0.0.1:27483/v1；Anthropic 与 Gemini 客户端指向 http://127.0.0.1:27483。支持 provider/model 精确路由。",
+          "一个 127.0.0.1:27483 地址同时承接 OpenAI、Anthropic 与 Gemini 客户端。",
       },
       presets: {
-        title: "12+ 预设与自定义 API",
+        title: "预设、订阅与 Ollama",
         description:
-          "内置 OpenAI、Anthropic、Gemini、DeepSeek、Kimi、智谱 GLM、火山方舟、Qwen、OpenRouter、SiliconFlow、Groq、xAI 与自定义接口。",
-      },
-      transcoding: {
-        title: "全客户端协议兼容",
-        description:
-          "直接承接 OpenAI Chat、Responses、Anthropic Messages 与 Gemini 客户端请求，工具无需修改代码即可共用同一套上游后端。",
+          "内置 12+ 供应商预设，并接入 Claude / Codex OAuth 订阅与本机 Ollama。",
       },
       failover: {
-        title: "优先级故障转移",
+        title: "精确路由与故障转移",
         description:
-          "使用裸模型 ID 发起请求时，按配置好的优先级顺序自动切换可用后端，单点限流或失败时平滑回退。",
+          "传 provider/model 直达指定后端；传裸模型名按优先级自动平滑回退。",
       },
-      oauthOllama: {
-        title: "OAuth 订阅与本地 Ollama",
+      localControl: {
+        title: "本地隐私与控制台",
         description:
-          "将 Claude / Codex 官方 OAuth 订阅与本机 Ollama 运行时一并接入统一网关，无需为每个工具重复配 Key。",
+          "凭据留在 profiles.json，SQLite 日志与 clovapi serve 四栏控制台完全离线。",
       },
-      privacyLogs: {
-        title: "本地隐私、Web 控制台与 SQLite 日志",
+    },
+    devFirstTitle: "开发者优先",
+    devFirstSubtitle:
+      "标准 npm 包一键引入，无头网关轻松嵌入 Agent 应用，状态完全透明。",
+    devFirstItems: {
+      npmPackage: {
+        title: "一行 npm 安装",
         description:
-          "凭据保存在本机 profiles.json，调用与系统日志写入本地 SQLite；运行 clovapi serve 即可打开「供应商 / 调用日志 / 系统日志 / 设置」四栏管理界面。",
+          "@clovapi/cli 封装原生 Go 核心，macOS、Windows、Linux 零配置即装即用。",
+      },
+      embeddable: {
+        title: "轻松嵌入 Agent",
+        description:
+          "无头守护进程可随桌面或 CLI Agent 一起拉起，为应用直接注入多模型能力。",
+      },
+      plainConfig: {
+        title: "明文 profiles.json",
+        description:
+          "供应商与优先级保存在本地 JSON，支持直接检视、版本备份与原子写入。",
+      },
+      scriptableCli: {
+        title: "CLI --json 自动化",
+        description:
+          "新增配置先测通，health、test 与 logs 命令输出结构化 JSON，方便脚本编排。",
       },
     },
     downloadMac: "下载 macOS 版",
     downloadWindows: "下载 Windows 版",
     ctaTitle: "用一个本地网关，接管全部模型接口",
     ctaSubtitle:
-      "下载「Clov API代理」桌面客户端，或运行 npm i -g @clovapi/cli 与 clovapi serve 在浏览器中管理全部供应商。",
+      "下载「Clov API代理」桌面端，或运行 @clovapi/cli 与 clovapi serve。",
     ctaGithub: "查看 GitHub",
     footerTagline: "本地统一 AI API 网关",
     footerCopyright: "(c) 2026 clovapi",
@@ -101,7 +91,7 @@ const zhCN = {
   },
   blog: {
     indexTitle: "博客",
-    indexSubtitle: "教程和博客都在这里：本地统一网关、订阅接入、协议转换与调用调试。",
+    indexSubtitle: "本地统一网关、OAuth 订阅接入与 SQLite 日志调试。",
     guideLabel: "教程",
     blogLabel: "博客",
     backToBlog: "返回博客",

@@ -11,8 +11,8 @@ type ScanHeadingProps = Omit<HTMLAttributes<HTMLHeadingElement>, "children"> & {
 type TextLine = { left: number; top: number; width: number; height: number };
 type Layout = { width: number; lines: TextLine[] };
 
-const DURATION = 900;
-const STAGGER = 260;
+const DURATION = 780;
+const STAGGER = 180;
 const EASING = "cubic-bezier(.65,0,.35,1)";
 
 // Monochrome three-band scan layers matching light & dark themes.

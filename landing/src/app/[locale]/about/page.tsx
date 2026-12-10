@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { LandingBackdrop } from "@/components/home/landing-backdrop";
 import { StructuredData } from "@/components/structured-data";
 import { isAppLanguage } from "@/i18n/config";
 import { buildPageMetadata } from "@/lib/seo";
@@ -31,6 +32,7 @@ export default async function AboutPage({ params }: AboutPageProps) {
 
   return (
     <div className="page-wrap relative">
+      <LandingBackdrop />
       <StructuredData data={breadcrumb} />
       <article className="site-container site-readable-container page-content page-content--with-bottom relative z-[1]">
         <h1

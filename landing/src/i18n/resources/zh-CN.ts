@@ -27,6 +27,31 @@ const zhCN = {
     featuresTitle: "极简、轻量、完全本地",
     featuresSubtitle:
       "没有云端中转与账号门槛，一个统一网关覆盖多供应商管理、协议适配与日志排查。",
+    devFirstTitle: "开发者优先的设计",
+    devFirstSubtitle:
+      "不隐藏状态，不造专有黑盒。纯 JSON 配置、结构化 --json CLI 输出、内置 Web 控制台与可导出的 SQLite 日志全部服务于日常开发排查。",
+    devFirstItems: {
+      plainConfig: {
+        title: "可读的 profiles.json 单一配置源",
+        description:
+          "所有供应商、路由优先级与网关设置保存在本机 JSON 文件（Windows 为 %APPDATA%\\clovapi\\profiles.json），支持直接检查、备份与原子写入。",
+      },
+      scriptableCli: {
+        title: "CLI 与 --json 自动化优先",
+        description:
+          "新增配置前自动探测连通性；status、health、profiles test 与 logs list 均支持 --json 输出，方便接入脚本、Agent 或 CI 自检。",
+      },
+      sharedState: {
+        title: "CLI、Web UI 与桌面端共享状态",
+        description:
+          "运行 clovapi serve 即可打开「供应商 / 调用日志 / 系统日志 / 设置」四栏浏览器管理台，与「Clov API代理」桌面端读写同一份本地状态。",
+      },
+      sqliteExport: {
+        title: "SQLite 持久化与 JSONL 一键导出",
+        description:
+          "每次请求的入站/上游协议、状态码、耗时、tool calls 与 token 用量写入本地 SQLite，可随时按条读取或导出为 JSONL 离线分析。",
+      },
+    },
     features: {
       gateway: {
         title: "统一 /v1 本地网关",

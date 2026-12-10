@@ -27,6 +27,31 @@ const en = {
     featuresTitle: "Minimalist, fast, and strictly local",
     featuresSubtitle:
       "No cloud relay or account required. Manage every model backend, protocol translation, and call log on your machine.",
+    devFirstTitle: "Designed developer-first",
+    devFirstSubtitle:
+      "No opaque state or hidden control plane. Plain JSON configuration, scriptable --json CLI commands, an embedded Web UI, and exportable SQLite logs.",
+    devFirstItems: {
+      plainConfig: {
+        title: "Plain profiles.json as source of truth",
+        description:
+          "Providers, routing priorities, and gateway settings live in one readable local JSON file (%APPDATA%\\clovapi\\profiles.json on Windows) with locked atomic writes.",
+      },
+      scriptableCli: {
+        title: "Scriptable CLI with --json output",
+        description:
+          "Adding a provider probes connectivity before saving. Commands like proxy health, profiles test, and proxy logs emit clean --json for scripts and agents.",
+      },
+      sharedState: {
+        title: "CLI, Web UI, and Desktop share one store",
+        description:
+          "Run clovapi serve for the four-tab browser UI (Providers, Call Logs, System Logs, Settings) or open the Clov API代理 desktop app over the exact same local state.",
+      },
+      sqliteExport: {
+        title: "Local SQLite logs & JSONL export",
+        description:
+          "Inbound and upstream payloads, HTTP status, latency, tool calls, and token usage persist in local SQLite and export cleanly to JSONL for offline debugging.",
+      },
+    },
     features: {
       gateway: {
         title: "Unified /v1 Gateway",

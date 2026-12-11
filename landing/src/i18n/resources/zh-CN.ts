@@ -13,14 +13,14 @@ const zhCN = {
   },
   home: {
     title: "本地统一 AI API 网关",
-    subtitle:
-      "将 12+ 云端预设、Claude / Codex OAuth 订阅与本地 Ollama 聚合到同一个入口。",
+    subtitle: "管理多个 API 与订阅的最简单方式。",
     quickStart: "快速开始",
     quickStartHint: "启动本地网关，将工具指向 http://127.0.0.1:27483/v1。",
     useCaseAlt: "clovapi 桌面端展示多供应商配置、统一本地网关与 SQLite 请求日志",
     copy: "复制",
     copySuccess: "已复制到剪贴板",
     copyFailed: "复制失败",
+    agentsTitle: "兼容 24+ 主流编程 Agent 与客户端",
     featuresTitle: "极简、轻量、完全本地",
     featuresSubtitle:
       "无云端中转与账号门槛，一个本地网关覆盖聚合、路由与排查。",
@@ -75,7 +75,7 @@ const zhCN = {
     downloadWindows: "下载 Windows 版",
     ctaTitle: "用一个本地网关，接管全部模型接口",
     ctaSubtitle:
-      "下载「Clov API代理」桌面端，或运行 @clovapi/cli 与 clovapi serve。",
+      "下载 clovapi 客户端，或运行 @clovapi/cli 与 clovapi serve。",
     ctaGithub: "查看 GitHub",
     footerTagline: "本地统一 AI API 网关",
     footerCopyright: "(c) 2026 clovapi",

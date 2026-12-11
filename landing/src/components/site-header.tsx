@@ -15,7 +15,6 @@ export function SiteHeader() {
   const language: AppLanguage = pathname.startsWith("/en") ? "en" : "zh-CN";
   const english = language === "en";
   const home = localizedPath("/", language);
-  const alternate = pathname.replace(/^\/(?:zh-CN|en)(?=\/|$)/, english ? "/zh-CN" : "/en");
 
   function selectTheme(mode: ThemeMode) {
     applyThemeMode(mode);
@@ -38,22 +37,6 @@ export function SiteHeader() {
             aria-current={pathname.startsWith(localizedPath("/blog", language)) ? "page" : undefined}
           >
             {english ? "Articles" : "博客"}
-          </Link>
-          <Link
-            href={localizedPath("/about", language)}
-            className={styles.navLink}
-            aria-current={pathname === localizedPath("/about", language) ? "page" : undefined}
-          >
-            {english ? "About" : "关于"}
-          </Link>
-
-          <Link
-            href={alternate}
-            hrefLang={english ? "zh-CN" : "en"}
-            className={styles.language}
-            aria-label={english ? "切换到中文" : "Switch to English"}
-          >
-            {english ? "中文" : "EN"}
           </Link>
 
           <div

@@ -1,60 +1,16 @@
 /* 首页专用样式：严格黑/白/灰单色体系（oklch chroma = 0） */
 
-/* 全页嵌入式细网格 + 极克制的明暗灰度区块起伏 */
+/* 纯净单色底布（参考 opencode 极简平面画布） */
 .landingBackdrop {
-  opacity: 1;
-  background-image:
-    radial-gradient(ellipse 90% 55% at 50% -10%, oklch(0.89 0 0 / 0.36) 0%, transparent 62%),
-    radial-gradient(ellipse 70% 45% at 12% 48%, oklch(0.91 0 0 / 0.24) 0%, transparent 60%),
-    radial-gradient(ellipse 75% 50% at 88% 82%, oklch(0.90 0 0 / 0.26) 0%, transparent 60%),
-    linear-gradient(to right, oklch(0.5 0 0 / 0.055) 1px, transparent 1px),
-    linear-gradient(to bottom, oklch(0.5 0 0 / 0.055) 1px, transparent 1px),
-    conic-gradient(
-      from 90deg at 1px 1px,
-      transparent 0deg 90deg,
-      oklch(0.5 0 0 / 0.014) 90deg 180deg,
-      transparent 180deg 270deg,
-      oklch(0.5 0 0 / 0.014) 270deg 360deg
-    );
-  background-size:
-    100% 100%,
-    100% 100%,
-    100% 100%,
-    56px 56px,
-    56px 56px,
-    112px 112px;
+  opacity: 0;
 }
 
 :global(.dark) .landingBackdrop {
-  opacity: 1;
-  background-image:
-    radial-gradient(ellipse 90% 55% at 50% -10%, oklch(0.27 0 0 / 0.42) 0%, transparent 62%),
-    radial-gradient(ellipse 70% 45% at 12% 48%, oklch(0.24 0 0 / 0.28) 0%, transparent 60%),
-    radial-gradient(ellipse 75% 50% at 88% 82%, oklch(0.25 0 0 / 0.3) 0%, transparent 60%),
-    linear-gradient(to right, oklch(1 0 0 / 0.042) 1px, transparent 1px),
-    linear-gradient(to bottom, oklch(1 0 0 / 0.042) 1px, transparent 1px),
-    conic-gradient(
-      from 90deg at 1px 1px,
-      transparent 0deg 90deg,
-      oklch(1 0 0 / 0.014) 90deg 180deg,
-      transparent 180deg 270deg,
-      oklch(1 0 0 / 0.014) 270deg 360deg
-    );
-  background-size:
-    100% 100%,
-    100% 100%,
-    100% 100%,
-    56px 56px,
-    56px 56px,
-    112px 112px;
+  opacity: 0;
 }
 
 .landingBackdropVeil {
-  background: radial-gradient(
-    ellipse 120% 90% at 50% 45%,
-    transparent 35%,
-    color-mix(in oklch, var(--background) 55%, transparent) 100%
-  );
+  background: transparent;
 }
 
 .home :global(.btn:hover:not(:disabled)) {

@@ -34,8 +34,8 @@ export default async function HomePage({ params }: HomePageProps) {
       <HomeArchitecture />
       <HomeFeatures />
       <HomeDeveloperFirst />
-      <HomeCta />
       <HomeFaq />
+      <HomeCta />
     </div>
   );
 }

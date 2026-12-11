@@ -82,29 +82,6 @@
   color: var(--foreground);
 }
 
-.language {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 30px;
-  padding-inline: 10px;
-  border-radius: 9999px;
-  border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
-  background: transparent;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1;
-  color: var(--muted-foreground);
-  white-space: nowrap;
-  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
-}
-
-.language:hover {
-  color: var(--foreground);
-  border-color: color-mix(in srgb, var(--foreground) 25%, transparent);
-  background: color-mix(in srgb, var(--muted) 60%, transparent);
-}
-
 .themeSegmented {
   display: inline-flex;
   align-items: center;
@@ -204,12 +181,6 @@
   .navLink {
     font-size: 12.5px;
     padding-inline: 0.2rem;
-  }
-
-  .language {
-    height: 28px;
-    padding-inline: 8px;
-    font-size: 11px;
   }
 
   .themeSegmented {

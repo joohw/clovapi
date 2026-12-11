@@ -12,40 +12,42 @@ export function HomeFaq() {
   const items = FAQ_ITEMS[language];
 
   return (
-    <section id="faq" className="relative z-10 px-5 py-16 sm:px-6 md:py-24">
-      <div className="mx-auto grid max-w-6xl gap-10 lg:grid-cols-4 lg:gap-12">
-        <Reveal className="lg:col-span-1">
-          <h2
-            className={
-              english
-                ? "text-2xl font-medium leading-[1.2] tracking-[-0.02em] text-foreground sm:text-[2rem]"
-                : "text-2xl font-medium leading-[1.35] tracking-[0.015em] text-foreground sm:text-[2rem]"
-            }
-          >
-            {english ? "FAQ" : "常见问题"}
-          </h2>
-          <p
-            className={
-              english
-                ? "mt-3 text-base font-normal leading-[1.68] tracking-[-0.005em] text-muted-foreground"
-                : "mt-3 text-base font-normal leading-[1.85] tracking-[0.015em] text-muted-foreground"
-            }
-          >
-            {english
-              ? "Gateway routes, failover, and local storage."
-              : "网关地址、故障转移与本地存储。"}
-          </p>
+    <section id="faq" className="relative z-10 px-5 sm:px-6">
+      <div className="mx-auto max-w-6xl border-t border-border py-20 sm:py-32">
+        <Reveal>
+          <div className="mx-auto max-w-2xl text-center">
+            <h2
+              className={
+                english
+                  ? "text-3xl font-bold leading-[1.15] tracking-[-0.025em] text-foreground sm:text-[2.25rem]"
+                  : "text-3xl font-bold leading-[1.28] tracking-[0.01em] text-foreground sm:text-[2.25rem]"
+              }
+            >
+              {english ? "Frequently asked questions" : "常见问题"}
+            </h2>
+            <p
+              className={
+                english
+                  ? "mt-3 text-sm leading-[1.7] text-muted-foreground sm:text-base"
+                  : "mt-3 text-sm leading-[1.85] tracking-[0.01em] text-muted-foreground sm:text-base"
+              }
+            >
+              {english
+                ? "Gateway routes, failover, and local storage."
+                : "网关地址、故障转移与本地存储。"}
+            </p>
+          </div>
         </Reveal>
 
-        <Reveal delay={100} className="lg:col-span-3">
-          <div className="divide-y divide-border/75 border-y border-border/75">
+        <Reveal delay={90} className="mx-auto mt-12 max-w-3xl sm:mt-14">
+          <div className="divide-y divide-border border-y border-border">
             {items.map((item) => (
               <details key={item.question} className="group">
                 <summary
                   className={
                     english
-                      ? "flex cursor-pointer list-none items-center justify-between gap-6 py-5 text-base font-medium leading-[1.5] tracking-[-0.01em] text-foreground transition-colors hover:text-muted-foreground [&::-webkit-details-marker]:hidden"
-                      : "flex cursor-pointer list-none items-center justify-between gap-6 py-5 text-base font-medium leading-[1.6] tracking-[0.01em] text-foreground transition-colors hover:text-muted-foreground [&::-webkit-details-marker]:hidden"
+                      ? "flex cursor-pointer list-none items-center justify-between gap-6 py-6 text-sm font-medium leading-[1.5] text-foreground transition-colors hover:text-muted-foreground sm:text-[0.95rem] [&::-webkit-details-marker]:hidden"
+                      : "flex cursor-pointer list-none items-center justify-between gap-6 py-6 text-sm font-medium leading-[1.6] tracking-[0.01em] text-foreground transition-colors hover:text-muted-foreground sm:text-[0.95rem] [&::-webkit-details-marker]:hidden"
                   }
                 >
                   <span>{item.question}</span>
@@ -57,8 +59,8 @@ export function HomeFaq() {
                 <p
                   className={
                     english
-                      ? "pb-5 pr-8 text-sm font-normal leading-[1.68] text-muted-foreground"
-                      : "pb-5 pr-8 text-sm font-normal leading-[1.85] tracking-[0.01em] text-muted-foreground"
+                      ? "pb-6 pr-8 text-sm leading-[1.75] text-muted-foreground"
+                      : "pb-6 pr-8 text-sm leading-[1.9] tracking-[0.01em] text-muted-foreground"
                   }
                 >
                   {item.answer}

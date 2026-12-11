@@ -13,14 +13,14 @@ const en = {
   },
   home: {
     title: "Local unified AI API gateway",
-    subtitle:
-      "Aggregate 12+ cloud presets, Claude & Codex OAuth subscriptions, and local Ollama behind one unified entry point.",
+    subtitle: "The simplest way to manage multiple APIs and subscriptions.",
     quickStart: "Quick start",
     quickStartHint: "Start the local gateway and point your tools at http://127.0.0.1:27483/v1.",
     useCaseAlt: "clovapi desktop showing provider profiles, local unified gateway, and SQLite request logs",
     copy: "Copy",
     copySuccess: "Copied to clipboard",
     copyFailed: "Copy failed",
+    agentsTitle: "Works with 24+ coding agents & clients",
     featuresTitle: "Minimalist, fast, strictly local",
     featuresSubtitle:
       "No cloud relay or sign-in. One local gateway for aggregation, routing, and logs.",
@@ -75,7 +75,7 @@ const en = {
     downloadWindows: "Download for Windows",
     ctaTitle: "One local gateway for every model API",
     ctaSubtitle:
-      "Download Clov API Proxy for desktop, or run @clovapi/cli and clovapi serve.",
+      "Download clovapi for desktop, or run @clovapi/cli and clovapi serve.",
     ctaGithub: "View on GitHub",
     footerTagline: "Local unified AI API gateway",
     footerCopyright: "(c) 2026 clovapi",

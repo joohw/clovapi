@@ -1,29 +1,29 @@
 "use client";
 
 import { useState } from "react";
-import { Blocks, Check, Copy, FileJson2, Package, Terminal } from "lucide-react";
+import { Check, Copy } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Reveal } from "@/components/home/reveal";
 
 const PILLARS = [
   {
     key: "npmPackage",
-    Icon: Package,
+    step: "01",
     snippet: "npm i -g @clovapi/cli",
   },
   {
     key: "embeddable",
-    Icon: Blocks,
+    step: "02",
     snippet: "clovapi proxy start",
   },
   {
     key: "plainConfig",
-    Icon: FileJson2,
+    step: "03",
     snippet: "~/.config/clovapi/profiles.json",
   },
   {
     key: "scriptableCli",
-    Icon: Terminal,
+    step: "04",
     snippet: "clovapi proxy health --json",
   },
 ] as const;
@@ -44,76 +44,79 @@ export function HomeDeveloperFirst() {
   }
 
   return (
-    <section id="developer-first" className="relative z-[1] px-5 py-16 sm:px-6 md:py-24">
-      <div className="mx-auto max-w-6xl">
-        <Reveal>
-          <h2
-            className={
-              english
-                ? "text-2xl font-medium leading-[1.2] tracking-[-0.02em] text-foreground sm:text-[2rem]"
-                : "text-2xl font-medium leading-[1.35] tracking-[0.015em] text-foreground sm:text-[2rem]"
-            }
-          >
-            {t("home.devFirstTitle")}
-          </h2>
-          <p
-            className={
-              english
-                ? "mt-3 max-w-2xl text-base font-normal leading-[1.68] tracking-[-0.005em] text-muted-foreground"
-                : "mt-3 max-w-2xl text-base font-normal leading-[1.85] tracking-[0.015em] text-muted-foreground"
-            }
-          >
-            {t("home.devFirstSubtitle")}
-          </p>
-        </Reveal>
-
-        <div className="relative mt-12 grid grid-cols-1 gap-px border border-border/75 bg-border/75 sm:grid-cols-2 lg:grid-cols-4">
-          {PILLARS.map(({ key, Icon, snippet }, index) => (
-            <div
-              key={key}
-              className="group flex flex-col justify-between bg-background p-6 transition-colors duration-200 hover:bg-muted/25 sm:p-7"
+    <section id="developer-first" className="relative z-[1] px-5 sm:px-6">
+      <div className="mx-auto max-w-6xl border-t border-border py-20 sm:py-32">
+        <div className="grid grid-cols-1 gap-10 lg:grid-cols-[19rem_minmax(0,1fr)] lg:gap-14">
+          <Reveal>
+            <h2
+              className={
+                english
+                  ? "text-2xl font-bold leading-[1.15] tracking-[-0.025em] text-foreground sm:text-[1.75rem]"
+                  : "text-2xl font-bold leading-[1.28] tracking-[0.005em] text-foreground sm:text-[1.75rem]"
+              }
             >
-              <Reveal delay={index * 80} className="flex h-full flex-col justify-between">
-                <div>
-                  <h3
-                    className={
-                      english
-                        ? "flex items-center gap-2.5 text-base font-medium tracking-[-0.01em] text-foreground"
-                        : "flex items-center gap-2.5 text-base font-medium tracking-[0.01em] text-foreground"
-                    }
-                  >
-                    <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-md border border-border/75 bg-card text-foreground transition-colors duration-200 group-hover:border-foreground group-hover:bg-foreground group-hover:text-background">
-                      <Icon className="size-3.5" aria-hidden />
-                    </span>
-                    <span>{t(`home.devFirstItems.${key}.title`)}</span>
-                  </h3>
-                  <p
-                    className={
-                      english
-                        ? "mt-3.5 text-sm font-normal leading-[1.65] text-muted-foreground"
-                        : "mt-3.5 text-sm font-normal leading-[1.8] tracking-[0.01em] text-muted-foreground"
-                    }
-                  >
-                    {t(`home.devFirstItems.${key}.description`)}
-                  </p>
-                </div>
+              {t("home.devFirstTitle")}
+            </h2>
+          </Reveal>
 
-                <button
-                  type="button"
-                  onClick={() => void copySnippet(snippet, key)}
-                  className="mt-6 flex w-full cursor-pointer items-center justify-between gap-2 rounded-md border border-border/75 bg-card px-3 py-2 text-left font-mono text-xs text-foreground transition-colors hover:border-foreground/30 hover:bg-muted/60"
-                  title={english ? "Copy" : "复制"}
-                >
-                  <span className="truncate">{snippet}</span>
-                  {copiedKey === key ? (
-                    <Check className="size-3.5 shrink-0" aria-hidden />
-                  ) : (
-                    <Copy className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                  )}
-                </button>
-              </Reveal>
-            </div>
-          ))}
+          <div>
+            <Reveal>
+              <p
+                className={
+                  english
+                    ? "max-w-2xl text-base leading-[1.75] text-muted-foreground sm:text-[1.125rem]"
+                    : "max-w-2xl text-base leading-[1.9] tracking-[0.01em] text-muted-foreground sm:text-[1.125rem]"
+                }
+              >
+                {t("home.devFirstSubtitle")}
+              </p>
+            </Reveal>
+
+            <ol className="mt-12 divide-y divide-border border-y border-border sm:mt-14">
+              {PILLARS.map(({ key, step, snippet }, index) => (
+                <li key={key} className="py-6 sm:py-7">
+                  <Reveal
+                    delay={index * 60}
+                    className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between sm:gap-8"
+                  >
+                    <div className="flex min-w-0 items-start gap-5">
+                      <span className="mt-1 w-6 shrink-0 font-mono text-xs text-muted-foreground">
+                        {step}
+                      </span>
+                      <div className="min-w-0">
+                        <h3 className="text-base font-semibold text-foreground">
+                          {t(`home.devFirstItems.${key}.title`)}
+                        </h3>
+                        <p
+                          className={
+                            english
+                              ? "mt-1.5 max-w-md text-sm leading-[1.7] text-muted-foreground"
+                              : "mt-1.5 max-w-md text-sm leading-[1.85] tracking-[0.01em] text-muted-foreground"
+                          }
+                        >
+                          {t(`home.devFirstItems.${key}.description`)}
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => void copySnippet(snippet, key)}
+                      className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-2.5 self-start rounded-full border border-border bg-card/80 px-4 font-mono text-xs text-foreground transition-colors hover:border-foreground/35 hover:bg-muted sm:self-center"
+                      title={english ? "Copy" : "复制"}
+                    >
+                      <span>{snippet}</span>
+                      {copiedKey === key ? (
+                        <Check className="size-3.5 shrink-0 text-foreground" aria-hidden />
+                      ) : (
+                        <Copy className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                      )}
+                    </button>
+                  </Reveal>
+                </li>
+              ))}
+            </ol>
+          </div>
         </div>
       </div>
     </section>

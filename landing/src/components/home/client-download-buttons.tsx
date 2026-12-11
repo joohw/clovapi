@@ -11,6 +11,7 @@ type OsKey = "macos" | "windows" | "linux";
 
 type ClientDownloadButtonsProps = {
   align?: "start" | "center";
+  variant?: "default" | "onDark";
   className?: string;
 };
 
@@ -24,6 +25,7 @@ function detectOs(): OsKey {
 
 export function ClientDownloadButtons({
   align = "start",
+  variant = "default",
   className = "",
 }: ClientDownloadButtonsProps) {
   const { i18n } = useTranslation();
@@ -104,7 +106,12 @@ export function ClientDownloadButtons({
         onClick={() => setOpen((current) => !current)}
         aria-expanded={open}
         aria-haspopup="menu"
-        className="inline-flex h-11 min-h-11 cursor-pointer items-center justify-center gap-2.5 rounded-full bg-foreground px-5 text-sm font-medium text-background transition-colors duration-200 hover:bg-foreground/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/45 sm:px-6"
+        className={cn(
+          "inline-flex h-10 min-h-10 cursor-pointer items-center justify-center gap-2.5 rounded-full px-5 text-sm font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/45 sm:px-6",
+          variant === "onDark"
+            ? "bg-[#fafafa] text-[#0c0c0c] shadow-[inset_0_1px_0_rgba(255,255,255,0.6)] hover:bg-white/90"
+            : "bg-foreground text-background hover:bg-foreground/86",
+        )}
       >
         <ActiveOsIcon className="size-4 shrink-0" aria-hidden />
         <span>{english ? "Download" : "下载客户端"}</span>
@@ -122,7 +129,7 @@ export function ClientDownloadButtons({
           role="menu"
           aria-label={english ? "Download options" : "选择下载平台"}
           className={cn(
-            "absolute top-[calc(100%+0.5rem)] z-30 w-64 rounded-md border border-border bg-card p-1.5 shadow-xl",
+            "absolute top-[calc(100%+0.5rem)] z-30 w-64 rounded-none border border-border bg-card p-1 shadow-xl",
             align === "center" ? "left-1/2 -translate-x-1/2" : "left-0",
           )}
         >

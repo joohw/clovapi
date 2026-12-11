@@ -2,10 +2,12 @@
 set -eu
 
 REPO_SLUG="joohw/clovapi"
-DEFAULT_BASE_ROOT="https://downloads.clovapi.com/clovapi"
+GITHUB_DOWNLOAD_ROOT="https://github.com/$REPO_SLUG/releases/download"
+DEFAULT_R2_BASE_ROOT="https://downloads.clovapi.com/clovapi"
+FALLBACK_VERSION_TAG="v0.2.24"
 
 log() {
-  printf '%s\n' "[clovapi install] $*"
+  printf '%s\n' "[clovapi install] $*" >&2
 }
 
 fail() {
@@ -19,6 +21,15 @@ need_cmd() {
 
 trim_trailing_slash() {
   printf '%s' "$1" | sed 's:/*$::'
+}
+
+normalize_tag() {
+  cleaned="$(printf '%s' "$1" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+  case "$cleaned" in
+    "") return 1 ;;
+    v*) printf '%s' "$cleaned" ;;
+    *) printf 'v%s' "$cleaned" ;;
+  esac
 }
 
 detect_os() {
@@ -55,28 +66,48 @@ sha256_of_file() {
   fail "no sha256 tool found (need sha256sum/shasum/openssl)"
 }
 
+resolve_github_latest_tag() {
+  effective_url="$(curl -fsSL -o /dev/null -w '%{url_effective}' "https://github.com/$REPO_SLUG/releases/latest" 2>/dev/null || true)"
+  case "$effective_url" in
+    */releases/tag/*)
+      redirect_tag="${effective_url##*/releases/tag/}"
+      if normalize_tag "$redirect_tag"; then
+        return 0
+      fi
+      ;;
+  esac
+
+  api_tag="$(curl -fsSL "https://api.github.com/repos/$REPO_SLUG/releases/latest" 2>/dev/null | sed -n 's/.*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1 || true)"
+  if [ -n "$api_tag" ] && normalize_tag "$api_tag"; then
+    return 0
+  fi
+
+  return 1
+}
+
 resolve_version_tag() {
   if [ -n "${CLOVAPI_VERSION:-}" ]; then
-    case "$CLOVAPI_VERSION" in
-      v*) printf '%s' "$CLOVAPI_VERSION" ;;
-      *) printf 'v%s' "$CLOVAPI_VERSION" ;;
-    esac
+    normalize_tag "$CLOVAPI_VERSION" || fail "invalid CLOVAPI_VERSION: $CLOVAPI_VERSION"
     return
   fi
 
-  latest_url="$1/latest.txt"
-  log "resolving latest version from $latest_url"
-  latest_value="$(curl -fsSL "$latest_url" | tr -d '\r\n' || true)"
-  if [ -z "$latest_value" ] && printf '%s' "$1" | grep -q "github.com/$REPO_SLUG/releases/download"; then
-    latest_value="$(curl -fsSL "https://api.github.com/repos/$REPO_SLUG/releases/latest" | sed -n 's/.*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1 | tr -d '\r\n' || true)"
+  if [ -n "${1:-}" ]; then
+    latest_url="$1/latest.txt"
+    log "resolving latest version from $latest_url"
+    latest_value="$(curl -fsSL "$latest_url" 2>/dev/null || true)"
+    if [ -n "$latest_value" ] && normalize_tag "$latest_value"; then
+      return
+    fi
   fi
-  if [ -z "$latest_value" ]; then
-    fail "failed to resolve latest version (set CLOVAPI_VERSION manually)"
+
+  log "resolving latest release from GitHub ($REPO_SLUG)"
+  if gh_tag="$(resolve_github_latest_tag)"; then
+    printf '%s' "$gh_tag"
+    return
   fi
-  case "$latest_value" in
-    v*) printf '%s' "$latest_value" ;;
-    *) printf 'v%s' "$latest_value" ;;
-  esac
+
+  log "falling back to release $FALLBACK_VERSION_TAG"
+  printf '%s' "$FALLBACK_VERSION_TAG"
 }
 
 main() {
@@ -88,35 +119,23 @@ main() {
   arch_name="$(detect_arch)"
 
   custom_base="${CLOVAPI_CLI_BASE_URL:-}"
+  custom_r2_root="${CLOVAPI_R2_BASE_ROOT:-}"
+
   if [ -n "$custom_base" ]; then
-    source_bases="$(trim_trailing_slash "$custom_base")"
+    trimmed_custom="$(trim_trailing_slash "$custom_base")"
+    version_tag="$(resolve_version_tag "$trimmed_custom")"
+    source_bases="$trimmed_custom"
   else
-    source_bases="$(trim_trailing_slash "${CLOVAPI_R2_BASE_ROOT:-$DEFAULT_BASE_ROOT}")"
-  fi
-
-  if [ -z "$custom_base" ]; then
-    source_bases="$source_bases https://github.com/$REPO_SLUG/releases/download"
-  fi
-
-  selected_base=""
-  version_tag=""
-  for base_root in $source_bases; do
-    candidate_version="$(resolve_version_tag "$base_root" || true)"
-    if [ -n "$candidate_version" ]; then
-      selected_base="$base_root/$candidate_version"
-      version_tag="$candidate_version"
-      break
+    version_tag="$(resolve_version_tag "")"
+    if [ -n "$custom_r2_root" ]; then
+      source_bases="$(trim_trailing_slash "$custom_r2_root") $GITHUB_DOWNLOAD_ROOT"
+    else
+      source_bases="$GITHUB_DOWNLOAD_ROOT $DEFAULT_R2_BASE_ROOT"
     fi
-  done
-
-  if [ -z "$selected_base" ] || [ -z "$version_tag" ]; then
-    fail "could not resolve a downloadable version from configured sources"
   fi
 
   artifact_version="${version_tag#v}"
   archive_name="clovapi_${artifact_version}_${os_name}_${arch_name}.tar.gz"
-  checksum_url="$selected_base/checksums.txt"
-  archive_url="$selected_base/$archive_name"
 
   temp_dir="$(mktemp -d 2>/dev/null || mktemp -d -t clovapi-install)"
   trap 'rm -rf "$temp_dir"' EXIT INT TERM
@@ -124,11 +143,29 @@ main() {
   checksum_file="$temp_dir/checksums.txt"
   archive_file="$temp_dir/$archive_name"
 
-  log "downloading checksums from $checksum_url"
-  curl -fsSL "$checksum_url" -o "$checksum_file" || fail "failed to download checksums.txt"
+  downloaded=""
+  for base_root in $source_bases; do
+    selected_base="$base_root/$version_tag"
+    checksum_url="$selected_base/checksums.txt"
+    archive_url="$selected_base/$archive_name"
 
-  log "downloading archive from $archive_url"
-  curl -fsSL "$archive_url" -o "$archive_file" || fail "failed to download archive"
+    log "downloading checksums from $checksum_url"
+    if ! curl -fsSL "$checksum_url" -o "$checksum_file"; then
+      log "source failed for $checksum_url, trying next source"
+      continue
+    fi
+
+    log "downloading archive from $archive_url"
+    if ! curl -fsSL "$archive_url" -o "$archive_file"; then
+      log "source failed for $archive_url, trying next source"
+      continue
+    fi
+
+    downloaded="$selected_base"
+    break
+  done
+
+  [ -n "$downloaded" ] || fail "failed to download $archive_name for $version_tag from configured sources"
 
   expected_sha="$(awk -v n="$archive_name" '$2==n {print $1}' "$checksum_file")"
   [ -n "$expected_sha" ] || fail "checksum entry not found for $archive_name"

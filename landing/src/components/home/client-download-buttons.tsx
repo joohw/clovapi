@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowDownToLine, ChevronDown } from "lucide-react";
 import { FaApple, FaLinux, FaWindows } from "react-icons/fa";
 import { useTranslation } from "react-i18next";
-import { getDesktopDownloadUrls } from "@/lib/downloads";
+import { getDesktopDownloadUrls, RELEASE_TAG } from "@/lib/downloads";
 import { cn } from "@/lib/utils";
 
 type OsKey = "macos" | "windows" | "linux";
@@ -30,7 +30,8 @@ export function ClientDownloadButtons({
 }: ClientDownloadButtonsProps) {
   const { i18n } = useTranslation();
   const english = i18n.language.startsWith("en");
-  const { mac, windows, linux } = getDesktopDownloadUrls();
+  const { macArm64, macAmd64, windowsAmd64, windowsArm64, installScript } =
+    getDesktopDownloadUrls();
   const [open, setOpen] = useState(false);
   const [osKey, setOsKey] = useState<OsKey>("macos");
   const containerRef = useRef<HTMLDivElement>(null);
@@ -64,18 +65,34 @@ export function ClientDownloadButtons({
 
   const items = [
     {
-      id: "macos" as const,
-      label: "macOS",
-      meta: "Universal · .dmg",
-      href: mac,
+      id: "macos-arm64" as const,
+      label: "macOS (Apple Silicon)",
+      meta: `arm64 · ${RELEASE_TAG} · .tar.gz`,
+      href: macArm64,
       download: true as const,
       Icon: FaApple,
     },
     {
-      id: "windows" as const,
-      label: "Windows",
-      meta: "x64 · .exe",
-      href: windows,
+      id: "macos-amd64" as const,
+      label: "macOS (Intel)",
+      meta: `amd64 · ${RELEASE_TAG} · .tar.gz`,
+      href: macAmd64,
+      download: true as const,
+      Icon: FaApple,
+    },
+    {
+      id: "windows-amd64" as const,
+      label: "Windows (x64)",
+      meta: `amd64 · CLI + Tray · .zip`,
+      href: windowsAmd64,
+      download: true as const,
+      Icon: FaWindows,
+    },
+    {
+      id: "windows-arm64" as const,
+      label: "Windows (ARM64)",
+      meta: `arm64 · CLI + Tray · .zip`,
+      href: windowsArm64,
       download: true as const,
       Icon: FaWindows,
     },
@@ -83,7 +100,7 @@ export function ClientDownloadButtons({
       id: "linux" as const,
       label: "Linux",
       meta: "amd64 / arm64 · install.sh",
-      href: linux,
+      href: installScript,
       download: "install.sh" as const,
       Icon: FaLinux,
     },
@@ -129,7 +146,7 @@ export function ClientDownloadButtons({
           role="menu"
           aria-label={english ? "Download options" : "选择下载平台"}
           className={cn(
-            "absolute top-[calc(100%+0.5rem)] z-30 w-64 rounded-none border border-border bg-card p-1 shadow-xl",
+            "absolute top-[calc(100%+0.5rem)] z-30 w-72 rounded-none border border-border bg-card p-1 shadow-xl",
             align === "center" ? "left-1/2 -translate-x-1/2" : "left-0",
           )}
         >

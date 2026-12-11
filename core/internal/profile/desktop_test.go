@@ -330,3 +330,51 @@ func TestNormalizeDesktopStorePreservesNamedAPIProviders(t *testing.T) {
 		t.Fatalf("OpenRouter provider id = %q, want openrouter", pid)
 	}
 }
+
+func TestMultiAccountAPIVendorDerivedRoutesAndFlatProfiles(t *testing.T) {
+	store := NormalizeDesktopStore(&Store{
+		Version: StoreVersion,
+		List: []Profile{{
+			Name:         "DeepSeek",
+			Kind:         "api",
+			ModelAdapter: "openai-compatible",
+			APIStyle:     apistyle.OpenAIChat,
+			BaseURL:      "https://api.deepseek.com/v1",
+			APIKey:       "sk-primary",
+			Accounts: []APIAccount{
+				{ID: "acc-1", Label: "Main", BaseURL: "https://api.deepseek.com/v1", APIKey: "sk-1", OutboundProxy: "direct"},
+				{ID: "acc-2", Label: "Backup", BaseURL: "https://relay.deepseek.example/v1", APIKey: "sk-2", OutboundProxy: "socks5://127.0.0.1:7891"},
+			},
+			Models: []Model{
+				{ID: "deepseek-chat", Model: "deepseek-chat", APIStyle: apistyle.OpenAIChat},
+			},
+		}},
+		RouteBackends: []RouteBackend{
+			{ID: DerivedRouteBackendID("api", "acc-1", "deepseek", "deepseek-chat"), Priority: 2},
+			{ID: DerivedRouteBackendID("api", "acc-2", "deepseek", "deepseek-chat"), Priority: 1},
+		},
+	})
+
+	backends := store.DerivedRouteBackends()
+	var apiBackends []DerivedRouteBackend
+	for _, b := range backends {
+		if b.ProviderID == "deepseek" {
+			apiBackends = append(apiBackends, b)
+		}
+	}
+	if len(apiBackends) != 2 {
+		t.Fatalf("expected 2 per-account backends, got %+v", apiBackends)
+	}
+
+	flats := store.FlatProfilesForProviderModel("deepseek", "deepseek-chat")
+	if len(flats) != 2 {
+		t.Fatalf("expected 2 flat profiles, got %+v", flats)
+	}
+	// acc-2 has priority 1, acc-1 has priority 2
+	if flats[0].APIKey != "sk-2" || flats[0].BaseURL != "https://relay.deepseek.example/v1" || flats[0].OutboundProxy != "socks5://127.0.0.1:7891" {
+		t.Fatalf("unexpected first flat profile: %+v", flats[0])
+	}
+	if flats[1].APIKey != "sk-1" || flats[1].BaseURL != "https://api.deepseek.com/v1" || flats[1].OutboundProxy != "direct" {
+		t.Fatalf("unexpected second flat profile: %+v", flats[1])
+	}
+}

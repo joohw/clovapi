@@ -159,7 +159,7 @@ export function PlatformConsole({ language }: { language: AppLanguage }) {
           >
             {tr(
               "clovapi 完全在你的本机运行，无需登录云端账号。通过 CLI 启动四栏式内置浏览器管理界面，或下载 Electron 桌面应用「Clov API代理」管理供应商、OAuth 订阅与 SQLite 实时日志。",
-              "clovapi runs 100% locally with no cloud account or sign-in required. Launch the four-tab embedded browser Web UI from the CLI or download the Clov API代理 Electron desktop app.",
+              "clovapi runs 100% locally with no cloud account or sign-in required. Launch the four-tab embedded browser Web UI from the CLI or download the Clov API Proxy Electron desktop app.",
             )}
           </p>
         </div>
@@ -236,7 +236,7 @@ export function PlatformConsole({ language }: { language: AppLanguage }) {
           <section className="flex flex-col justify-between rounded-xl border border-border/80 bg-card p-6 sm:p-8">
             <div>
               <h2 className="text-xl font-medium tracking-[0.005em] text-foreground">
-                {tr("方式二：下载 Electron 桌面端「Clov API代理」", "Option 2: Clov API代理 Desktop App")}
+                {tr("方式二：下载 Electron 桌面端「Clov API代理」", "Option 2: Clov API Proxy Desktop App")}
               </h2>
               <p className="mt-3 text-sm leading-[1.82] text-muted-foreground">
                 {tr(

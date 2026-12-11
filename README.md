@@ -50,7 +50,7 @@ curl http://127.0.0.1:27483/v1/chat/completions \
 ## 文档
 
 - [核心模块说明](core/README.zh.md)
-- [日志实现](docs/logs.md)：系统日志和调用日志的存储与脱敏方式。
+- [日志实现](docs/logs.md)：日志的写入范围、存储与脱敏要求。
 - [智能路由设计](docs/smart-routing-design.md)
 
 ## 开发与测试

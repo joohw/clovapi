@@ -216,16 +216,26 @@ func openAIChatMessagesFromInputSlots(slots []InputSlot) []map[string]any {
 			}
 			out = append(out, msg)
 		case slot.ToolCall != nil:
+			tcWire := map[string]any{
+				"id":   slot.ToolCall.ID,
+				"type": "function",
+				"function": map[string]any{
+					"name":      slot.ToolCall.Name,
+					"arguments": toolCallArgumentsOrEmpty(slot.ToolCall),
+				},
+			}
+			if len(out) > 0 && strings.EqualFold(fmt.Sprint(out[len(out)-1]["role"]), string(RoleAssistant)) {
+				last := out[len(out)-1]
+				if existing, ok := last["tool_calls"].([]map[string]any); ok {
+					last["tool_calls"] = append(existing, tcWire)
+					continue
+				}
+				last["tool_calls"] = []map[string]any{tcWire}
+				continue
+			}
 			out = append(out, map[string]any{
-				"role": string(RoleAssistant),
-				"tool_calls": []map[string]any{{
-					"id":   slot.ToolCall.ID,
-					"type": "function",
-					"function": map[string]any{
-						"name":      slot.ToolCall.Name,
-						"arguments": toolCallArgumentsOrEmpty(slot.ToolCall),
-					},
-				}},
+				"role":       string(RoleAssistant),
+				"tool_calls": []map[string]any{tcWire},
 			})
 		case slot.ToolResult != nil:
 			out = append(out, map[string]any{

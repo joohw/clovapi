@@ -28,20 +28,29 @@ type UIModel struct {
 	APIKey   string `json:"apiKey,omitempty"`
 }
 
+type UIAPIAccount struct {
+	ID            string `json:"id"`
+	Label         string `json:"label,omitempty"`
+	BaseURL       string `json:"baseUrl,omitempty"`
+	APIKey        string `json:"apiKey"`
+	OutboundProxy string `json:"outboundProxy,omitempty"`
+}
+
 type UIVendor struct {
-	Name                   string        `json:"name"`
-	Kind                   string        `json:"kind"`
-	LocalProvider          string        `json:"localProvider,omitempty"`
-	SubscriptionProviderID string        `json:"subscriptionProviderId,omitempty"`
-	ModelAdapter           string        `json:"modelAdapter"`
-	APIStyle               string        `json:"apiStyle,omitempty"`
-	BaseURL                string        `json:"baseUrl,omitempty"`
-	APIKey                 string        `json:"apiKey,omitempty"`
-	OutboundProxy          string        `json:"outboundProxy,omitempty"`
-	UsageQuery             *UsageQueryUI `json:"usageQuery,omitempty"`
-	Usage                  any           `json:"usage,omitempty"`
-	UsageSupported         bool          `json:"usageSupported,omitempty"`
-	Models                 []UIModel     `json:"models"`
+	Name                   string         `json:"name"`
+	Kind                   string         `json:"kind"`
+	LocalProvider          string         `json:"localProvider,omitempty"`
+	SubscriptionProviderID string         `json:"subscriptionProviderId,omitempty"`
+	ModelAdapter           string         `json:"modelAdapter"`
+	APIStyle               string         `json:"apiStyle,omitempty"`
+	BaseURL                string         `json:"baseUrl,omitempty"`
+	APIKey                 string         `json:"apiKey,omitempty"`
+	OutboundProxy          string         `json:"outboundProxy,omitempty"`
+	Accounts               []UIAPIAccount `json:"accounts,omitempty"`
+	UsageQuery             *UsageQueryUI  `json:"usageQuery,omitempty"`
+	Usage                  any            `json:"usage,omitempty"`
+	UsageSupported         bool           `json:"usageSupported,omitempty"`
+	Models                 []UIModel      `json:"models"`
 }
 
 type UISubscriptionAccount struct {
@@ -151,6 +160,31 @@ func vendorToUI(p profile.Profile) UIVendor {
 		if baseURL, _, tmpl, err := resolveVendorCredentials(p); err == nil {
 			usageSupported = usage.SupportsVendorUsage(baseURL, tmpl)
 		}
+		if !usageSupported {
+			tmpl := "auto"
+			if p.UsageQuery != nil && strings.TrimSpace(p.UsageQuery.TemplateType) != "" {
+				tmpl = strings.TrimSpace(p.UsageQuery.TemplateType)
+			}
+			for _, acc := range p.Accounts {
+				if base := strings.TrimSpace(acc.BaseURL); base != "" && usage.SupportsVendorUsage(base, tmpl) {
+					usageSupported = true
+					break
+				}
+			}
+		}
+	}
+	var accounts []UIAPIAccount
+	if len(p.Accounts) > 0 {
+		accounts = make([]UIAPIAccount, 0, len(p.Accounts))
+		for _, a := range p.Accounts {
+			accounts = append(accounts, UIAPIAccount{
+				ID:            a.ID,
+				Label:         a.Label,
+				BaseURL:       a.BaseURL,
+				APIKey:        a.APIKey,
+				OutboundProxy: a.OutboundProxy,
+			})
+		}
 	}
 	return UIVendor{
 		Name:                   p.Name,
@@ -162,6 +196,7 @@ func vendorToUI(p profile.Profile) UIVendor {
 		BaseURL:                p.BaseURL,
 		APIKey:                 p.APIKey,
 		OutboundProxy:          p.OutboundProxy,
+		Accounts:               accounts,
 		UsageQuery:             usageQueryToUI(p.UsageQuery),
 		UsageSupported:         usageSupported,
 		Models:                 models,
@@ -180,6 +215,19 @@ func vendorFromUI(v UIVendor) profile.Profile {
 			APIKey:   m.APIKey,
 		})
 	}
+	var accounts []profile.APIAccount
+	if len(v.Accounts) > 0 {
+		accounts = make([]profile.APIAccount, 0, len(v.Accounts))
+		for _, a := range v.Accounts {
+			accounts = append(accounts, profile.APIAccount{
+				ID:            strings.TrimSpace(a.ID),
+				Label:         strings.TrimSpace(a.Label),
+				BaseURL:       strings.TrimSpace(a.BaseURL),
+				APIKey:        strings.TrimSpace(a.APIKey),
+				OutboundProxy: strings.TrimSpace(a.OutboundProxy),
+			})
+		}
+	}
 	var vendorStyle apistyle.Style
 	if strings.TrimSpace(v.APIStyle) != "" {
 		vendorStyle = profile.NormalizeAPIStyle(v.APIStyle)
@@ -194,6 +242,7 @@ func vendorFromUI(v UIVendor) profile.Profile {
 		BaseURL:                v.BaseURL,
 		APIKey:                 v.APIKey,
 		OutboundProxy:          strings.TrimSpace(v.OutboundProxy),
+		Accounts:               accounts,
 		UsageQuery:             usageQueryFromUI(v.UsageQuery),
 		Models:                 models,
 	}, 0)

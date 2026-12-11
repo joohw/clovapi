@@ -15,6 +15,7 @@ type loginJob struct {
 	ID       string                       `json:"id"`
 	Provider string                       `json:"provider"`
 	URL      string                       `json:"authorizeUrl,omitempty"`
+	UserCode string                       `json:"userCode,omitempty"`
 	Done     bool                         `json:"done"`
 	Result   subscriptionauth.LoginResult `json:"result"`
 	cancel   context.CancelFunc
@@ -22,7 +23,9 @@ type loginJob struct {
 }
 
 func (s *Server) startLogin(provider, ref string) (any, error) {
-	if provider != "codex" && provider != "claude-code" {
+	switch provider {
+	case "codex", "claude-code", "gemini-cli", "copilot":
+	default:
 		return nil, fmt.Errorf("unsupported subscription provider")
 	}
 	var credentialPath string
@@ -58,9 +61,10 @@ func (s *Server) startLogin(provider, ref string) (any, error) {
 	s.jobs[job.ID] = job
 	go func() {
 		defer cancel()
-		result := subscriptionauth.LoginToPath(ctx, provider, credentialPath, func(url string) {
+		result := subscriptionauth.LoginWithPrompt(ctx, provider, credentialPath, func(prompt subscriptionauth.LoginPrompt) {
 			s.mu.Lock()
-			job.URL = url
+			job.URL = prompt.AuthorizeURL
+			job.UserCode = prompt.UserCode
 			s.mu.Unlock()
 		})
 		s.mu.Lock()
@@ -78,7 +82,7 @@ func (s *Server) pollLogin(id string) (any, error) {
 	if job == nil {
 		return nil, fmt.Errorf("login session expired")
 	}
-	return map[string]any{"ok": true, "id": job.ID, "authorizeUrl": job.URL, "done": job.Done, "result": job.Result}, nil
+	return map[string]any{"ok": true, "id": job.ID, "authorizeUrl": job.URL, "userCode": job.UserCode, "done": job.Done, "result": job.Result}, nil
 }
 func (s *Server) cancelLogin(provider string) (any, error) {
 	s.mu.Lock()

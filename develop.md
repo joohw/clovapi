@@ -8,7 +8,7 @@ clovapi is now scoped to local API proxy behavior.
 - `proxy`: local HTTP server that accepts `/{providerId}/v1/...` requests.
 - `protocol`: normalized request/response IR plus encoders/decoders for supported upstream formats.
 - `proxyresolve`: provider/model resolution and upstream auth header shaping.
-- `call logs`: persisted request, upstream response, token usage, and session metadata.
+- `syslog`: persisted low-frequency events (profile saves, subscription sign-in results, invalid probes). Proxy requests are not logged.
 
 ## Flow
 

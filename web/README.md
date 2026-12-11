@@ -6,7 +6,7 @@ Shared controls use shadcn/ui with Tailwind CSS 4. Components live in `src/compo
 
 React + Vite. No Electron, Node server, or browser extension is required at runtime.
 
-Management pages use `/providers`, `/call-logs`, `/system-logs`, and `/settings` (with `/models` migrating automatically to `/providers`). Links use browser history, so direct navigation, refresh, and back/forward work in both development and the embedded Go build. Existing `/#...` bookmarks automatically migrate to the corresponding path. Unknown paths and missing assets keep their normal error responses.
+Management pages use `/providers`, `/logs`, and `/settings` (with `/models` migrating automatically to `/providers`, and the former `/call-logs` and `/system-logs` to `/logs`). Links use browser history, so direct navigation, refresh, and back/forward work in both development and the embedded Go build. Existing `/#...` bookmarks automatically migrate to the corresponding path. Unknown paths and missing assets keep their normal error responses.
 
 From the repository root:
 

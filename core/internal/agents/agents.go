@@ -44,7 +44,7 @@ type agentDef struct {
 
 var supportedAgents = []agentDef{
 	{ID: "claude-code", Name: "Claude Code", BinaryName: "claude", PreferredStyle: "message"},
-	{ID: "codex", Name: "Codex CLI", BinaryName: "codex", PreferredStyle: "responses"},
+	{ID: "codex", Name: "Codex / Codex CLI", BinaryName: "codex", PreferredStyle: "responses"},
 	{ID: "opencode", Name: "OpenCode", BinaryName: "opencode", PreferredStyle: "chat"},
 	{ID: "antigravity", Name: "Antigravity", BinaryName: "agy", PreferredStyle: "gemini"},
 	{ID: "gemini-cli", Name: "Gemini CLI", BinaryName: "gemini", PreferredStyle: "gemini"},
@@ -58,6 +58,7 @@ var supportedAgents = []agentDef{
 	{ID: "goose", Name: "Goose", BinaryName: "goose", PreferredStyle: "chat"},
 	{ID: "openclaw", Name: "OpenClaw", BinaryName: "openclaw", PreferredStyle: "chat"},
 	{ID: "hermes", Name: "Hermes Agent", BinaryName: "hermes", PreferredStyle: "chat"},
+	{ID: "dsh", Name: "DeepSeek Harness", BinaryName: "dsh", PreferredStyle: "chat"},
 	{ID: "kimi-code", Name: "Kimi Code", BinaryName: "kimi", PreferredStyle: "chat"},
 	{ID: "qwen-code", Name: "Qwen Code", BinaryName: "qwen", PreferredStyle: "chat"},
 	{ID: "qoder", Name: "Qoder", BinaryName: "qodercli", PreferredStyle: "chat"},
@@ -207,6 +208,8 @@ func agentConfigPath(id string, opts Options) string {
 			return filepath.Join(d, "config.yaml")
 		}
 		return filepath.Join(opts.HomeDir, ".hermes", "config.yaml")
+	case "dsh":
+		return dshConfigPath(opts)
 	case "kimi-code":
 		if d := strings.TrimSpace(opts.EnvLookup("KIMI_CODE_HOME")); d != "" {
 			return filepath.Join(d, "config.toml")
@@ -251,12 +254,24 @@ func isAgentInstalled(def agentDef, cfgPath string, opts Options) bool {
 		if _, err := os.Stat(cfgPath); err == nil {
 			return true
 		}
-		if info, err := os.Stat(filepath.Dir(cfgPath)); err == nil && info.IsDir() {
-			return true
+		// ~/.cursor is shared with Cursor IDE; only treat Cursor CLI as installed
+		// when cli-config.json or the cursor-agent binary actually exists.
+		if def.ID != "cursor" {
+			if info, err := os.Stat(filepath.Dir(cfgPath)); err == nil && info.IsDir() {
+				return true
+			}
 		}
 	}
 	if def.BinaryName != "" {
-		if _, err := opts.LookPath(def.BinaryName); err == nil {
+		if binPath, err := opts.LookPath(def.BinaryName); err == nil {
+			// Cursor IDE adds a `code` shim (e.g. .../cursor/.../codeBin/code.cmd) to PATH;
+			// don't treat it as VS Code being installed.
+			if def.ID == "vscode" {
+				lower := filepath.ToSlash(strings.ToLower(binPath))
+				if strings.Contains(lower, "/cursor/") {
+					return false
+				}
+			}
 			return true
 		}
 	}
@@ -321,8 +336,8 @@ func AutoGroupMembers(store *profile.Store, agentID, rawModel string) []profile.
 	})
 
 	limit := len(candidates)
-	if limit > 8 {
-		limit = 8
+	if limit > 5 {
+		limit = 5
 	}
 	members := make([]profile.RoutingGroupMember, 0, limit)
 	for i := 0; i < limit; i++ {
@@ -736,6 +751,9 @@ func inspectAgentConfig(id, cfgPath string, proxyPort int) (connected bool, grou
 		}
 		return connected, groupID, model
 
+	case "dsh":
+		return inspectDshYAML(string(data), proxyPort)
+
 	case "openclaw":
 		doc := readJSONMap(data)
 		agentsMap, _ := doc["agents"].(map[string]any)
@@ -949,6 +967,9 @@ func writeAgentConfig(id, cfgPath, baseRoot, groupModel, groupName string) error
 	case "hermes":
 		return writeHermesYAML(cfgPath, baseV1, groupModel)
 
+	case "dsh":
+		return writeDshYAML(cfgPath, baseV1, groupModel, groupName)
+
 	case "openclaw":
 		return updateJSONFile(cfgPath, func(doc map[string]any) {
 			agentsMap := ensureChildMap(doc, "agents")
@@ -1107,6 +1128,9 @@ func detachAgentConfig(id, cfgPath string) error {
 			out = append(out, line)
 		}
 		return os.WriteFile(cfgPath, []byte(strings.Join(out, "\n")), 0o600)
+	case "dsh":
+		updated := detachDshYAML(string(data))
+		return os.WriteFile(cfgPath, []byte(updated), 0o600)
 	default:
 		// Generic JSON cleanup for remaining agents without backup
 		if strings.HasSuffix(cfgPath, ".json") {
@@ -1274,6 +1298,504 @@ func writeHermesYAML(cfgPath, baseV1, groupModel string) error {
 		content = string(raw) + "\n" + content
 	}
 	return os.WriteFile(cfgPath, []byte(content), 0o600)
+}
+
+func leadingSpaces(line string) int {
+	n := 0
+	for n < len(line) && line[n] == ' ' {
+		n++
+	}
+	return n
+}
+
+func yamlKeyMatch(trimmed, key string) bool {
+	if !strings.HasPrefix(trimmed, key+":") {
+		return false
+	}
+	rest := trimmed[len(key)+1:]
+	return rest == "" || strings.HasPrefix(rest, " ") || strings.HasPrefix(rest, "\t")
+}
+
+// findYAMLKeyBlock locates a mapping key at the direct child level of [start, end).
+// Returns (keyLine, blockEnd, keyIndent, found).
+func findYAMLKeyBlock(lines []string, start, end int, key string) (int, int, int, bool) {
+	siblingIndent := -1
+	keyLine := -1
+	for i := start; i < end; i++ {
+		trimmed := strings.TrimSpace(lines[i])
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		ind := leadingSpaces(lines[i])
+		if siblingIndent < 0 {
+			siblingIndent = ind
+		}
+		if ind < siblingIndent {
+			break
+		}
+		if ind == siblingIndent && yamlKeyMatch(trimmed, key) {
+			keyLine = i
+			break
+		}
+	}
+	if keyLine < 0 {
+		return 0, 0, 0, false
+	}
+	lastNonBlank := keyLine
+	for j := keyLine + 1; j < end; j++ {
+		trimmed := strings.TrimSpace(lines[j])
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		if leadingSpaces(lines[j]) <= siblingIndent {
+			break
+		}
+		lastNonBlank = j
+	}
+	return keyLine, lastNonBlank + 1, siblingIndent, true
+}
+
+func replaceLineRange(lines []string, start, end int, replacement []string) []string {
+	out := make([]string, 0, len(lines)-(end-start)+len(replacement))
+	out = append(out, lines[:start]...)
+	out = append(out, replacement...)
+	out = append(out, lines[end:]...)
+	return out
+}
+
+func dshProviderBlock(indent int, baseV1, groupModel, groupName string) []string {
+	p0 := strings.Repeat(" ", indent)
+	p1 := strings.Repeat(" ", indent+2)
+	p2 := strings.Repeat(" ", indent+4)
+	display := strings.TrimSpace(groupName)
+	if display == "" {
+		display = "clovapi"
+	}
+	return []string{
+		p0 + "clovapi:",
+		p1 + "displayName: " + strconv.Quote(display),
+		p1 + "api: openai-completions",
+		p1 + "baseURL: " + strconv.Quote(baseV1),
+		p1 + "apiKeyEnv: CLOVAPI_API_KEY",
+		p1 + "models:",
+		p2 + "- id: " + strconv.Quote(groupModel),
+	}
+}
+
+func dshHomeDir(opts Options) string {
+	if d := strings.TrimSpace(opts.EnvLookup("DSH_HOME")); d != "" {
+		return d
+	}
+	return filepath.Join(opts.HomeDir, ".dsh")
+}
+
+func dshConfigPath(opts Options) string {
+	home := dshHomeDir(opts)
+	for _, prof := range []string{"desktop", "cli", "web"} {
+		p := filepath.Join(home, "profiles", prof, "cordis.patch.yml")
+		if _, err := os.Stat(p); err == nil {
+			return p
+		}
+	}
+	if entries, err := os.ReadDir(filepath.Join(home, "profiles")); err == nil {
+		for _, e := range entries {
+			if !e.IsDir() {
+				continue
+			}
+			p := filepath.Join(home, "profiles", e.Name(), "cordis.patch.yml")
+			if _, err := os.Stat(p); err == nil {
+				return p
+			}
+		}
+	}
+	homePatch := filepath.Join(home, "cordis.patch.yml")
+	if _, err := os.Stat(homePatch); err == nil {
+		return homePatch
+	}
+	settingsPath := filepath.Join(home, "settings.yaml")
+	if _, err := os.Stat(settingsPath); err == nil {
+		return settingsPath
+	}
+	return homePatch
+}
+
+func dshHomeDirFromConfigPath(cfgPath string) string {
+	dir := filepath.Dir(cfgPath)
+	if filepath.Base(cfgPath) == "cordis.patch.yml" && filepath.Base(filepath.Dir(dir)) == "profiles" {
+		return filepath.Dir(filepath.Dir(dir))
+	}
+	return dir
+}
+
+func findCordisPatchEntry(lines []string, entryID string) (int, int, bool) {
+	start := -1
+	for i, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if leadingSpaces(line) == 0 && strings.HasPrefix(trimmed, "-") {
+			rest := strings.TrimSpace(strings.TrimPrefix(trimmed, "-"))
+			if yamlKeyMatch(rest, "id") {
+				val := strings.Trim(strings.TrimSpace(strings.TrimPrefix(rest, "id:")), `"'`)
+				if val == entryID {
+					start = i
+					break
+				}
+			}
+		}
+	}
+	if start < 0 {
+		return 0, 0, false
+	}
+	lastNonBlank := start
+	for j := start + 1; j < len(lines); j++ {
+		trimmed := strings.TrimSpace(lines[j])
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		if leadingSpaces(lines[j]) == 0 && strings.HasPrefix(trimmed, "-") {
+			break
+		}
+		lastNonBlank = j
+	}
+	return start, lastNonBlank + 1, true
+}
+
+func upsertYAMLChildScalars(lines []string, start, end, indent int, updates map[string]string, order []string) []string {
+	prefix := strings.Repeat(" ", indent)
+	seen := map[string]bool{}
+	out := make([]string, 0, end-start+len(order))
+	for i := start; i < end; i++ {
+		trimmed := strings.TrimSpace(lines[i])
+		if leadingSpaces(lines[i]) == indent {
+			replaced := false
+			for _, k := range order {
+				if yamlKeyMatch(trimmed, k) {
+					out = append(out, prefix+k+": "+updates[k])
+					seen[k] = true
+					replaced = true
+					break
+				}
+			}
+			if replaced {
+				continue
+			}
+		}
+		out = append(out, lines[i])
+	}
+	for _, k := range order {
+		if !seen[k] {
+			out = append(out, prefix+k+": "+updates[k])
+		}
+	}
+	return replaceLineRange(lines, start, end, out)
+}
+
+func inspectDshCordisPatchYAML(text string, proxyPort int) (bool, string, string) {
+	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+	var prov, model, baseURL string
+	if s, e, ok := findCordisPatchEntry(lines, "agent-default-model"); ok {
+		block := strings.Join(lines[s:e], "\n")
+		prov = matchYAMLKey(block, "provider")
+		model = matchYAMLKey(block, "model")
+	}
+	if ls, le, ok := findCordisPatchEntry(lines, "llm-pi-ai"); ok {
+		if cs, ce, _, ok := findYAMLKeyBlock(lines, ls+1, le, "config"); ok {
+			if ps, pe, _, ok := findYAMLKeyBlock(lines, cs+1, ce, "providers"); ok {
+				if ps2, pe2, _, ok := findYAMLKeyBlock(lines, ps+1, pe, "clovapi"); ok {
+					baseURL = matchYAMLKey(strings.Join(lines[ps2:pe2], "\n"), "baseURL")
+				}
+			}
+		}
+	}
+	connected := strings.EqualFold(prov, "clovapi") && isLocalGatewayURL(baseURL, proxyPort)
+	groupID := ""
+	if connected {
+		groupID = extractGroupID(model)
+	}
+	return connected, groupID, model
+}
+
+func updateDshCordisPatchYAML(existing, baseV1, groupModel, groupName string) string {
+	normalized := strings.ReplaceAll(existing, "\r\n", "\n")
+	var lines []string
+	if strings.TrimSpace(normalized) != "" {
+		lines = strings.Split(strings.TrimRight(normalized, "\n"), "\n")
+	}
+	if len(lines) == 1 && strings.TrimSpace(lines[0]) == "[]" {
+		lines = nil
+	}
+
+	if s, e, ok := findCordisPatchEntry(lines, "agent-default-model"); ok {
+		if cs, ce, cInd, ok := findYAMLKeyBlock(lines, s+1, e, "config"); ok {
+			childInd := cInd + 2
+			for i := cs + 1; i < ce; i++ {
+				if t := strings.TrimSpace(lines[i]); t != "" && !strings.HasPrefix(t, "#") {
+					childInd = leadingSpaces(lines[i])
+					break
+				}
+			}
+			lines = upsertYAMLChildScalars(lines, cs+1, ce, childInd, map[string]string{
+				"provider": "clovapi",
+				"model":    strconv.Quote(groupModel),
+			}, []string{"provider", "model"})
+		} else {
+			lines = replaceLineRange(lines, e, e, []string{
+				"  config:",
+				"    provider: clovapi",
+				"    model: " + strconv.Quote(groupModel),
+			})
+		}
+	} else {
+		lines = append(lines,
+			"- id: agent-default-model",
+			`  name: "@deepseek-ai/dsh-agent-default-model"`,
+			"  config:",
+			"    provider: clovapi",
+			"    model: "+strconv.Quote(groupModel),
+		)
+	}
+
+	if ls, le, ok := findCordisPatchEntry(lines, "llm-pi-ai"); ok {
+		if cs, ce, cInd, ok := findYAMLKeyBlock(lines, ls+1, le, "config"); ok {
+			if ps, pe, pInd, ok := findYAMLKeyBlock(lines, cs+1, ce, "providers"); ok {
+				if ks, ke, kInd, ok := findYAMLKeyBlock(lines, ps+1, pe, "clovapi"); ok {
+					lines = replaceLineRange(lines, ks, ke, dshProviderBlock(kInd, baseV1, groupModel, groupName))
+				} else {
+					childInd := pInd + 2
+					for i := ps + 1; i < pe; i++ {
+						if t := strings.TrimSpace(lines[i]); t != "" && !strings.HasPrefix(t, "#") {
+							childInd = leadingSpaces(lines[i])
+							break
+						}
+					}
+					lines = replaceLineRange(lines, pe, pe, dshProviderBlock(childInd, baseV1, groupModel, groupName))
+				}
+			} else {
+				provInd := cInd + 2
+				insert := append([]string{strings.Repeat(" ", provInd) + "providers:"}, dshProviderBlock(provInd+2, baseV1, groupModel, groupName)...)
+				lines = replaceLineRange(lines, ce, ce, insert)
+			}
+		} else {
+			insert := append([]string{"  config:", "    providers:"}, dshProviderBlock(6, baseV1, groupModel, groupName)...)
+			lines = replaceLineRange(lines, le, le, insert)
+		}
+	} else {
+		lines = append(lines,
+			"- id: llm-pi-ai",
+			`  name: "@deepseek-ai/dsh-llm-pi-ai"`,
+			"  config:",
+			"    providers:",
+		)
+		lines = append(lines, dshProviderBlock(6, baseV1, groupModel, groupName)...)
+	}
+
+	return strings.Join(lines, "\n") + "\n"
+}
+
+func detachDshCordisPatchYAML(existing string) string {
+	normalized := strings.ReplaceAll(existing, "\r\n", "\n")
+	if strings.TrimSpace(normalized) == "" {
+		return existing
+	}
+	lines := strings.Split(strings.TrimRight(normalized, "\n"), "\n")
+	if s, e, ok := findCordisPatchEntry(lines, "agent-default-model"); ok {
+		if strings.EqualFold(matchYAMLKey(strings.Join(lines[s:e], "\n"), "provider"), "clovapi") {
+			lines = replaceLineRange(lines, s, e, nil)
+		}
+	}
+	if ls, le, ok := findCordisPatchEntry(lines, "llm-pi-ai"); ok {
+		if cs, ce, _, ok := findYAMLKeyBlock(lines, ls+1, le, "config"); ok {
+			if ps, pe, _, ok := findYAMLKeyBlock(lines, cs+1, ce, "providers"); ok {
+				if ks, ke, _, ok := findYAMLKeyBlock(lines, ps+1, pe, "clovapi"); ok {
+					lines = replaceLineRange(lines, ks, ke, nil)
+				}
+			}
+		}
+	}
+	for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "" {
+		lines = lines[:len(lines)-1]
+	}
+	if len(lines) == 0 {
+		return "[]\n"
+	}
+	return strings.Join(lines, "\n") + "\n"
+}
+
+func inspectDshYAML(text string, proxyPort int) (bool, string, string) {
+	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+	if _, _, ok := findCordisPatchEntry(lines, "agent-default-model"); ok {
+		return inspectDshCordisPatchYAML(text, proxyPort)
+	}
+	if _, _, ok := findCordisPatchEntry(lines, "llm-pi-ai"); ok {
+		return inspectDshCordisPatchYAML(text, proxyPort)
+	}
+	var prov, model, baseURL string
+	if s, e, _, ok := findYAMLKeyBlock(lines, 0, len(lines), "agent-default-model"); ok {
+		block := strings.Join(lines[s:e], "\n")
+		prov = matchYAMLKey(block, "provider")
+		model = matchYAMLKey(block, "model")
+	}
+	if ls, le, _, ok := findYAMLKeyBlock(lines, 0, len(lines), "llm-pi-ai"); ok {
+		if ps, pe, _, ok := findYAMLKeyBlock(lines, ls+1, le, "providers"); ok {
+			if cs, ce, _, ok := findYAMLKeyBlock(lines, ps+1, pe, "clovapi"); ok {
+				baseURL = matchYAMLKey(strings.Join(lines[cs:ce], "\n"), "baseURL")
+			}
+		}
+	}
+	connected := strings.EqualFold(prov, "clovapi") && isLocalGatewayURL(baseURL, proxyPort)
+	groupID := ""
+	if connected {
+		groupID = extractGroupID(model)
+	}
+	return connected, groupID, model
+}
+
+func updateDshSettingsYAML(existing, baseV1, groupModel, groupName string) string {
+	normalized := strings.ReplaceAll(existing, "\r\n", "\n")
+	var lines []string
+	if strings.TrimSpace(normalized) != "" {
+		lines = strings.Split(strings.TrimRight(normalized, "\n"), "\n")
+	}
+
+	defaultBlock := []string{
+		"agent-default-model:",
+		"  provider: clovapi",
+		"  model: " + strconv.Quote(groupModel),
+	}
+	if s, e, _, ok := findYAMLKeyBlock(lines, 0, len(lines), "agent-default-model"); ok {
+		lines = replaceLineRange(lines, s, e, defaultBlock)
+	} else {
+		if len(lines) > 0 {
+			lines = append(lines, "")
+		}
+		lines = append(lines, defaultBlock...)
+	}
+
+	if ls, le, lInd, ok := findYAMLKeyBlock(lines, 0, len(lines), "llm-pi-ai"); ok {
+		if ps, pe, pInd, ok := findYAMLKeyBlock(lines, ls+1, le, "providers"); ok {
+			if cs, ce, cInd, ok := findYAMLKeyBlock(lines, ps+1, pe, "clovapi"); ok {
+				lines = replaceLineRange(lines, cs, ce, dshProviderBlock(cInd, baseV1, groupModel, groupName))
+			} else {
+				childIndent := pInd + 2
+				for i := ps + 1; i < pe; i++ {
+					if strings.TrimSpace(lines[i]) != "" && !strings.HasPrefix(strings.TrimSpace(lines[i]), "#") {
+						childIndent = leadingSpaces(lines[i])
+						break
+					}
+				}
+				lines = replaceLineRange(lines, pe, pe, dshProviderBlock(childIndent, baseV1, groupModel, groupName))
+			}
+		} else {
+			provIndent := lInd + 2
+			for i := ls + 1; i < le; i++ {
+				if strings.TrimSpace(lines[i]) != "" && !strings.HasPrefix(strings.TrimSpace(lines[i]), "#") {
+					provIndent = leadingSpaces(lines[i])
+					break
+				}
+			}
+			insert := append([]string{strings.Repeat(" ", provIndent) + "providers:"}, dshProviderBlock(provIndent+2, baseV1, groupModel, groupName)...)
+			lines = replaceLineRange(lines, le, le, insert)
+		}
+	} else {
+		if len(lines) > 0 {
+			lines = append(lines, "")
+		}
+		lines = append(lines, "llm-pi-ai:", "  providers:")
+		lines = append(lines, dshProviderBlock(4, baseV1, groupModel, groupName)...)
+	}
+
+	return strings.Join(lines, "\n") + "\n"
+}
+
+func detachDshYAML(existing string) string {
+	normalized := strings.ReplaceAll(existing, "\r\n", "\n")
+	if strings.TrimSpace(normalized) == "" {
+		return existing
+	}
+	lines := strings.Split(strings.TrimRight(normalized, "\n"), "\n")
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		if leadingSpaces(line) == 0 && strings.HasPrefix(trimmed, "-") {
+			return detachDshCordisPatchYAML(existing)
+		}
+		break
+	}
+	if s, e, _, ok := findYAMLKeyBlock(lines, 0, len(lines), "agent-default-model"); ok {
+		if strings.EqualFold(matchYAMLKey(strings.Join(lines[s:e], "\n"), "provider"), "clovapi") {
+			lines = replaceLineRange(lines, s, e, nil)
+		}
+	}
+	if ls, le, _, ok := findYAMLKeyBlock(lines, 0, len(lines), "llm-pi-ai"); ok {
+		if ps, pe, _, ok := findYAMLKeyBlock(lines, ls+1, le, "providers"); ok {
+			if cs, ce, _, ok := findYAMLKeyBlock(lines, ps+1, pe, "clovapi"); ok {
+				lines = replaceLineRange(lines, cs, ce, nil)
+			}
+		}
+	}
+	for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "" {
+		lines = lines[:len(lines)-1]
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	return strings.Join(lines, "\n") + "\n"
+}
+
+func ensureDshCredential(credPath string) error {
+	existing := ""
+	if raw, err := os.ReadFile(credPath); err == nil {
+		existing = string(raw)
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	normalized := strings.ReplaceAll(existing, "\r\n", "\n")
+	if strings.TrimSpace(normalized) == "" {
+		return os.WriteFile(credPath, []byte("version: 1\n\nrefs:\n  CLOVAPI_API_KEY: clovapi\n"), 0o600)
+	}
+	lines := strings.Split(strings.TrimRight(normalized, "\n"), "\n")
+	if rs, re, rInd, ok := findYAMLKeyBlock(lines, 0, len(lines), "refs"); ok {
+		if matchYAMLKey(strings.Join(lines[rs:re], "\n"), "CLOVAPI_API_KEY") != "" {
+			return nil
+		}
+		childInd := rInd + 2
+		for i := rs + 1; i < re; i++ {
+			if t := strings.TrimSpace(lines[i]); t != "" && !strings.HasPrefix(t, "#") {
+				childInd = leadingSpaces(lines[i])
+				break
+			}
+		}
+		lines = replaceLineRange(lines, re, re, []string{strings.Repeat(" ", childInd) + "CLOVAPI_API_KEY: clovapi"})
+		return os.WriteFile(credPath, []byte(strings.Join(lines, "\n")+"\n"), 0o600)
+	}
+	if vs, _, _, ok := findYAMLKeyBlock(lines, 0, len(lines), "version"); ok {
+		lines = replaceLineRange(lines, vs+1, vs+1, []string{"refs:", "  CLOVAPI_API_KEY: clovapi"})
+		return os.WriteFile(credPath, []byte(strings.Join(lines, "\n")+"\n"), 0o600)
+	}
+	// Legacy flat .credentials.yaml
+	if matchYAMLKey(normalized, "CLOVAPI_API_KEY") != "" {
+		return nil
+	}
+	lines = append(lines, "CLOVAPI_API_KEY: clovapi")
+	return os.WriteFile(credPath, []byte(strings.Join(lines, "\n")+"\n"), 0o600)
+}
+
+func writeDshYAML(cfgPath, baseV1, groupModel, groupName string) error {
+	existing := ""
+	if raw, err := os.ReadFile(cfgPath); err == nil {
+		existing = string(raw)
+	}
+	var updated string
+	if strings.HasSuffix(strings.ToLower(cfgPath), "cordis.patch.yml") {
+		updated = updateDshCordisPatchYAML(existing, baseV1, groupModel, groupName)
+	} else {
+		updated = updateDshSettingsYAML(existing, baseV1, groupModel, groupName)
+	}
+	if err := os.WriteFile(cfgPath, []byte(updated), 0o600); err != nil {
+		return err
+	}
+	return ensureDshCredential(filepath.Join(dshHomeDirFromConfigPath(cfgPath), ".credentials.yaml"))
 }
 
 func matchYAMLKey(text, key string) string {

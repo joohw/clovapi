@@ -29,10 +29,28 @@ builds:
       - -X github.com/clovapi/switcher/internal/buildinfo.Commit={{.Commit}}
       - -X github.com/clovapi/switcher/internal/buildinfo.Date={{.Date}}
 
+  - id: clovapi-tray
+    main: ./cmd
+    binary: clovapi-tray
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w
+      - -H=windowsgui
+      - -X github.com/clovapi/switcher/internal/buildinfo.Version={{.Version}}
+      - -X github.com/clovapi/switcher/internal/buildinfo.Commit={{.Commit}}
+      - -X github.com/clovapi/switcher/internal/buildinfo.Date={{.Date}}
+
 archives:
   - id: default
     builds:
       - clovapi
+      - clovapi-tray
     name_template: "clovapi_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     format_overrides:
       - goos: windows

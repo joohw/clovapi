@@ -3,6 +3,8 @@ export {};
 export type ManagementAPI = {
   which(command: string): Promise<{ ok?: boolean; exists?: boolean; path?: string; error?: string }>;
   authStatus(): Promise<{ ok?: boolean; items?: SubscriptionItem[]; error?: string }>;
+  updateStatus(force?: boolean): Promise<UpdateStatusResult>;
+  updateApply(): Promise<UpdateApplyResult>;
   authLogin(
     payload: string | { provider: string; credentialRef?: string },
   ): Promise<{ ok?: boolean; cancelled?: boolean; error?: string }>;
@@ -13,14 +15,8 @@ export type ManagementAPI = {
   proxyStart(port?: number, host?: string): Promise<ProxyStatusResult>;
   proxyConfigSave(payload: ProxyConfig): Promise<{ ok?: boolean; proxy?: ProxyConfig; error?: string }>;
   proxyStop(options?: { suppressAutostart?: boolean }): Promise<{ ok?: boolean; error?: string }>;
-  proxyLogsList(payload?: {
-    scope?: "calls" | "system" | "all";
-    limit?: number;
-    offset?: number;
-    apiKey?: string;
-    apiKeyUnidentified?: boolean;
-  }): Promise<ProxyLogsResult>;
-  proxyLogsClear(scope?: "calls" | "system" | "all"): Promise<ProxyLogsResult>;
+  proxyLogsList(payload?: { limit?: number }): Promise<ProxyLogsResult>;
+  proxyLogsClear(): Promise<ProxyLogsResult>;
   profilesLoad(): Promise<ProfilesLoadResult>;
   profilesSave(payload: {
     profiles: Vendor[];
@@ -59,11 +55,6 @@ export type ProxyBridge = {
   stop(options?: { suppressAutostart?: boolean }): Promise<{ ok?: boolean; error?: string }>;
 };
 
-export type ProxyLogsBridge = {
-  list(payload?: { limit?: number; offset?: number }): Promise<ProxyLogsResult>;
-  clear(scope?: "calls" | "system" | "all"): Promise<ProxyLogsResult>;
-};
-
 export type ProxyConfig = {
   enabled?: boolean;
   host?: string;
@@ -85,72 +76,7 @@ export type ProxyStatusResult = {
   config?: ProxyConfig;
 };
 
-export type ProxyLogEntry = {
-  id: string;
-  startedAt: string;
-  completedAt: string;
-  durationMs: number;
-  status?: number;
-  apiKey?: ProxyLogAPIKeySummary;
-  route?: ProxyLogRoute;
-  request: {
-    method: string;
-    url: string;
-    proto?: string;
-    headers: Record<string, string>;
-    body: string;
-  };
-  upstream: {
-    method: string;
-    url: string;
-    requestHeaders?: Record<string, string>;
-    status: number;
-    headers: Record<string, string>;
-    body: string;
-  };
-  tokenUsage?: {
-    inputTokens?: number;
-    outputTokens?: number;
-    totalTokens?: number;
-    cacheReadTokens?: number;
-    cacheCreationTokens?: number;
-    reasoningTokens?: number;
-  };
-  toolCallCount?: number;
-  errorKind?: string;
-  error?: string;
-};
-
-export type ProxyLogRoute = {
-  backendId?: string;
-  sourceType?: string;
-  sourceId?: string;
-  sourceLabel?: string;
-  providerId?: string;
-  requestedModel?: string;
-  upstreamModel?: string;
-  attemptCount?: number;
-  attemptBackends?: string[];
-};
-
-export type ProxyLogAPIKeySummary = {
-  label?: string;
-  fingerprint?: string;
-};
-
-export type ProxyLogAPIKeyAggregate = {
-  apiKey?: ProxyLogAPIKeySummary;
-  count: number;
-  inputTokens?: number;
-  outputTokens?: number;
-  totalTokens?: number;
-  toolCallCount?: number;
-  errorCount?: number;
-  lastStartedAt?: string;
-  unidentified?: boolean;
-};
-
-export type ProxySystemLogEntry = {
+export type LogEntry = {
   id: string;
   at: string;
   stream: string;
@@ -160,14 +86,7 @@ export type ProxySystemLogEntry = {
 export type ProxyLogsResult = {
   ok?: boolean;
   error?: string;
-  requests?: ProxyLogEntry[];
-  system?: ProxySystemLogEntry[];
-  apiKeyAggregates?: ProxyLogAPIKeyAggregate[];
-  callLogPage?: {
-    limit?: number;
-    offset?: number;
-    hasMore?: boolean;
-  };
+  entries?: LogEntry[];
 };
 
 export type ProfilesLoadResult = {
@@ -433,6 +352,14 @@ export type VendorUsageCacheResult = {
   error?: string;
 };
 
+export type APIAccount = {
+  id: string;
+  label?: string;
+  baseUrl?: string;
+  apiKey: string;
+  outboundProxy?: string;
+};
+
 /** 供应商：远程 API（api）、本地 Ollama（local）、官方订阅（subscription） */
 export type Vendor = {
   name: string;
@@ -443,6 +370,7 @@ export type Vendor = {
   apiStyle?: string;
   baseUrl: string;
   apiKey: string;
+  accounts?: APIAccount[];
   usageQuery?: VendorUsageQuery;
   usage?: VendorUsageCacheItem;
   usageSupported?: boolean;
@@ -505,6 +433,28 @@ export type ModelListResult = {
   error?: string;
   gatewayUrl?: string;
   models?: ModelListItem[];
+};
+
+export type UpdateStatusResult = {
+  ok?: boolean;
+  currentVersion?: string;
+  latestVersion?: string;
+  updateAvailable?: boolean;
+  checking?: boolean;
+  updating?: boolean;
+  lastCheckedAt?: string;
+  error?: string;
+};
+
+export type UpdateApplyResult = {
+  ok?: boolean;
+  currentVersion?: string;
+  latestVersion?: string;
+  updated?: boolean;
+  updating?: boolean;
+  upToDate?: boolean;
+  targetPath?: string;
+  error?: string;
 };
 
 export type ModelAdaptersResult = {

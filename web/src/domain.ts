@@ -1,4 +1,4 @@
-import type { ProfilesLoadResult, ProxyStatusResult, RoutingGroup, SubscriptionAccount, Vendor, VendorModel } from './types';
+import type { AgentStatus, APIAccount, Preset, ProfilesLoadResult, ProxyStatusResult, RoutingGroup, SubscriptionAccount, Vendor, VendorModel } from './types';
 
 export type Configuration = ProfilesLoadResult & {
   profiles: Vendor[];
@@ -101,6 +101,118 @@ export function removeAccount(config: Configuration, account: SubscriptionAccoun
   };
 }
 
+export function effectiveAPIAccounts(vendor: Vendor): APIAccount[] {
+  if (vendor.kind !== 'api' || vendor.name === 'Custom API') return [];
+  if (vendor.accounts && vendor.accounts.length > 0) return vendor.accounts;
+  if (vendor.apiKey.trim() || vendor.baseUrl.trim()) {
+    return [{
+      id: 'acc-1',
+      label: '默认账号',
+      baseUrl: vendor.baseUrl,
+      apiKey: vendor.apiKey,
+      outboundProxy: vendor.outboundProxy,
+    }];
+  }
+  return [];
+}
+
+function syncVendorFromAPIAccounts(vendor: Vendor, accounts: APIAccount[]): Vendor {
+  const first = accounts[0];
+  return {
+    ...vendor,
+    accounts,
+    baseUrl: first?.baseUrl?.trim() || vendor.baseUrl,
+    apiKey: first ? first.apiKey : '',
+    outboundProxy: first?.outboundProxy ?? (accounts.length === 0 ? '' : vendor.outboundProxy),
+  };
+}
+
+export function upsertAPIAccount(config: Configuration, vendorName: string, account: APIAccount, originalId?: string): Configuration {
+  const vendor = config.profiles.find(item => item.name === vendorName);
+  if (!vendor) throw new Error('Provider not found');
+  const current = effectiveAPIAccounts(vendor);
+  const nextAcc: APIAccount = {
+    id: account.id.trim() || `acc-${Date.now().toString(36)}`,
+    label: account.label?.trim() || `Account ${current.length + 1}`,
+    baseUrl: account.baseUrl?.trim() || vendor.baseUrl,
+    apiKey: account.apiKey.trim(),
+    outboundProxy: account.outboundProxy?.trim() || '',
+  };
+  const exists = Boolean(originalId && current.some(item => item.id === originalId));
+  const accounts = exists
+    ? current.map(item => (item.id === originalId ? { ...nextAcc, id: originalId! } : item))
+    : [...current, nextAcc];
+  return {
+    ...config,
+    profiles: config.profiles.map(item => (item.name === vendorName ? syncVendorFromAPIAccounts(item, accounts) : item)),
+  };
+}
+
+export function removeAPIAccount(config: Configuration, vendorName: string, accountId: string): Configuration {
+  const vendor = config.profiles.find(item => item.name === vendorName);
+  if (!vendor) return config;
+  const remaining = effectiveAPIAccounts(vendor).filter(item => item.id !== accountId);
+  return {
+    ...config,
+    routeBackends: config.routeBackends.filter(item => !(item.sourceType === 'api' && item.sourceId === accountId)),
+    profiles: config.profiles.map(item => (item.name === vendorName ? syncVendorFromAPIAccounts(item, remaining) : item)),
+  };
+}
+
+export function reorderAPIAccounts(config: Configuration, vendorName: string, from: number, to: number): Configuration {
+  const vendor = config.profiles.find(item => item.name === vendorName);
+  if (!vendor) return config;
+  const accounts = [...effectiveAPIAccounts(vendor)];
+  if (from < 0 || to < 0 || from >= accounts.length || to >= accounts.length || from === to) return config;
+  const [moved] = accounts.splice(from, 1);
+  accounts.splice(to, 0, moved);
+  const pid = providerId(vendor);
+  const order = new Map(accounts.map((item, index) => [item.id, index + 1]));
+  return {
+    ...config,
+    profiles: config.profiles.map(item => (item.name === vendorName ? syncVendorFromAPIAccounts(item, accounts) : item)),
+    routeBackends: config.routeBackends.map(item =>
+      item.providerId === pid && item.sourceType === 'api' && order.has(item.sourceId || '')
+        ? { ...item, priority: order.get(item.sourceId || '')! }
+        : item,
+    ),
+  };
+}
+
+function normalizeURLForPresetMatch(raw: string): string {
+  return raw.trim().toLowerCase().replace(/\/+$/, '');
+}
+
+export function matchVendorPreset(vendor: Vendor, presets: Preset[]): Preset | undefined {
+  const id = providerId(vendor).toLowerCase();
+  const nameLower = vendor.name.trim().toLowerCase();
+  const byIdOrName = presets.find(p => p.id.toLowerCase() === id || p.name.toLowerCase() === nameLower);
+  if (byIdOrName) return byIdOrName;
+  const vendorBase = normalizeURLForPresetMatch(vendor.baseUrl || vendor.accounts?.[0]?.baseUrl || '');
+  if (!vendorBase) return undefined;
+  const byExactBase = presets.find(p => normalizeURLForPresetMatch(p.baseUrl) === vendorBase);
+  if (byExactBase) return byExactBase;
+  try {
+    const vendorHost = new URL(vendorBase).host.toLowerCase();
+    return presets.find(p => {
+      try {
+        return new URL(p.baseUrl).host.toLowerCase() === vendorHost;
+      } catch {
+        return false;
+      }
+    });
+  } catch {
+    return undefined;
+  }
+}
+
+export function maskAPIKey(key?: string): string {
+  const trimmed = (key || '').trim();
+  if (!trimmed) return '';
+  if (trimmed.length <= 8) return `${trimmed.slice(0, 2)}…`;
+  return `${trimmed.slice(0, 4)}…${trimmed.slice(-4)}`;
+}
+
 export function parseProxyAddress(value: string): { host: string; port: number } {
   const url = new URL(value.includes('://') ? value : `http://${value}`);
   if (url.protocol !== 'http:' || url.username || url.password || (url.pathname !== '/' && url.pathname !== '') || url.search || url.hash) throw new Error('Use an HTTP host and port, without a path');
@@ -125,17 +237,6 @@ export function proxyAddresses(status: ProxyStatusResult): { listenAddress: stri
   const port = status.running ? status.port || configuredPort : configuredPort;
   const clientHost = ['0.0.0.0', '::', '::ffff:0.0.0.0'].includes(host.toLowerCase()) ? '127.0.0.1' : host;
   return { listenAddress, baseUrl: `http://${formatAddress(clientHost, port)}` };
-}
-
-export function pretty(value: unknown): string {
-  if (typeof value === 'string') {
-    try { return JSON.stringify(JSON.parse(value), null, 2); } catch { return value || '—'; }
-  }
-  return JSON.stringify(value, null, 2) || '—';
-}
-
-export function compact(value: number | undefined): string {
-  return new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(value || 0);
 }
 
 export function groupSlug(name: string): string {
@@ -186,6 +287,42 @@ export function reorderGroupMember(config: Configuration, groupId: string, from:
       return { ...group, members };
     }),
   };
+}
+
+export const PROVIDER_MODELS_COLLAPSE_LIMIT = 12;
+
+export function sliceProviderModels(
+  models: VendorModel[],
+  expanded: boolean,
+  limit = PROVIDER_MODELS_COLLAPSE_LIMIT,
+): {
+  visibleModels: VendorModel[];
+  hiddenCount: number;
+  hasMore: boolean;
+} {
+  const hasMore = models.length > limit;
+  const visibleModels = expanded || !hasMore ? models : models.slice(0, limit);
+  return {
+    visibleModels,
+    hiddenCount: models.length - visibleModels.length,
+    hasMore,
+  };
+}
+
+export function partitionAgents(agents: AgentStatus[]): {
+  installed: AgentStatus[];
+  uninstalled: AgentStatus[];
+} {
+  const installed: AgentStatus[] = [];
+  const uninstalled: AgentStatus[] = [];
+  for (const agent of agents) {
+    if (agent.installed || agent.connected) {
+      installed.push(agent);
+    } else {
+      uninstalled.push(agent);
+    }
+  }
+  return { installed, uninstalled };
 }
 
 export function pickGroupMember(config: Configuration, groupId: string, memberId: string): Configuration {

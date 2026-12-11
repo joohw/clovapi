@@ -10,7 +10,7 @@ Key capabilities:
 - Exact `provider/model` routing (e.g. `deepseek/deepseek-chat`, `openrouter/anthropic/claude-sonnet-4`) and bare-model priority failover across enabled backends.
 - Cross-protocol bidirectional transcoding across OpenAI Chat, OpenAI Responses, Anthropic Messages, and Google Gemini (including SSE streaming, tool calls, reasoning, and token usage).
 - Local-first privacy: profiles and credentials stay in `~/.config/clovapi/profiles.json` (`%APPDATA%\clovapi\profiles.json` on Windows), with local SQLite call and system logs.
-- Available via Electron desktop app (`Clov API代理`), Go CLI (`clovapi`), and embedded four-tab Web UI (`clovapi serve` on `http://127.0.0.1:27484`: Providers, Call Logs, System Logs, Settings).
+- Available via Electron desktop app (`Clov API Proxy`), Go CLI (`clovapi`), and embedded four-tab Web UI (`clovapi serve` on `http://127.0.0.1:27484`: Providers, Call Logs, System Logs, Settings).
 
 Useful paths:
 

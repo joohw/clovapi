@@ -84,6 +84,32 @@ func (s *Store) FlatProfilesForProviderModel(providerID, modelID string) []Profi
 		if strings.EqualFold(strings.TrimSpace(vendor.Kind), "subscription") && subscriptionProviders[providerID] {
 			continue
 		}
+		if strings.EqualFold(strings.TrimSpace(vendor.Kind), "api") && len(vendor.Accounts) > 0 {
+			for _, acc := range vendor.Accounts {
+				accID := strings.TrimSpace(acc.ID)
+				if accID == "" {
+					continue
+				}
+				accVendor := vendor
+				accVendor.BaseURL = firstNonEmpty(acc.BaseURL, vendor.BaseURL)
+				accVendor.APIKey = firstNonEmpty(acc.APIKey, vendor.APIKey)
+				for i, raw := range vendor.Models {
+					m := NormalizeModelEntry(raw, i)
+					if !modelEntryMatches(m, modelID) && !(strings.EqualFold(modelID, "default") && i == 0) {
+						continue
+					}
+					if p, ok := flattenRouteProfile(s, accVendor, m, providerID, accID); ok {
+						p.RouteSourceLabel = firstNonEmpty(acc.Label, vendor.Name)
+						p.OutboundProxy = firstNonEmpty(acc.OutboundProxy, vendor.OutboundProxy, s.Proxy.OutboundProxy)
+						if enabled, _, _ := routeBackendPreference(s, p.RouteBackendID); !enabled {
+							continue
+						}
+						out = append(out, p)
+					}
+				}
+			}
+			continue
+		}
 		for i, raw := range vendor.Models {
 			m := NormalizeModelEntry(raw, i)
 			if !modelEntryMatches(m, modelID) && !(strings.EqualFold(modelID, "default") && i == 0) {
@@ -199,6 +225,33 @@ func (s *Store) FlatProfilesForUnifiedModel(requested string) (resolvedProviderI
 			continue
 		}
 		if strings.EqualFold(strings.TrimSpace(vendor.Kind), "subscription") && subscriptionProviders[pid] {
+			continue
+		}
+		if strings.EqualFold(strings.TrimSpace(vendor.Kind), "api") && len(vendor.Accounts) > 0 {
+			for _, acc := range vendor.Accounts {
+				accID := strings.TrimSpace(acc.ID)
+				if accID == "" {
+					continue
+				}
+				accVendor := vendor
+				accVendor.BaseURL = firstNonEmpty(acc.BaseURL, vendor.BaseURL)
+				accVendor.APIKey = firstNonEmpty(acc.APIKey, vendor.APIKey)
+				for i, raw := range vendor.Models {
+					m := NormalizeModelEntry(raw, i)
+					if !modelEntryMatches(m, req) {
+						continue
+					}
+					if p, ok := flattenRouteProfile(s, accVendor, m, pid, accID); ok {
+						p.RouteSourceLabel = firstNonEmpty(acc.Label, vendor.Name)
+						p.OutboundProxy = firstNonEmpty(acc.OutboundProxy, vendor.OutboundProxy, s.Proxy.OutboundProxy)
+						if enabled, _, _ := routeBackendPreference(s, p.RouteBackendID); !enabled {
+							continue
+						}
+						seenProviders[pid] = true
+						out = append(out, p)
+					}
+				}
+			}
 			continue
 		}
 		for i, raw := range vendor.Models {

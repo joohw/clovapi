@@ -213,3 +213,54 @@ func TestResolveTargetPathDefaultUsesConfigBin(t *testing.T) {
 		t.Fatalf("got %q want %q", got, want)
 	}
 }
+
+func TestIsNewerVersion(t *testing.T) {
+	cases := []struct {
+		current string
+		latest  string
+		want    bool
+	}{
+		{"0.2.140", "0.2.141", true},
+		{"v0.2.140", "v0.3.0", true},
+		{"dev0.2.140", "0.2.140", false},
+		{"dev0.2.140", "0.2.139", false},
+		{"dev0.2.140", "0.2.141", true},
+		{"0.2.140", "0.2.140", false},
+		{"dev", "0.2.140", true},
+	}
+	for _, tc := range cases {
+		if got := IsNewerVersion(tc.current, tc.latest); got != tc.want {
+			t.Fatalf("IsNewerVersion(%q, %q) = %v, want %v", tc.current, tc.latest, got, tc.want)
+		}
+	}
+}
+
+func TestFetchLatestVersionPrefersNewerGitHubRelease(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/latest.txt":
+			_, _ = w.Write([]byte("v0.2.22\n"))
+		case "/releases/latest":
+			_, _ = w.Write([]byte(`{"tag_name":"v0.2.25"}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	oldR2, oldGH := defaultLatestURL, githubLatestReleaseURL
+	defaultLatestURL = srv.URL + "/latest.txt"
+	githubLatestReleaseURL = srv.URL + "/releases/latest"
+	t.Cleanup(func() {
+		defaultLatestURL = oldR2
+		githubLatestReleaseURL = oldGH
+	})
+
+	tag, err := FetchLatestVersion(context.Background(), srv.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tag != "v0.2.25" {
+		t.Fatalf("FetchLatestVersion() = %q, want v0.2.25", tag)
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/clovapi/switcher/internal/netproxy"
 	"github.com/clovapi/switcher/internal/profile"
 	"github.com/clovapi/switcher/internal/provider"
 	"github.com/clovapi/switcher/internal/proxyresolve"
@@ -217,6 +218,42 @@ func queryStoreUsage(ctx context.Context, store *profile.Store) []UsageSnapshot 
 			explicitSubscriptionProviders[strings.TrimSpace(vendor.SubscriptionProviderID)] {
 			continue
 		}
+		if strings.EqualFold(strings.TrimSpace(vendor.Kind), "api") && len(vendor.Accounts) > 0 {
+			for _, acc := range vendor.Accounts {
+				select {
+				case <-ctx.Done():
+					return out
+				default:
+				}
+				accVendor := vendor
+				if strings.TrimSpace(acc.BaseURL) != "" {
+					accVendor.BaseURL = strings.TrimSpace(acc.BaseURL)
+				}
+				if strings.TrimSpace(acc.APIKey) != "" {
+					accVendor.APIKey = strings.TrimSpace(acc.APIKey)
+				}
+				baseURL, apiKey, templateType, ok := resolveUsageCredentials(accVendor)
+				if !ok {
+					continue
+				}
+				outboundProxy := netproxy.ResolveChoice(acc.OutboundProxy, vendor.OutboundProxy, store.Proxy.OutboundProxy)
+				result := usage.QueryVendorUsageWithProxy(baseURL, apiKey, templateType, outboundProxy)
+				out = append(out, UsageSnapshot{
+					OK:         result.Success,
+					Vendor:     strings.TrimSpace(vendor.Name),
+					VendorKind: "api",
+					ProviderID: profile.ProviderIDFromStoreProfile(vendor),
+					SourceType: "api",
+					SourceID:   strings.TrimSpace(acc.ID),
+					CacheKey:   strings.TrimSpace(vendor.Name) + "::" + strings.TrimSpace(acc.ID),
+					Template:   templateType,
+					Text:       strings.TrimSpace(result.Text),
+					Usage:      result,
+					Error:      result.Error,
+				})
+			}
+			continue
+		}
 		snapshot, ok := queryProfileUsage(vendor)
 		if ok {
 			out = append(out, snapshot)
@@ -318,6 +355,10 @@ func defaultSubscriptionSourceID(providerID, fallback string) string {
 		return profile.DefaultCodexSubscriptionAccountID
 	case provider.ClaudeCodeProviderID:
 		return profile.DefaultClaudeSubscriptionAccountID
+	case provider.GeminiProviderID:
+		return profile.DefaultGeminiSubscriptionAccountID
+	case provider.CopilotProviderID:
+		return profile.DefaultCopilotSubscriptionAccountID
 	default:
 		return strings.TrimSpace(fallback)
 	}

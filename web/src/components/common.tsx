@@ -36,6 +36,7 @@ const exactVendorIcons: Record<string, string> = {
   goose: '/apiicons/goose.svg',
   openclaw: '/apiicons/openclaw.svg',
   hermes: '/apiicons/hermes.svg',
+  dsh: '/apiicons/deepseek-color.svg',
   qoder: '/apiicons/qoder.svg',
   droid: '/apiicons/factory.svg',
   codebuddy: '/apiicons/codebuddy-color.svg',
@@ -94,6 +95,7 @@ const aliasVendorIcons: [string, string][] = [
   ['goose', '/apiicons/goose.svg'],
   ['openclaw', '/apiicons/openclaw.svg'],
   ['hermes', '/apiicons/hermes.svg'],
+  ['dsh', '/apiicons/deepseek-color.svg'],
   ['qoder', '/apiicons/qoder.svg'],
   ['droid', '/apiicons/factory.svg'],
   ['codebuddy', '/apiicons/codebuddy-color.svg'],
@@ -150,12 +152,12 @@ const fullBleedIcons = new Set([
   '/apiicons/geminicli-color.svg',
 ]);
 
-export function ProviderIcon({ id, small = false }: { id: string; small?: boolean }) {
+export function ProviderIcon({ id, small = false, grayscale = false }: { id: string; small?: boolean; grayscale?: boolean }) {
   const src = resolveVendorIcon(id);
   const isColor = src.endsWith('-color.svg');
   const fullBleed = fullBleedIcons.has(src);
   return (
-    <span className={`provider-icon ${small ? 'small' : ''} ${fullBleed ? 'full-bleed' : ''} ${id}`}>
+    <span className={`provider-icon ${small ? 'small' : ''} ${fullBleed ? 'full-bleed' : ''} ${grayscale ? 'grayscale' : ''} ${id}`}>
       {isColor ? (
         <img className="vendor-icon-img" src={src} alt="" aria-hidden="true" />
       ) : (
@@ -176,6 +178,8 @@ export function ProviderName({ id, fallback }: { id: string; fallback?: string }
   return <>{({
     codex: 'Codex',
     'claude-code': 'Claude',
+    'gemini-cli': 'Gemini',
+    copilot: 'Copilot',
     ollama: 'Ollama',
     custom: 'Custom API',
     openai: 'OpenAI',

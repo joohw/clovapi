@@ -73,8 +73,26 @@ func CodexSubscriptionAuthPath() (string, error) {
 	return filepath.Join(d, "codex.json"), nil
 }
 
-// CallLogsDir returns the directory for proxy call logs and system logs.
-func CallLogsDir() (string, error) {
+// GeminiSubscriptionAuthPath returns clovapi's own Gemini OAuth credentials file.
+func GeminiSubscriptionAuthPath() (string, error) {
+	d, err := SubscriptionDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(d, "gemini.json"), nil
+}
+
+// CopilotSubscriptionAuthPath returns clovapi's own GitHub Copilot OAuth credentials file.
+func CopilotSubscriptionAuthPath() (string, error) {
+	d, err := SubscriptionDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(d, "copilot.json"), nil
+}
+
+// LogsDir returns the directory for persisted logs.
+func LogsDir() (string, error) {
 	d, err := Dir()
 	if err != nil {
 		return "", err
@@ -82,31 +100,22 @@ func CallLogsDir() (string, error) {
 	return filepath.Join(d, "logs"), nil
 }
 
-// CallLogsDBPath returns the SQLite database for persisted proxy call logs.
-func CallLogsDBPath() (string, error) {
-	d, err := CallLogsDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(d, "call-logs.sqlite"), nil
-}
-
 // SystemLogsDBPath returns the SQLite database for persisted system logs.
 func SystemLogsDBPath() (string, error) {
-	d, err := CallLogsDir()
+	d, err := LogsDir()
 	if err != nil {
 		return "", err
 	}
 	return filepath.Join(d, "system-logs.sqlite"), nil
 }
 
-// CallLogsPath returns the legacy default JSONL call log file.
-func CallLogsPath() (string, error) {
-	d, err := CallLogsDir()
+// LegacyCallLogsDBPath returns the call log database written by earlier versions.
+func LegacyCallLogsDBPath() (string, error) {
+	d, err := LogsDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(d, "default.jsonl"), nil
+	return filepath.Join(d, "call-logs.sqlite"), nil
 }
 
 // SetDirOverride sets the config directory (tests only). Empty clears.

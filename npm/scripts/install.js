@@ -1,3 +1,4 @@
+const { execFileSync } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -181,6 +182,25 @@ function writeVersionMeta(version) {
   fs.writeFileSync(cliVersionMetaPath(), `${String(version || "").trim()}\n`, { mode: 0o600 });
 }
 
+function installUserService() {
+  if (process.env.CI || process.env.CLOVAPI_SKIP_SERVICE_INSTALL === "1") {
+    return;
+  }
+  const binPath = cliBinPath();
+  if (!fs.existsSync(binPath)) {
+    return;
+  }
+  try {
+    execFileSync(binPath, ["service", "install"], {
+      stdio: "inherit",
+      timeout: 20000,
+      windowsHide: true,
+    });
+  } catch (error) {
+    console.warn(`[clovapi install] skipped background service setup: ${error.message}`);
+  }
+}
+
 async function installLocalVendorIfPresent() {
   const localBinary = vendorBinPath();
   if (!fs.existsSync(localBinary)) {
@@ -191,6 +211,7 @@ async function installLocalVendorIfPresent() {
     writeVersionMeta(pkg.version);
   });
   console.log(`[clovapi install] installed ${cliBinPath()} from local package binary`);
+  installUserService();
   return true;
 }
 
@@ -249,6 +270,10 @@ async function main() {
 
   await withInstallLock(async () => {
     installBinary(extractedBinaryPath, cliBinPath());
+    const extractedTrayPath = path.join(extractDir, "clovapi-tray.exe");
+    if (process.platform === "win32" && fs.existsSync(extractedTrayPath)) {
+      installBinary(extractedTrayPath, path.join(cliBinDir(), "clovapi-tray.exe"));
+    }
     writeVersionMeta(pkg.version);
 
     // Keep a package-local fallback for offline or manually copied npm installs.
@@ -256,6 +281,7 @@ async function main() {
   });
 
   console.log(`[clovapi install] installed ${cliBinPath()}`);
+  installUserService();
 }
 
 main().catch((err) => {

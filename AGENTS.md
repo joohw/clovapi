@@ -28,7 +28,8 @@ client -> unified gateway (/v1/*, /v1beta/*) -> proxyresolve -> protocol bridge 
 - Provider registry & presets: `core/internal/provider/`
 - Protocol bridge: `core/internal/protocol/`
 - Proxy resolve: `core/internal/proxyresolve/`
-- Gateway server & logs: `core/internal/proxy/`
+- Gateway server: `core/internal/proxy/`
+- System logs: `core/internal/syslog/` (proxy requests are not logged)
 
 ## Rules
 

@@ -120,7 +120,7 @@ func isApplicationRoute(path string) bool {
 		return true
 	}
 	switch strings.TrimSuffix(path, "/") {
-	case "/models", "/providers", "/routing", "/agents", "/quick-start", "/call-logs", "/system-logs", "/settings":
+	case "/models", "/providers", "/routing", "/agents", "/quick-start", "/logs", "/call-logs", "/system-logs", "/settings":
 		return true
 	default:
 		return false
@@ -162,6 +162,7 @@ func (s *Server) dispatch(r *http.Request, body []byte) (any, error) {
 		IDs           []string `json:"ids"`
 		Host          string   `json:"host"`
 		Port          int      `json:"port"`
+		Force         bool     `json:"force"`
 	}
 	if err := json.Unmarshal(body, &p); err != nil {
 		return nil, err
@@ -232,6 +233,10 @@ func (s *Server) dispatch(r *http.Request, body []byte) (any, error) {
 		return s.pollLogin(p.ID)
 	case "/api/admin/auth/cancel":
 		return s.cancelLogin(p.Provider)
+	case "/api/admin/update/status":
+		return desktop.GetUpdateStatus(p.Force), nil
+	case "/api/admin/update/apply":
+		return desktop.ApplyUpdate(), nil
 	default:
 		return nil, fmt.Errorf("unknown management endpoint")
 	}

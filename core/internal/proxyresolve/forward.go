@@ -123,7 +123,7 @@ func ResolveUnifiedForwardRoutes(store *profile.Store, requestedModel, ingressAP
 		}
 		src := sourceFromProfile(&flat)
 		suffix := UpstreamPathSuffix(egress, src)
-		if pathHint != "" && egress == apistyle.Gemini {
+		if pathHint != "" && egress == apistyle.Gemini && src != "subscription:gemini-cli" {
 			suffix = pathHint
 		}
 		ctx := IngressContext{

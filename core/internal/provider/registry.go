@@ -13,11 +13,15 @@ import (
 const (
 	ClaudeCodeProviderID = "claude-code"
 	CodexProviderID      = "codex"
+	GeminiProviderID     = "gemini-cli"
+	CopilotProviderID    = "copilot"
 	OllamaProviderID     = "ollama"
 	CustomAPIProviderID  = "custom"
 
 	ClaudeCodeVendorName = "Claude Subscription"
 	CodexVendorName      = "Codex Subscription"
+	GeminiVendorName     = "Gemini Subscription"
+	CopilotVendorName    = "Copilot Subscription"
 	OllamaVendorName     = "Ollama"
 	CustomAPIVendorName  = "Custom API"
 )
@@ -52,6 +56,8 @@ type Ingress struct {
 var registry = []Definition{
 	{ID: ClaudeCodeProviderID, VendorName: ClaudeCodeVendorName, Kind: "subscription", SubscriptionProviderID: ClaudeCodeProviderID},
 	{ID: CodexProviderID, VendorName: CodexVendorName, Kind: "subscription", SubscriptionProviderID: CodexProviderID},
+	{ID: GeminiProviderID, VendorName: GeminiVendorName, Kind: "subscription", SubscriptionProviderID: GeminiProviderID},
+	{ID: CopilotProviderID, VendorName: CopilotVendorName, Kind: "subscription", SubscriptionProviderID: CopilotProviderID},
 	{ID: OllamaProviderID, VendorName: OllamaVendorName, Kind: "local", LocalProvider: OllamaProviderID},
 	{ID: CustomAPIProviderID, VendorName: CustomAPIVendorName, Kind: "api"},
 }

@@ -23,6 +23,8 @@ var subscriptionVendorDefs = []struct {
 }{
 	{SubscriptionProviderID: provider.ClaudeCodeProviderID, Name: provider.ClaudeCodeVendorName},
 	{SubscriptionProviderID: provider.CodexProviderID, Name: provider.CodexVendorName},
+	{SubscriptionProviderID: provider.GeminiProviderID, Name: provider.GeminiVendorName},
+	{SubscriptionProviderID: provider.CopilotProviderID, Name: provider.CopilotVendorName},
 }
 
 // NormalizeAPIStyle maps legacy/desktop style strings to canonical apistyle values.
@@ -96,6 +98,49 @@ func normalizeVendorModels(models []Model) []Model {
 	return out
 }
 
+func normalizeAPIAccounts(accounts []APIAccount, kind, fallbackBaseURL string) []APIAccount {
+	if strings.ToLower(strings.TrimSpace(kind)) != "api" || len(accounts) == 0 {
+		return nil
+	}
+	out := make([]APIAccount, 0, len(accounts))
+	seen := map[string]struct{}{}
+	for i, raw := range accounts {
+		apiKey := strings.TrimSpace(raw.APIKey)
+		baseURL := strings.TrimSpace(raw.BaseURL)
+		if baseURL == "" {
+			baseURL = strings.TrimSpace(fallbackBaseURL)
+		}
+		if apiKey == "" && baseURL == "" {
+			continue
+		}
+		id := strings.TrimSpace(raw.ID)
+		if id == "" {
+			id = fmt.Sprintf("acc-%d", i+1)
+		}
+		key := strings.ToLower(id)
+		if _, ok := seen[key]; ok {
+			id = fmt.Sprintf("%s-%d", id, i+1)
+			key = strings.ToLower(id)
+		}
+		seen[key] = struct{}{}
+		label := strings.TrimSpace(raw.Label)
+		if label == "" {
+			label = fmt.Sprintf("Account %d", len(out)+1)
+		}
+		out = append(out, APIAccount{
+			ID:            id,
+			Label:         label,
+			BaseURL:       baseURL,
+			APIKey:        apiKey,
+			OutboundProxy: strings.TrimSpace(raw.OutboundProxy),
+		})
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
 // NormalizeVendorProfile normalizes one vendor profile from disk or UI input.
 func NormalizeVendorProfile(p Profile, index int) Profile {
 	name := strings.TrimSpace(p.Name)
@@ -105,6 +150,15 @@ func NormalizeVendorProfile(p Profile, index int) Profile {
 	kind := normalizeProfileKind(p.Kind)
 	localProvider := strings.TrimSpace(p.LocalProvider)
 	models := normalizeVendorModels(p.Models)
+	baseURL := strings.TrimSpace(p.BaseURL)
+	apiKey := p.APIKey
+	outboundProxy := strings.TrimSpace(p.OutboundProxy)
+	accounts := normalizeAPIAccounts(p.Accounts, kind, baseURL)
+	if len(accounts) > 0 {
+		baseURL = firstNonEmpty(accounts[0].BaseURL, baseURL)
+		apiKey = firstNonEmpty(accounts[0].APIKey, apiKey)
+		outboundProxy = firstNonEmpty(accounts[0].OutboundProxy, outboundProxy)
+	}
 	apiStyle := NormalizeAPIStyle(string(firstStyle(
 		p.APIStyle,
 		func() apistyle.Style {
@@ -128,11 +182,12 @@ func NormalizeVendorProfile(p Profile, index int) Profile {
 		SubscriptionProviderID: strings.TrimSpace(p.SubscriptionProviderID),
 		ModelAdapter:           normalizeModelAdapter(p.ModelAdapter, kind, localProvider),
 		APIStyle:               apiStyle,
-		BaseURL:                strings.TrimSpace(p.BaseURL),
-		APIKey:                 p.APIKey,
+		BaseURL:                baseURL,
+		APIKey:                 apiKey,
 		Model:                  aggregateModel,
 		Models:                 models,
-		OutboundProxy:          strings.TrimSpace(p.OutboundProxy),
+		Accounts:               accounts,
+		OutboundProxy:          outboundProxy,
 		UsageQuery:             normalizeUsageQuery(p.UsageQuery, kind),
 	}
 }
@@ -173,10 +228,10 @@ func ProviderIDFromStoreProfile(p Profile) string {
 	switch kind {
 	case "subscription":
 		subID := strings.TrimSpace(p.SubscriptionProviderID)
-		if subID == provider.ClaudeCodeProviderID || subID == provider.CodexProviderID {
+		if isKnownSubscriptionProviderID(subID) {
 			return subID
 		}
-		if id := provider.ProviderIDFromVendorName(p.Name); id == provider.ClaudeCodeProviderID || id == provider.CodexProviderID {
+		if id := provider.ProviderIDFromVendorName(p.Name); isKnownSubscriptionProviderID(id) {
 			return id
 		}
 		return ""
@@ -353,11 +408,26 @@ func FindStoreVendorProfile(s *Store, vendorName string) (Profile, bool) {
 	return best, true
 }
 
-func subscriptionDefaultAPIStyle(vendor Profile) apistyle.Style {
-	if strings.TrimSpace(vendor.SubscriptionProviderID) == provider.CodexProviderID {
-		return apistyle.OpenAIResponses
+func isKnownSubscriptionProviderID(id string) bool {
+	switch strings.TrimSpace(id) {
+	case provider.ClaudeCodeProviderID, provider.CodexProviderID, provider.GeminiProviderID, provider.CopilotProviderID:
+		return true
+	default:
+		return false
 	}
-	return apistyle.Claude
+}
+
+func subscriptionDefaultAPIStyle(vendor Profile) apistyle.Style {
+	switch strings.TrimSpace(vendor.SubscriptionProviderID) {
+	case provider.CodexProviderID:
+		return apistyle.OpenAIResponses
+	case provider.GeminiProviderID:
+		return apistyle.Gemini
+	case provider.CopilotProviderID:
+		return apistyle.OpenAIChat
+	default:
+		return apistyle.Claude
+	}
 }
 
 // FindVendorModel resolves a vendor/model pair, including subscription wire fallbacks.

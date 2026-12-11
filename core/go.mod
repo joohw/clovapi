@@ -4,14 +4,17 @@ go 1.25.0
 
 require (
 	github.com/andybalholm/brotli v1.1.1
+	github.com/gogpu/systray v0.1.0
 	github.com/google/uuid v1.6.0
 	github.com/spf13/cobra v1.9.1
-	golang.org/x/sys v0.42.0
+	golang.org/x/sys v0.43.0
 	modernc.org/sqlite v1.50.1
 )
 
 require (
 	github.com/dustin/go-humanize v1.0.1 // indirect
+	github.com/go-webgpu/goffi v0.5.0 // indirect
+	github.com/godbus/dbus/v5 v5.1.0 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
 	github.com/mattn/go-isatty v0.0.20 // indirect
 	github.com/ncruces/go-strftime v1.0.0 // indirect

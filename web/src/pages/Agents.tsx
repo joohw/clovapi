@@ -1,7 +1,8 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronDown, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { checked, useApp } from '../context';
+import { partitionAgents } from '../domain';
 import type { AgentStatus } from '../types';
 import { IconButton, PageHeading, ProviderIcon } from '../components/common';
 
@@ -20,7 +21,6 @@ export function Agents() {
   const { config, api, busy, run, refresh, tr } = useApp();
   const [agents, setAgents] = useState<AgentStatus[]>([]);
   const [preferredGroups, setPreferredGroups] = useState<Record<string, string>>(loadPreferredGroups);
-  const [showUninstalled, setShowUninstalled] = useState(false);
 
   const enabledGroups = useMemo(
     () => config.routingGroups.filter(g => g.enabled && g.members.some(m => m.enabled)),
@@ -84,9 +84,79 @@ export function Agents() {
     }
   };
 
-  const detectedAgents = useMemo(() => agents.filter(a => a.installed || a.connected), [agents]);
-  const undetectedAgents = useMemo(() => agents.filter(a => !a.installed && !a.connected), [agents]);
-  const shownAgents = showUninstalled || detectedAgents.length === 0 ? agents : detectedAgents;
+  const { installed: installedAgents, uninstalled: uninstalledAgents } = useMemo(
+    () => partitionAgents(agents),
+    [agents],
+  );
+
+  const renderAgentRow = (agent: AgentStatus) => {
+    const savedPref = preferredGroups[agent.id];
+    const prefExists = Boolean(savedPref && enabledGroups.some(g => g.id === savedPref));
+    const selectedGroup = (agent.groupId && enabledGroups.some(g => g.id === agent.groupId) ? agent.groupId : '')
+      || (prefExists ? savedPref : '')
+      || '';
+    const selectValue = selectedGroup || AUTO_GROUP_SENTINEL;
+    const isBusy = busy.has(`agent:${agent.id}`);
+    const groupObj = enabledGroups.find(g => g.id === (agent.groupId || selectedGroup));
+
+    return (
+      <div className="agent-row" key={agent.id}>
+        <div className="agent-identity">
+          <ProviderIcon id={agent.id} />
+          <div className="agent-meta">
+            <div className="agent-title-line">
+              <strong>{agent.name}</strong>
+            </div>
+            <div className="agent-status-line">
+              <span className={`status-dot ${agent.connected ? 'running' : ''}`} />
+              <span className="muted">
+                {agent.connected
+                  ? tr(
+                      `已接入 · ${groupObj ? groupObj.name : `group/${agent.groupId || selectedGroup}`}`,
+                      `Connected · group/${agent.groupId || selectedGroup}`,
+                    )
+                  : tr('未接入', 'Off')}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div className="agent-actions">
+          <Select
+            disabled={isBusy}
+            value={selectValue}
+            onValueChange={val => handleGroupChange(agent, val)}
+          >
+            <SelectTrigger className="agent-group-select" aria-label={`${agent.name} ${tr('路由组', 'routing group')}`}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent position="popper" align="end">
+              <SelectItem value={AUTO_GROUP_SENTINEL}>
+                {tr(`自动 · group/${agent.id}`, `Auto · group/${agent.id}`)}
+              </SelectItem>
+              {enabledGroups.map(g => (
+                <SelectItem key={g.id} value={g.id}>
+                  {g.name} (group/{g.id})
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={agent.connected}
+            aria-label={`${agent.name} ${agent.connected ? tr('关闭并恢复默认', 'Disable and restore defaults') : tr('开启路由组', 'Enable routing group')}`}
+            className={`switch-toggle ${agent.connected ? 'on' : ''}`}
+            disabled={isBusy}
+            onClick={() => void toggleAgent(agent, !agent.connected, selectedGroup)}
+          >
+            <span className="switch-thumb" />
+          </button>
+        </div>
+      </div>
+    );
+  };
 
   return <>
     <PageHeading
@@ -99,89 +169,22 @@ export function Agents() {
     </PageHeading>
 
     <section className="panel agents-panel">
-      {shownAgents.map(agent => {
-        const savedPref = preferredGroups[agent.id];
-        const prefExists = Boolean(savedPref && enabledGroups.some(g => g.id === savedPref));
-        const selectedGroup = (agent.groupId && enabledGroups.some(g => g.id === agent.groupId) ? agent.groupId : '')
-          || (prefExists ? savedPref : '')
-          || '';
-        const selectValue = selectedGroup || AUTO_GROUP_SENTINEL;
-        const isBusy = busy.has(`agent:${agent.id}`);
-        const groupObj = enabledGroups.find(g => g.id === (agent.groupId || selectedGroup));
+      {installedAgents.map(renderAgentRow)}
 
-        return (
-          <div className="agent-row" key={agent.id}>
-            <div className="agent-identity">
-              <ProviderIcon id={agent.id} />
-              <div className="agent-meta">
-                <div className="agent-title-line">
-                  <strong>{agent.name}</strong>
-                </div>
-                <div className="agent-status-line">
-                  <span className={`status-dot ${agent.connected ? 'running' : ''}`} />
-                  <span className="muted">
-                    {agent.connected
-                      ? tr(
-                          `已接入 · ${groupObj ? groupObj.name : `group/${agent.groupId || selectedGroup}`}`,
-                          `Connected · group/${agent.groupId || selectedGroup}`,
-                        )
-                      : tr('未接入', 'Off')}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="agent-actions">
-              <Select
-                disabled={isBusy}
-                value={selectValue}
-                onValueChange={val => handleGroupChange(agent, val)}
+      {uninstalledAgents.length > 0 && (
+        <div className="agents-uninstalled">
+          <div className="agents-uninstalled-icons">
+            {uninstalledAgents.map(agent => (
+              <span
+                className="agent-uninstalled-item"
+                key={agent.id}
+                title={agent.name}
+                aria-label={`${agent.name} · ${tr('未安装', 'Not installed')}`}
               >
-                <SelectTrigger className="agent-group-select" aria-label={`${agent.name} ${tr('路由组', 'routing group')}`}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent position="popper" align="end">
-                  <SelectItem value={AUTO_GROUP_SENTINEL}>
-                    {tr(`自动 · group/${agent.id}`, `Auto · group/${agent.id}`)}
-                  </SelectItem>
-                  {enabledGroups.map(g => (
-                    <SelectItem key={g.id} value={g.id}>
-                      {g.name} (group/{g.id})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
-              <button
-                type="button"
-                role="switch"
-                aria-checked={agent.connected}
-                aria-label={`${agent.name} ${agent.connected ? tr('关闭并恢复默认', 'Disable and restore defaults') : tr('开启路由组', 'Enable routing group')}`}
-                className={`switch-toggle ${agent.connected ? 'on' : ''}`}
-                disabled={isBusy}
-                onClick={() => void toggleAgent(agent, !agent.connected, selectedGroup)}
-              >
-                <span className="switch-thumb" />
-              </button>
-            </div>
+                <ProviderIcon id={agent.id} grayscale />
+              </span>
+            ))}
           </div>
-        );
-      })}
-
-      {undetectedAgents.length > 0 && detectedAgents.length > 0 && (
-        <div className="agents-footer">
-          <button
-            type="button"
-            className="agents-expand-btn"
-            onClick={() => setShowUninstalled(v => !v)}
-          >
-            <span>
-              {showUninstalled
-                ? tr('收起未检测到的 Agent', 'Hide undetected agents')
-                : tr(`显示其余 ${undetectedAgents.length} 个`, `Show ${undetectedAgents.length} more`)}
-            </span>
-            <ChevronDown size={14} className={showUninstalled ? 'rotate-180' : ''} />
-          </button>
         </div>
       )}
     </section>

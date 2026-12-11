@@ -122,7 +122,7 @@ func TestCodexSubscriptionNonStreamJSON(t *testing.T) {
 							}},
 						}},
 					}
-					server := newTestServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 0})
+					server := NewServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 0})
 					server.ProfileLoader = func() (*profile.Store, error) { return store, nil }
 					ts := httptest.NewServer(server.Server.Handler)
 					defer ts.Close()

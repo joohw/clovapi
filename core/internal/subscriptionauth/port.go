@@ -18,6 +18,8 @@ func oauthCallbackPort(providerID string) (int, error) {
 		return claudeCallbackPort, nil
 	case ProviderCodex:
 		return codexCallbackPort, nil
+	case ProviderGemini, ProviderCopilot:
+		return 0, nil
 	default:
 		return 0, fmt.Errorf("unknown provider: %s", providerID)
 	}

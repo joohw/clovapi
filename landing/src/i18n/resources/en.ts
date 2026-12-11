@@ -63,7 +63,7 @@ const en = {
     downloadWindows: "Download for Windows",
     ctaTitle: "One local gateway for every model API",
     ctaSubtitle:
-      "Download the Clov API代理 desktop app, or run npm i -g @clovapi/cli and clovapi serve for the embedded web UI.",
+      "Download the Clov API Proxy desktop app, or run npm i -g @clovapi/cli and clovapi serve for the embedded web UI.",
     ctaGithub: "View on GitHub",
     apiStyleItems: {
       chatCompletions: {

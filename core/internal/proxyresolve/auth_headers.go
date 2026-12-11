@@ -83,6 +83,14 @@ func UpstreamAuthHeaders(a UpstreamAuth) http.Header {
 		if key != "" {
 			h.Set("Authorization", "Bearer "+key)
 		}
+		if strings.TrimSpace(a.Source) == "subscription:copilot" {
+			h.Set("Copilot-Integration-Id", "vscode-chat")
+			h.Set("Editor-Version", "vscode/1.99.3")
+			h.Set("Editor-Plugin-Version", "copilot-chat/0.26.7")
+			h.Set("User-Agent", "GitHubCopilotChat/0.26.7")
+			h.Set("Openai-Intent", "conversation-panel")
+			return h
+		}
 	}
 
 	if isOpenCode {

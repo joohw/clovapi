@@ -23,7 +23,7 @@ func TestModelsListUsesOpenAIListFormat(t *testing.T) {
 			},
 		}},
 	}
-	s := newTestServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 27483})
+	s := NewServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 27483})
 	s.ProfileLoader = func() (*profile.Store, error) { return store, nil }
 	ts := httptest.NewServer(s.Server.Handler)
 	defer ts.Close()
@@ -71,7 +71,7 @@ func TestAggregateModelsListIncludesEveryConfiguredProvider(t *testing.T) {
 			},
 		},
 	}
-	s := newTestServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 27483})
+	s := NewServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 27483})
 	s.ProfileLoader = func() (*profile.Store, error) { return store, nil }
 	ts := httptest.NewServer(s.Server.Handler)
 	defer ts.Close()

@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -22,7 +24,10 @@ import (
 	"github.com/clovapi/switcher/internal/config"
 )
 
-const defaultLatestURL = "https://downloads.clovapi.com/clovapi/latest.txt"
+var (
+	defaultLatestURL       = "https://downloads.clovapi.com/clovapi/latest.txt"
+	githubLatestReleaseURL = "https://api.github.com/repos/joohw/clovapi/releases/latest"
+)
 
 // Options controls `clovapi update`.
 type Options struct {
@@ -59,13 +64,31 @@ func ResolveTargetPath(execPath string, inPlace bool) (string, error) {
 	return config.CliBinPath()
 }
 
-// FetchLatestVersion reads the release tag from downloads.clovapi.com/latest.txt (e.g. v0.1.11).
+// FetchLatestVersion reads the release tag from downloads.clovapi.com/latest.txt
+// and falls back to / compares against GitHub Releases when using defaults.
 func FetchLatestVersion(ctx context.Context, client *http.Client) (string, error) {
-	url := strings.TrimSpace(os.Getenv("CLOVAPI_CLI_LATEST_URL"))
-	if url == "" {
-		url = defaultLatestURL
+	if override := strings.TrimSpace(os.Getenv("CLOVAPI_CLI_LATEST_URL")); override != "" {
+		return fetchPlainLatestTag(ctx, client, override)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	r2Tag, r2Err := fetchPlainLatestTag(ctx, client, defaultLatestURL)
+	ghTag, ghErr := fetchGitHubLatestTag(ctx, client)
+	switch {
+	case r2Err == nil && ghErr == nil:
+		if IsNewerVersion(r2Tag, ghTag) {
+			return ghTag, nil
+		}
+		return r2Tag, nil
+	case ghErr == nil:
+		return ghTag, nil
+	case r2Err == nil:
+		return r2Tag, nil
+	default:
+		return "", r2Err
+	}
+}
+
+func fetchPlainLatestTag(ctx context.Context, client *http.Client, targetURL string) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
 	if err != nil {
 		return "", err
 	}
@@ -84,6 +107,41 @@ func FetchLatestVersion(ctx context.Context, client *http.Client) (string, error
 	tag := strings.TrimSpace(string(body))
 	if tag == "" {
 		return "", fmt.Errorf("latest version response was empty")
+	}
+	if !strings.HasPrefix(tag, "v") {
+		tag = "v" + tag
+	}
+	return tag, nil
+}
+
+func fetchGitHubLatestTag(ctx context.Context, client *http.Client) (string, error) {
+	target := strings.TrimSpace(githubLatestReleaseURL)
+	if target == "" {
+		return "", fmt.Errorf("github latest release URL disabled")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "clovapi-selfupdate")
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("github latest release: HTTP %d", resp.StatusCode)
+	}
+	var payload struct {
+		TagName string `json:"tag_name"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&payload); err != nil {
+		return "", err
+	}
+	tag := strings.TrimSpace(payload.TagName)
+	if tag == "" {
+		return "", fmt.Errorf("github latest release missing tag_name")
 	}
 	if !strings.HasPrefix(tag, "v") {
 		tag = "v" + tag
@@ -201,6 +259,47 @@ func sameInstalledBinary(target, execPath string) bool {
 	target = filepath.Clean(strings.TrimSpace(target))
 	execPath = filepath.Clean(strings.TrimSpace(execPath))
 	return target != "" && execPath != "" && target == execPath
+}
+
+// IsNewerVersion reports whether latest is strictly newer than current.
+// Leading "v" and "dev" prefixes are stripped before semver comparison.
+func IsNewerVersion(current, latest string) bool {
+	lMaj, lMin, lPat, lOK := parseSemverTuple(latest)
+	if !lOK {
+		return false
+	}
+	cMaj, cMin, cPat, cOK := parseSemverTuple(current)
+	if !cOK {
+		return true
+	}
+	if lMaj != cMaj {
+		return lMaj > cMaj
+	}
+	if lMin != cMin {
+		return lMin > cMin
+	}
+	return lPat > cPat
+}
+
+func parseSemverTuple(raw string) (int, int, int, bool) {
+	s := strings.TrimSpace(raw)
+	s = strings.TrimPrefix(s, "v")
+	s = strings.TrimPrefix(s, "V")
+	s = strings.TrimPrefix(s, "dev")
+	if idx := strings.IndexAny(s, "-+"); idx >= 0 {
+		s = s[:idx]
+	}
+	parts := strings.Split(s, ".")
+	if len(parts) != 3 {
+		return 0, 0, 0, false
+	}
+	maj, err1 := strconv.Atoi(parts[0])
+	min, err2 := strconv.Atoi(parts[1])
+	pat, err3 := strconv.Atoi(parts[2])
+	if err1 != nil || err2 != nil || err3 != nil {
+		return 0, 0, 0, false
+	}
+	return maj, min, pat, true
 }
 
 func writeVersionMeta(version string) error {

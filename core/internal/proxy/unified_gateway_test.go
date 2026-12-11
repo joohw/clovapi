@@ -66,8 +66,6 @@ func TestUnifiedGatewayRoutesByProviderSlugAndNestedModelID(t *testing.T) {
 	}
 
 	srv := NewServer(cfg)
-	t.Cleanup(func() { _ = srv.CallLogs.Close() })
-
 	// 1. Unified /v1/models lists both provider/model IDs including nested slashes.
 	modelsReq := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:27483/v1/models", nil)
 	modelsRec := httptest.NewRecorder()
@@ -165,7 +163,6 @@ func TestUnifiedGatewayCrossProtocolFailover(t *testing.T) {
 	}
 
 	srv := NewServer(cfg)
-	t.Cleanup(func() { _ = srv.CallLogs.Close() })
 	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:27483/v1/chat/completions", bytes.NewBufferString(`{"model":"claude-sonnet-4","messages":[{"role":"user","content":"hi"}]}`))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
@@ -237,8 +234,6 @@ func TestUnifiedGatewaySkipsDisabledRouteBackend(t *testing.T) {
 	}
 
 	srv := NewServer(cfg)
-	t.Cleanup(func() { _ = srv.CallLogs.Close() })
-
 	// 1. /v1/models omits disabled deepseek/shared-model and keeps openrouter/shared-model.
 	mReq := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:27483/v1/models", nil)
 	mRec := httptest.NewRecorder()

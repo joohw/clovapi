@@ -19,6 +19,12 @@ func TierDisplayName(name string) string {
 		return "7天 Opus"
 	case tierSevenDaySonnet:
 		return "7天 Sonnet"
+	case "premium_interactions":
+		return "Premium"
+	case "chat":
+		return "Chat"
+	case "completions":
+		return "Completions"
 	default:
 		return strings.TrimSpace(name)
 	}

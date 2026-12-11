@@ -68,3 +68,39 @@ func TestToolCallRoundTripResponsesIngressUsesIR(t *testing.T) {
 		t.Fatalf("slots = %#v", ir.InputSlots)
 	}
 }
+
+func TestParallelToolCallsRoundTripOpenAIChatToOpenAIChat(t *testing.T) {
+	body := []byte(`{
+		"model":"deepseek-flash",
+		"stream":true,
+		"messages":[
+			{"role":"user","content":"Check two files"},
+			{"role":"assistant","content":"Checking both files.","tool_calls":[
+				{"id":"call_1","type":"function","function":{"name":"read_file","arguments":"{\"path\":\"a.txt\"}"}},
+				{"id":"call_2","type":"function","function":{"name":"read_file","arguments":"{\"path\":\"b.txt\"}"}}
+			]},
+			{"role":"tool","tool_call_id":"call_1","content":"alpha"},
+			{"role":"tool","tool_call_id":"call_2","content":"beta"}
+		]
+	}`)
+	up, _, err := PrepareUpstreamRequest(apistyle.OpenAIChat, apistyle.OpenAIChat, body, PrepareOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(up, &got); err != nil {
+		t.Fatal(err)
+	}
+	msgs, _ := got["messages"].([]any)
+	if len(msgs) != 4 {
+		t.Fatalf("expected 4 messages (user, assistant with 2 tool_calls, tool 1, tool 2), got %d: %s", len(msgs), string(up))
+	}
+	asst, _ := msgs[1].(map[string]any)
+	if asst["role"] != "assistant" || asst["content"] != "Checking both files." {
+		t.Fatalf("unexpected assistant message: %#v", asst)
+	}
+	tcs, _ := asst["tool_calls"].([]any)
+	if len(tcs) != 2 {
+		t.Fatalf("expected 2 parallel tool_calls in one assistant message, got %#v", asst["tool_calls"])
+	}
+}

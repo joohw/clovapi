@@ -9,6 +9,15 @@ const (
 	DefaultProxyPort = 27483
 )
 
+// APIAccount represents one API key / endpoint account under an API vendor.
+type APIAccount struct {
+	ID            string `json:"id"`
+	Label         string `json:"label,omitempty"`
+	BaseURL       string `json:"base_url,omitempty"`
+	APIKey        string `json:"api_key"`
+	OutboundProxy string `json:"outbound_proxy,omitempty"`
+}
+
 // Profile is one saved upstream binding (API surface + endpoint + credentials).
 type Profile struct {
 	Name                   string         `json:"name,omitempty"`
@@ -22,6 +31,7 @@ type Profile struct {
 	AccountID              string         `json:"account_id,omitempty"` // ChatGPT account id for Codex subscription upstream
 	Model                  string         `json:"model,omitempty"`      // required for new profiles; used for probes and proxy defaults
 	Models                 []Model        `json:"models,omitempty"`
+	Accounts               []APIAccount   `json:"accounts,omitempty"`
 	OutboundProxy          string         `json:"outbound_proxy,omitempty"`
 	UsageQuery             *UsageQuery    `json:"usage_query,omitempty"`
 	RouteBackendID         string         `json:"-"`

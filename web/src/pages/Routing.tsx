@@ -54,7 +54,7 @@ export function Routing() {
   };
 
   const createQuickSampleGroup = () => run('save-group', async () => {
-    const members: RoutingGroupMember[] = availableModels.slice(0, 4).map(m => ({
+    const members: RoutingGroupMember[] = availableModels.slice(0, 5).map(m => ({
       id: `${m.providerId}/${m.modelId}`,
       providerId: m.providerId,
       modelId: m.modelId,

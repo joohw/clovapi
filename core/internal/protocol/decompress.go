@@ -90,9 +90,8 @@ func WrapStreamingPlaintextReader(contentEncoding string, body io.ReadCloser) (p
 
 // limitStreamingReader bounds the total number of decompressed bytes read from a
 // streaming compressed body. Without this, a malicious or buggy upstream can
-// stream a compression bomb through the SSE transcoder (and the call-log
-// capture buffer), exhausting memory/CPU. The cap is far larger than any
-// legitimate single model response.
+// stream a compression bomb through the SSE transcoder, exhausting memory/CPU.
+// The cap is far larger than any legitimate single model response.
 func limitStreamingReader(r io.Reader) io.Reader {
 	return io.LimitReader(r, MaxStreamingWireBytes)
 }

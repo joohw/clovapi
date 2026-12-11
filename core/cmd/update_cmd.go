@@ -11,6 +11,7 @@ import (
 	"github.com/clovapi/switcher/internal/buildinfo"
 	"github.com/clovapi/switcher/internal/config"
 	"github.com/clovapi/switcher/internal/selfupdate"
+	"github.com/clovapi/switcher/internal/service"
 )
 
 func cmdVersion() *cobra.Command {
@@ -90,6 +91,12 @@ func cmdUpdate() *cobra.Command {
 			}
 			fmt.Printf("updated clovapi to %s\n", res.LatestVersion)
 			fmt.Printf("installed: %s\n", res.TargetPath)
+			if st, stErr := service.QueryStatus(service.DefaultManagePort); stErr == nil && st.Installed {
+				if _, instErr := service.Install(service.InstallOptions{BinaryPath: res.TargetPath, ManagePort: service.DefaultManagePort}); instErr == nil {
+					fmt.Println("restarted background service with the updated binary")
+					return nil
+				}
+			}
 			fmt.Println("restart the desktop app or proxy process to pick up the new binary")
 			return nil
 		},

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeConfiguration, saveModel, reorderAccounts, removeAccount, parseProxyAddress, proxyAddresses, providerSlug, providerId, upsertVendor, removeVendor, saveRoutingGroup, reorderGroupMember, pickGroupMember, removeRoutingGroup } from '../src/domain.ts';
+import { normalizeConfiguration, saveModel, reorderAccounts, removeAccount, parseProxyAddress, proxyAddresses, providerSlug, providerId, upsertVendor, removeVendor, saveRoutingGroup, reorderGroupMember, pickGroupMember, removeRoutingGroup, partitionAgents, sliceProviderModels, effectiveAPIAccounts, upsertAPIAccount, reorderAPIAccounts, removeAPIAccount, matchVendorPreset, maskAPIKey } from '../src/domain.ts';
 
 const model = { id: 'stable', label: 'Model', model: 'upstream', apiStyle: 'chat', apiKey: 'preserved-key', baseUrl: 'https://example.com/v1' };
 function configuration() {
@@ -121,5 +121,105 @@ test('routing group CRUD, member reordering, and manual pick work cleanly', () =
   assert.equal(cfg.routingGroups[0].pick, 'claude-code/claude-sonnet');
   cfg = removeRoutingGroup(cfg, 'coding-pool');
   assert.equal(cfg.routingGroups.length, 0);
+});
+
+test('partitionAgents places installed agents first and keeps all uninstalled agents uncollapsed', () => {
+  const mk = (id, installed, connected = false) => ({
+    id,
+    name: id,
+    installed,
+    configPath: '',
+    connected,
+    hasBackup: false,
+  });
+
+  const list = [
+    mk('u1', false),
+    mk('i1', true),
+    mk('u2', false),
+    mk('i2', true),
+    mk('u3', false),
+    mk('i3', false, true),
+    mk('u4', false),
+    mk('u5', false),
+    mk('u6', false),
+    mk('u7', false),
+    mk('u8', false),
+  ];
+
+  const partitioned = partitionAgents(list);
+  assert.deepEqual(partitioned.installed.map(a => a.id), ['i1', 'i2', 'i3']);
+  assert.deepEqual(partitioned.uninstalled.map(a => a.id), ['u1', 'u2', 'u3', 'u4', 'u5', 'u6', 'u7', 'u8']);
+});
+
+test('sliceProviderModels caps visible models at 12 until expanded', () => {
+  const mkModels = count => Array.from({ length: count }, (_, idx) => ({
+    id: `m-${idx + 1}`,
+    label: `Model ${idx + 1}`,
+    model: `upstream-${idx + 1}`,
+    apiStyle: 'chat',
+  }));
+
+  const twelve = sliceProviderModels(mkModels(12), false);
+  assert.equal(twelve.visibleModels.length, 12);
+  assert.equal(twelve.hasMore, false);
+  assert.equal(twelve.hiddenCount, 0);
+
+  const collapsed = sliceProviderModels(mkModels(18), false);
+  assert.equal(collapsed.visibleModels.length, 12);
+  assert.equal(collapsed.visibleModels[11].id, 'm-12');
+  assert.equal(collapsed.hasMore, true);
+  assert.equal(collapsed.hiddenCount, 6);
+
+  const expanded = sliceProviderModels(mkModels(18), true);
+  assert.equal(expanded.visibleModels.length, 18);
+  assert.equal(expanded.hasMore, true);
+  assert.equal(expanded.hiddenCount, 0);
+});
+
+test('API vendor supports multiple accounts, priority reordering, preset baseUrl matching, and key masking', () => {
+  let cfg = normalizeConfiguration({
+    profiles: [{
+      name: 'deep-seek',
+      kind: 'api',
+      localProvider: '',
+      subscriptionProviderId: '',
+      modelAdapter: 'openai-compatible',
+      baseUrl: 'https://api.deepseek.com/v1',
+      apiKey: 'sk-1111222233334444',
+      outboundProxy: 'direct',
+      models: [{ id: 'deepseek-chat', label: 'DeepSeek Chat', model: 'deepseek-chat', apiStyle: 'chat' }],
+    }],
+    routeBackends: [
+      { id: 'api__acc-1__deep-seek__deepseek-chat', sourceType: 'api', sourceId: 'acc-1', providerId: 'deep-seek', modelId: 'deepseek-chat', upstreamModel: 'deepseek-chat', apiStyle: 'chat', enabled: true, priority: 1, weight: 1 },
+      { id: 'api__acc-2__deep-seek__deepseek-chat', sourceType: 'api', sourceId: 'acc-2', providerId: 'deep-seek', modelId: 'deepseek-chat', upstreamModel: 'deepseek-chat', apiStyle: 'chat', enabled: true, priority: 2, weight: 1 },
+    ],
+  });
+
+  const matched = matchVendorPreset(cfg.profiles[0], [
+    { id: 'deepseek', name: 'DeepSeek', category: 'official', baseUrl: 'https://api.deepseek.com/v1', apiStyle: 'chat' },
+  ]);
+  assert.equal(matched?.category, 'official');
+  assert.equal(matched?.id, 'deepseek');
+  assert.equal(maskAPIKey('sk-1111222233334444'), 'sk-1…4444');
+
+  assert.equal(effectiveAPIAccounts(cfg.profiles[0]).length, 1);
+  cfg = upsertAPIAccount(cfg, 'deep-seek', {
+    id: 'acc-2',
+    label: 'Backup',
+    baseUrl: 'https://api.deepseek.com/v1',
+    apiKey: 'sk-99998888',
+    outboundProxy: 'socks5://127.0.0.1:7891',
+  });
+  assert.equal(cfg.profiles[0].accounts?.length, 2);
+
+  cfg = reorderAPIAccounts(cfg, 'deep-seek', 1, 0);
+  assert.deepEqual(cfg.profiles[0].accounts?.map(a => a.id), ['acc-2', 'acc-1']);
+  assert.equal(cfg.profiles[0].apiKey, 'sk-99998888');
+  assert.deepEqual(cfg.routeBackends.map(b => b.priority), [2, 1]);
+
+  cfg = removeAPIAccount(cfg, 'deep-seek', 'acc-2');
+  assert.deepEqual(cfg.profiles[0].accounts?.map(a => a.id), ['acc-1']);
+  assert.equal(cfg.routeBackends.length, 1);
 });
 

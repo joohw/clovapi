@@ -71,8 +71,6 @@ func TestRoutingGroupPriorityFailoverAndCooldown(t *testing.T) {
 	}
 
 	srv := NewServer(cfg)
-	t.Cleanup(func() { _ = srv.CallLogs.Close() })
-
 	// 1. /v1/models lists group/coding
 	mReq := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:27483/v1/models", nil)
 	mRec := httptest.NewRecorder()
@@ -162,8 +160,6 @@ func TestRoutingGroupRoundRobinRotatesAcrossMembers(t *testing.T) {
 	}
 
 	srv := NewServer(cfg)
-	t.Cleanup(func() { _ = srv.CallLogs.Close() })
-
 	for range 4 {
 		req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:27483/v1/chat/completions", bytes.NewBufferString(`{"model":"group/balanced","messages":[{"role":"user","content":"hi"}]}`))
 		req.Header.Set("Content-Type", "application/json")

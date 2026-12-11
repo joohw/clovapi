@@ -34,7 +34,7 @@ func TestDeclaredSSEForwardsShortFirstEventBeforeUpstreamCompletes(t *testing.T)
 		fmt.Fprint(w, "data: [DONE]\n\n")
 	}))
 	defer upstream.Close()
-	s := newTestServer(profile.ProxyConfig{Host: "127.0.0.1"})
+	s := NewServer(profile.ProxyConfig{Host: "127.0.0.1"})
 	defer s.HTTPClient.CloseIdleConnections()
 	s.ProfileLoader = func() (*profile.Store, error) {
 		return &profile.Store{Version: profile.StoreVersion, List: []profile.Profile{{

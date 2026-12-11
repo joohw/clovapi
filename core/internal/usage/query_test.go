@@ -106,6 +106,12 @@ func TestBalanceUsageTextComesFromRows(t *testing.T) {
 	if got != want {
 		t.Fatalf("formatBalanceUsageText() = %q want %q", got, want)
 	}
+
+	dsRemaining := 568.13
+	dsGot := formatBalanceUsageText([]Data{{Remaining: &dsRemaining, Unit: "CNY"}})
+	if dsGot != "568.13 CNY" {
+		t.Fatalf("formatBalanceUsageText() for DeepSeek = %q want 568.13 CNY", dsGot)
+	}
 }
 
 func TestWindowSecondsToTierName(t *testing.T) {

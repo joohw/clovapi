@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { Check, Copy, LoaderCircle, X, Inbox } from 'lucide-react';
 import { useApp } from '../context';
 import { Button as ShadcnButton } from '@/components/ui/button';
@@ -16,62 +16,126 @@ export function CopyButton({ value, label }: { value: string; label?: string }) 
 }
 
 const exactVendorIcons: Record<string, string> = {
-  codex: '/apiicons/chatgpt.svg',
-  'claude-code': '/apiicons/anthropic.svg',
+  codex: '/apiicons/codex-color.svg',
+  'claude-code': '/apiicons/claudecode-color.svg',
+  'claude-desktop': '/apiicons/claude-color.svg',
+  claude: '/apiicons/claude-color.svg',
+  antigravity: '/apiicons/antigravity-color.svg',
+  'gemini-cli': '/apiicons/gemini-color.svg',
+  gemini: '/apiicons/gemini-color.svg',
+  opencode: '/apiicons/opencode-mark.svg',
+  'opencode-go': '/apiicons/opencode-mark.svg',
+  'opencode-zen': '/apiicons/opencode-mark.svg',
+  cursor: '/apiicons/cursor.svg',
+  zed: '/apiicons/zed.svg',
+  vscode: '/apiicons/vscode.svg',
+  copilot: '/apiicons/githubcopilot.svg',
+  cline: '/apiicons/cline.svg',
+  kilocode: '/apiicons/kilocode.svg',
+  roocode: '/apiicons/roocode.svg',
+  goose: '/apiicons/goose.svg',
+  openclaw: '/apiicons/openclaw.svg',
+  hermes: '/apiicons/hermes.svg',
+  dsh: '/apiicons/deepseek-color.svg',
+  qoder: '/apiicons/qoder.svg',
+  droid: '/apiicons/factory.svg',
+  codebuddy: '/apiicons/codebuddy-color.svg',
+  nanobot: '/apiicons/nanobot-color.svg',
+  pi: '/apiicons/pi.svg',
+  cherrystudio: '/apiicons/cherrystudio-color.svg',
+  'qwen-code': '/apiicons/qwen-color.svg',
   ollama: '/apiicons/ollama.svg',
   custom: '/apiicons/custom-api.svg',
   openai: '/apiicons/openai.svg',
   anthropic: '/apiicons/anthropic.svg',
-  gemini: '/apiicons/google.svg',
-  deepseek: '/apiicons/deepseek.svg',
-  kimi: '/apiicons/moonshotai.svg',
-  glm: '/apiicons/zhipuai.svg',
-  ark: '/apiicons/bytedance-seed.svg',
-  qwen: '/apiicons/alibaba.svg',
+  deepseek: '/apiicons/deepseek-color.svg',
+  'deep-seek': '/apiicons/deepseek-color.svg',
+  kimi: '/apiicons/kimi.svg',
+  'kimi-code': '/apiicons/kimi.svg',
+  glm: '/apiicons/zhipu-color.svg',
+  'glm-coding': '/apiicons/zhipu-color.svg',
+  ark: '/apiicons/volcengine-color.svg',
+  'ark-coding': '/apiicons/volcengine-color.svg',
+  qwen: '/apiicons/qwen-color.svg',
+  'bailian-plan': '/apiicons/qwen-color.svg',
   openrouter: '/apiicons/openrouter.svg',
-  siliconflow: '/apiicons/siliconflow.svg',
+  siliconflow: '/apiicons/siliconcloud-color.svg',
   groq: '/apiicons/groq.svg',
   xai: '/apiicons/xai.svg',
+  minimax: '/apiicons/minimax-color.svg',
+  'minimax-code': '/apiicons/minimax-color.svg',
+  mistral: '/apiicons/mistral-color.svg',
+  stepfun: '/apiicons/stepfun-color.svg',
+  together: '/apiicons/together-color.svg',
+  fireworks: '/apiicons/fireworks-color.svg',
+  nvidia: '/apiicons/nvidia-color.svg',
+  modelscope: '/apiicons/modelscope-color.svg',
 };
 
 const aliasVendorIcons: [string, string][] = [
-  ['codex', '/apiicons/chatgpt.svg'],
-  ['chatgpt', '/apiicons/chatgpt.svg'],
-  ['claude', '/apiicons/anthropic.svg'],
+  ['claude-code', '/apiicons/claudecode-color.svg'],
+  ['claude-desktop', '/apiicons/claude-color.svg'],
+  ['claude', '/apiicons/claude-color.svg'],
   ['anthropic', '/apiicons/anthropic.svg'],
+  ['codex', '/apiicons/codex-color.svg'],
+  ['chatgpt', '/apiicons/openai.svg'],
   ['openai', '/apiicons/openai.svg'],
-  ['gemini', '/apiicons/google.svg'],
-  ['google', '/apiicons/google.svg'],
-  ['deepseek', '/apiicons/deepseek.svg'],
-  ['kimi', '/apiicons/moonshotai.svg'],
-  ['moonshot', '/apiicons/moonshotai.svg'],
-  ['zhipu', '/apiicons/zhipuai.svg'],
-  ['glm', '/apiicons/zhipuai.svg'],
-  ['volcengine', '/apiicons/bytedance-seed.svg'],
-  ['bytedance', '/apiicons/bytedance-seed.svg'],
-  ['doubao', '/apiicons/bytedance-seed.svg'],
-  ['ark', '/apiicons/bytedance-seed.svg'],
-  ['qwen', '/apiicons/alibaba.svg'],
-  ['dashscope', '/apiicons/alibaba.svg'],
-  ['alibaba', '/apiicons/alibaba.svg'],
+  ['antigravity', '/apiicons/antigravity-color.svg'],
+  ['gemini-cli', '/apiicons/gemini-color.svg'],
+  ['gemini', '/apiicons/gemini-color.svg'],
+  ['google', '/apiicons/gemini-color.svg'],
+  ['opencode', '/apiicons/opencode-mark.svg'],
+  ['cursor', '/apiicons/cursor.svg'],
+  ['zed', '/apiicons/zed.svg'],
+  ['vscode', '/apiicons/vscode.svg'],
+  ['copilot', '/apiicons/githubcopilot.svg'],
+  ['cline', '/apiicons/cline.svg'],
+  ['kilocode', '/apiicons/kilocode.svg'],
+  ['roocode', '/apiicons/roocode.svg'],
+  ['goose', '/apiicons/goose.svg'],
+  ['openclaw', '/apiicons/openclaw.svg'],
+  ['hermes', '/apiicons/hermes.svg'],
+  ['dsh', '/apiicons/deepseek-color.svg'],
+  ['qoder', '/apiicons/qoder.svg'],
+  ['droid', '/apiicons/factory.svg'],
+  ['codebuddy', '/apiicons/codebuddy-color.svg'],
+  ['nanobot', '/apiicons/nanobot-color.svg'],
+  ['cherrystudio', '/apiicons/cherrystudio-color.svg'],
+  ['lm-studio', '/apiicons/lmstudio.svg'],
+  ['lmstudio', '/apiicons/lmstudio.svg'],
+  ['deepseek', '/apiicons/deepseek-color.svg'],
+  ['deep-seek', '/apiicons/deepseek-color.svg'],
+  ['kimi', '/apiicons/kimi.svg'],
+  ['moonshot', '/apiicons/kimi.svg'],
+  ['zhipu', '/apiicons/zhipu-color.svg'],
+  ['glm', '/apiicons/zhipu-color.svg'],
+  ['volcengine', '/apiicons/volcengine-color.svg'],
+  ['bytedance', '/apiicons/volcengine-color.svg'],
+  ['doubao', '/apiicons/volcengine-color.svg'],
+  ['ark', '/apiicons/volcengine-color.svg'],
+  ['qwen', '/apiicons/qwen-color.svg'],
+  ['dashscope', '/apiicons/qwen-color.svg'],
+  ['bailian', '/apiicons/qwen-color.svg'],
+  ['alibaba', '/apiicons/qwen-color.svg'],
   ['openrouter', '/apiicons/openrouter.svg'],
-  ['siliconflow', '/apiicons/siliconflow.svg'],
+  ['siliconflow', '/apiicons/siliconcloud-color.svg'],
   ['groq', '/apiicons/groq.svg'],
   ['xai', '/apiicons/xai.svg'],
   ['grok', '/apiicons/xai.svg'],
   ['ollama', '/apiicons/ollama.svg'],
-  ['mistral', '/apiicons/mistral.svg'],
-  ['nvidia', '/apiicons/nvidia.svg'],
-  ['minimax', '/apiicons/minimax.svg'],
-  ['together', '/apiicons/togetherai.svg'],
-  ['azure', '/apiicons/azure.svg'],
+  ['mistral', '/apiicons/mistral-color.svg'],
+  ['nvidia', '/apiicons/nvidia-color.svg'],
+  ['minimax', '/apiicons/minimax-color.svg'],
+  ['together', '/apiicons/together-color.svg'],
+  ['azure', '/apiicons/azure-color.svg'],
   ['perplexity', '/apiicons/perplexity.svg'],
-  ['fireworks', '/apiicons/fireworks-ai.svg'],
+  ['fireworks', '/apiicons/fireworks-color.svg'],
   ['cerebras', '/apiicons/cerebras.svg'],
-  ['stepfun', '/apiicons/stepfun.svg'],
+  ['stepfun', '/apiicons/stepfun-color.svg'],
+  ['modelscope', '/apiicons/modelscope-color.svg'],
   ['huggingface', '/apiicons/huggingface.svg'],
-  ['baidu', '/apiicons/baidu.svg'],
-  ['qianfan', '/apiicons/baidu.svg'],
+  ['baidu', '/apiicons/baidu-color.svg'],
+  ['qianfan', '/apiicons/baidu-color.svg'],
 ];
 
 export function resolveVendorIcon(id: string): string {
@@ -83,18 +147,29 @@ export function resolveVendorIcon(id: string): string {
   return '/apiicons/custom-api.svg';
 }
 
-export function ProviderIcon({ id, small = false }: { id: string; small?: boolean }) {
+const fullBleedIcons = new Set([
+  '/apiicons/codex-color.svg',
+  '/apiicons/geminicli-color.svg',
+]);
+
+export function ProviderIcon({ id, small = false, grayscale = false }: { id: string; small?: boolean; grayscale?: boolean }) {
   const src = resolveVendorIcon(id);
+  const isColor = src.endsWith('-color.svg');
+  const fullBleed = fullBleedIcons.has(src);
   return (
-    <span className={`provider-icon ${small ? 'small' : ''} ${id}`}>
-      <span
-        className="vendor-icon-glyph"
-        style={{
-          maskImage: `url(${src})`,
-          WebkitMaskImage: `url(${src})`,
-        }}
-        aria-hidden="true"
-      />
+    <span className={`provider-icon ${small ? 'small' : ''} ${fullBleed ? 'full-bleed' : ''} ${grayscale ? 'grayscale' : ''} ${id}`}>
+      {isColor ? (
+        <img className="vendor-icon-img" src={src} alt="" aria-hidden="true" />
+      ) : (
+        <span
+          className="vendor-icon-glyph"
+          style={{
+            maskImage: `url(${src})`,
+            WebkitMaskImage: `url(${src})`,
+          }}
+          aria-hidden="true"
+        />
+      )}
     </span>
   );
 }
@@ -103,6 +178,8 @@ export function ProviderName({ id, fallback }: { id: string; fallback?: string }
   return <>{({
     codex: 'Codex',
     'claude-code': 'Claude',
+    'gemini-cli': 'Gemini',
+    copilot: 'Copilot',
     ollama: 'Ollama',
     custom: 'Custom API',
     openai: 'OpenAI',
@@ -117,6 +194,20 @@ export function ProviderName({ id, fallback }: { id: string; fallback?: string }
     siliconflow: 'SiliconFlow',
     groq: 'Groq',
     xai: 'xAI Grok',
+    minimax: 'MiniMax',
+    'minimax-code': 'MiniMax Code',
+    'opencode-go': 'OpenCode Go',
+    'opencode-zen': 'OpenCode Zen',
+    'kimi-code': 'Kimi Code',
+    'glm-coding': 'GLM Coding Plan',
+    'ark-coding': 'Ark Coding Plan',
+    'bailian-plan': 'Bailian Token Plan',
+    mistral: 'Mistral',
+    stepfun: 'StepFun',
+    together: 'Together AI',
+    fireworks: 'Fireworks',
+    nvidia: 'NVIDIA NIM',
+    modelscope: 'ModelScope',
   } as Record<string, string>)[id] || fallback || id}</>;
 }
 export function Empty({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
@@ -125,13 +216,27 @@ export function Empty({ title, description, action }: { title: string; descripti
 export function PageHeading({ title, description, children }: { title: string; description: string; children?: ReactNode }) {
   return <div className="page-heading"><div><h1>{title}</h1><p>{description}</p></div><div className="actions">{children}</div></div>;
 }
+const DialogContainerContext = createContext<HTMLElement | null>(null);
+
+export function useDialogContainer(): HTMLElement | null {
+  return useContext(DialogContainerContext);
+}
+
 export function Dialog({ title, description, children, onClose, wide = false }: { title: string; description?: string; children: ReactNode; onClose: () => void; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const [container, setContainer] = useState<HTMLDialogElement | null>(null);
   const id = useId();
   const { tr } = useApp();
-  useEffect(() => { const dialog = ref.current!; dialog.showModal(); return () => dialog.close(); }, []);
+  useEffect(() => {
+    const dialog = ref.current!;
+    setContainer(dialog);
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
   return <dialog ref={ref} className={`dialog ${wide ? 'wide' : ''}`} aria-labelledby={id} onCancel={event => { event.preventDefault(); onClose(); }}>
-    <div className="dialog-heading"><div><h2 id={id}>{title}</h2>{description && <p>{description}</p>}</div><IconButton label={tr('关闭', 'Close')} onClick={onClose}><X size={19} /></IconButton></div>{children}
+    <DialogContainerContext.Provider value={container}>
+      <div className="dialog-heading"><div><h2 id={id}>{title}</h2>{description && <p>{description}</p>}</div><IconButton label={tr('关闭', 'Close')} onClick={onClose}><X size={19} /></IconButton></div>{children}
+    </DialogContainerContext.Provider>
   </dialog>;
 }
 export function Confirm({ title, description, onClose, onConfirm, busy }: { title: string; description: string; onClose: () => void; onConfirm: () => void; busy?: boolean }) {

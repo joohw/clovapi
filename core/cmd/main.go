@@ -4,24 +4,51 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/clovapi/switcher/internal/apistyle"
 	"github.com/clovapi/switcher/internal/buildinfo"
 	"github.com/clovapi/switcher/internal/profile"
-	coreproxy "github.com/clovapi/switcher/internal/proxy"
+	"github.com/clovapi/switcher/internal/service"
 	"github.com/clovapi/switcher/internal/syslog"
 	"github.com/clovapi/switcher/internal/testclient"
+	"github.com/clovapi/switcher/internal/tray"
 )
 
 func main() {
+	if len(os.Args) == 1 && strings.HasPrefix(strings.ToLower(filepath.Base(os.Args[0])), "clovapi-tray") {
+		if manageRunning(service.DefaultManagePort) {
+			tray.OpenBrowser(fmt.Sprintf("http://127.0.0.1:%d", service.DefaultManagePort))
+			return
+		}
+		os.Args = []string{os.Args[0], "serve", "--tray"}
+	}
 	if err := newRoot().Execute(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+}
+
+func manageRunning(port int) bool {
+	client := &http.Client{Timeout: 600 * time.Millisecond}
+	req, err := http.NewRequest(http.MethodPost, fmt.Sprintf("http://127.0.0.1:%d/api/admin/info", port), strings.NewReader("{}"))
+	if err != nil {
+		return false
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Clovapi-Admin", "1")
+	resp, err := client.Do(req)
+	if err != nil {
+		return false
+	}
+	_ = resp.Body.Close()
+	return resp.StatusCode == http.StatusOK
 }
 
 func newRoot() *cobra.Command {
@@ -42,7 +69,7 @@ func newRoot() *cobra.Command {
 		},
 	}
 	root.CompletionOptions.DisableDefaultCmd = true
-	root.AddCommand(cmdServe(), cmdProfiles(), cmdProfilesGroup(), cmdSet(), cmdRemove(), cmdProxy(), cmdReset(), cmdAuth(), cmdDesktop(), cmdVersion(), cmdUpdate(), cmdHiddenProxyDaemon())
+	root.AddCommand(cmdServe(), cmdService(), cmdProfiles(), cmdProfilesGroup(), cmdSet(), cmdRemove(), cmdProxy(), cmdReset(), cmdAuth(), cmdDesktop(), cmdVersion(), cmdUpdate(), cmdHiddenProxyDaemon())
 	return root
 }
 
@@ -362,7 +389,7 @@ func cmdProxy() *cobra.Command {
 			return nil
 		},
 	}
-	c.AddCommand(start, stop, status, health, config, cmdProxyLogs(), cmdProxySyslogs())
+	c.AddCommand(start, stop, status, health, config, cmdProxySyslogs())
 	return c
 }
 
@@ -476,154 +503,6 @@ func cmdProxySyslogs() *cobra.Command {
 	}
 
 	c.AddCommand(listCmd, appendCmd, clearCmd, logProfilesCmd)
-	return c
-}
-
-func cmdProxyLogs() *cobra.Command {
-	var limit int
-	var offset int
-	var jsonOut bool
-	var outPath string
-	var yes bool
-
-	c := &cobra.Command{
-		Use:   "logs",
-		Short: "Read and export persisted proxy call logs (SQLite)",
-		Long:  "Call logs are stored in ~/.config/clovapi/logs/call-logs.sqlite.",
-		RunE: func(cmd *cobra.Command, args []string) error {
-			if len(args) > 0 {
-				return fmt.Errorf("unknown logs command: %s", args[0])
-			}
-			return cmd.Help()
-		},
-	}
-
-	pathCmd := &cobra.Command{
-		Use:   "path",
-		Short: "Print the call log SQLite database path",
-		RunE: func(cmd *cobra.Command, args []string) error {
-			p, err := coreproxy.CallLogsDBPath()
-			if err != nil {
-				return err
-			}
-			fmt.Println(p)
-			return nil
-		},
-	}
-
-	listCmd := &cobra.Command{
-		Use:   "list",
-		Short: "List recent call log entries",
-		RunE: func(cmd *cobra.Command, args []string) error {
-			store := coreproxy.NewCallLogStore()
-			defer store.Close()
-			entries := store.ListRecentPage(limit, offset)
-			if jsonOut {
-				data, err := json.MarshalIndent(entries, "", "  ")
-				if err != nil {
-					return err
-				}
-				fmt.Println(string(data))
-				return nil
-			}
-			if len(entries) == 0 {
-				fmt.Println("(no call logs)")
-				return nil
-			}
-			for _, entry := range entries {
-				statusText := "pending"
-				if entry.Upstream.Status != 0 {
-					statusText = fmt.Sprintf("HTTP %d", entry.Upstream.Status)
-				}
-				fmt.Printf("%s  %s  %s %s  %s  %dms\n",
-					entry.ID,
-					entry.StartedAt,
-					entry.Request.Method,
-					entry.Request.URL,
-					statusText,
-					entry.DurationMs,
-				)
-			}
-			return nil
-		},
-	}
-	listCmd.Flags().IntVar(&limit, "limit", 20, "Max entries to show (0 = all)")
-	listCmd.Flags().IntVar(&offset, "offset", 0, "Entries to skip before listing")
-	listCmd.Flags().BoolVar(&jsonOut, "json", false, "Output JSON")
-
-	readCmd := &cobra.Command{
-		Use:   "read <id>",
-		Short: "Print one call log entry as JSON",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			entry, err := coreproxy.FindCallLogEntry(args[0])
-			if err != nil {
-				return err
-			}
-			data, err := json.MarshalIndent(entry, "", "  ")
-			if err != nil {
-				return err
-			}
-			fmt.Println(string(data))
-			return nil
-		},
-	}
-
-	exportCmd := &cobra.Command{
-		Use:   "export",
-		Short: "Export call logs as JSONL",
-		Long:  "Writes all stored entries as JSONL to stdout or --out. Suitable for RL / training pipelines.",
-		RunE: func(cmd *cobra.Command, args []string) error {
-			var out *os.File
-			if strings.TrimSpace(outPath) == "" || outPath == "-" {
-				out = os.Stdout
-			} else {
-				var err error
-				out, err = os.Create(outPath)
-				if err != nil {
-					return err
-				}
-				defer out.Close()
-			}
-			n, err := coreproxy.ExportCallLogs(out)
-			if err != nil {
-				return err
-			}
-			if out != os.Stdout {
-				fmt.Fprintf(os.Stderr, "exported %d entries to %s\n", n, outPath)
-			}
-			return nil
-		},
-	}
-	exportCmd.Flags().StringVar(&outPath, "out", "-", "Output file (- for stdout)")
-
-	clearCmd := &cobra.Command{
-		Use:   "clear",
-		Short: "Clear persisted call logs",
-		RunE: func(cmd *cobra.Command, args []string) error {
-			if !yes {
-				fmt.Print("Clear all persisted call logs? [y/N]: ")
-				reader := bufio.NewReader(os.Stdin)
-				line, err := reader.ReadString('\n')
-				if err != nil {
-					return err
-				}
-				line = strings.TrimSpace(strings.ToLower(line))
-				if line != "y" && line != "yes" {
-					fmt.Println("Aborted.")
-					return nil
-				}
-			}
-			store := coreproxy.NewCallLogStore()
-			defer store.Close()
-			store.Clear()
-			fmt.Println("Call logs cleared.")
-			return nil
-		},
-	}
-	clearCmd.Flags().BoolVarP(&yes, "yes", "y", false, "Skip confirmation prompt")
-
-	c.AddCommand(pathCmd, listCmd, readCmd, exportCmd, clearCmd)
 	return c
 }
 

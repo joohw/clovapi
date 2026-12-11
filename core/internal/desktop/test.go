@@ -108,7 +108,7 @@ func ensureProxyForTest(cfg profile.ProxyConfig) error {
 
 // TestProviderModel probes connectivity via the local proxy ingress URLs.
 // Model tests intentionally hit both Responses and Messages ingress
-// routes so the call log captures the two core protocol paths.
+// routes so both core protocol paths are exercised.
 func TestProviderModel(providerID, modelID string, portOverride int) TestResult {
 	providerID = strings.TrimSpace(providerID)
 	modelID = strings.TrimSpace(modelID)

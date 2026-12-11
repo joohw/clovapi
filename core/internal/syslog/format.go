@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// FormatListLine renders one compact line for CLI list output (similar to call logs).
+// FormatListLine renders one compact line for CLI list output.
 func FormatListLine(entry Entry) string {
 	return fmt.Sprintf(
 		"%s  %s  %s  %s",

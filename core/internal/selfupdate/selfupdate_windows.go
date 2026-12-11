@@ -46,6 +46,9 @@ func installBinary(data []byte, targetPath, execPath, version string) error {
 	if stopper == "" {
 		stopper = targetPath
 	}
+	if !sameInstalledBinary(targetPath, execPath) {
+		stopServiceIfTarget(targetPath)
+	}
 	stopProxyBeforeInstall(stopper)
 
 	if sameInstalledBinary(targetPath, execPath) {
@@ -60,6 +63,28 @@ func installBinary(data []byte, targetPath, execPath, version string) error {
 		return err
 	}
 	return writeVersionMeta(version)
+}
+
+func stopServiceIfTarget(targetPath string) {
+	target := strings.TrimSpace(targetPath)
+	if target == "" {
+		return
+	}
+	script := strings.Join([]string{
+		"$target = " + powerShellLiteral(target),
+		"$hasTask = $false",
+		"try {",
+		"  $q = schtasks /Query /TN ClovAPI /FO LIST /V 2>$null | Out-String",
+		"  $vbs = Join-Path (Split-Path -Parent (Split-Path -Parent $target)) 'service\\clovapi-service.vbs'",
+		"  if ($LASTEXITCODE -eq 0 -and (($q -match [regex]::Escape($target)) -or ((Test-Path -LiteralPath $vbs) -and ((Get-Content -LiteralPath $vbs -Raw) -match [regex]::Escape($target))))) { $hasTask = $true }",
+		"} catch {}",
+		"if ($hasTask) { try { schtasks /End /TN ClovAPI 2>$null | Out-Null } catch {} }",
+		"Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.ExecutablePath -eq $target -and $_.ProcessId -ne $PID } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }",
+	}, "\n")
+	cmd := deferredPowerShellCommand(script)
+	cmd.Stdout = nil
+	cmd.Stderr = nil
+	_ = cmd.Run()
 }
 
 func stopProxyBeforeInstall(cliPath string) {
@@ -195,10 +220,22 @@ func deferredReplaceScript(targetPath, pendingPath, cliPath string, waitPID int,
 		"$pending = " + powerShellLiteral(pendingPath),
 		"$cli = " + powerShellLiteral(cliPath),
 		waitBlock,
+		"$hasTask = $false",
+		"$hadServe = $false",
+		"try {",
+		"  $q = schtasks /Query /TN ClovAPI /FO LIST /V 2>$null | Out-String",
+		"  $vbs = Join-Path (Split-Path -Parent (Split-Path -Parent $target)) 'service\\clovapi-service.vbs'",
+		"  if ($LASTEXITCODE -eq 0 -and (($q -match [regex]::Escape($target)) -or ((Test-Path -LiteralPath $vbs) -and ((Get-Content -LiteralPath $vbs -Raw) -match [regex]::Escape($target))))) { $hasTask = $true }",
+		"} catch {}",
 		"$installed = $false",
 		"for ($i = 0; $i -lt 40; $i++) {",
 		"  try {",
+		"    if ($hasTask) { try { schtasks /End /TN ClovAPI 2>$null | Out-Null } catch {} }",
 		"    if (Test-Path -LiteralPath $cli) { try { & $cli proxy stop 2>$null | Out-Null } catch {} }",
+		"    Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.ExecutablePath -eq $target -and $_.ProcessId -ne $PID } | ForEach-Object {",
+		"      if ($_.CommandLine -like '*serve*') { $hadServe = $true }",
+		"      Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue",
+		"    }",
 		"    Start-Sleep -Milliseconds 300",
 		"    if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Force -ErrorAction Stop }",
 		"    Move-Item -LiteralPath $pending -Destination $target -Force -ErrorAction Stop",
@@ -211,6 +248,11 @@ func deferredReplaceScript(targetPath, pendingPath, cliPath string, waitPID int,
 		"}",
 		"if (-not $installed) { exit 1 }",
 		writeVersion,
+		"if ($hasTask) {",
+		"  try { schtasks /Run /TN ClovAPI 2>$null | Out-Null } catch {}",
+		"} elseif ($hadServe) {",
+		"  try { Start-Process -FilePath $target -ArgumentList @('serve','--tray') -WindowStyle Hidden } catch {}",
+		"}",
 		"exit 0",
 	}, "\n")
 }

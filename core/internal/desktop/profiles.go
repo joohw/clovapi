@@ -4,11 +4,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/clovapi/switcher/internal/apistyle"
-	cfgpkg "github.com/clovapi/switcher/internal/config"
+	"github.com/clovapi/switcher/internal/config"
+	"github.com/clovapi/switcher/internal/discovery"
+	"github.com/clovapi/switcher/internal/netproxy"
 	"github.com/clovapi/switcher/internal/profile"
+	"github.com/clovapi/switcher/internal/usage"
 )
 
 func boolPtr(v bool) *bool {
@@ -24,30 +28,43 @@ type UIModel struct {
 	APIKey   string `json:"apiKey,omitempty"`
 }
 
+type UIAPIAccount struct {
+	ID            string `json:"id"`
+	Label         string `json:"label,omitempty"`
+	BaseURL       string `json:"baseUrl,omitempty"`
+	APIKey        string `json:"apiKey"`
+	OutboundProxy string `json:"outboundProxy,omitempty"`
+}
+
 type UIVendor struct {
-	Name                   string        `json:"name"`
-	Kind                   string        `json:"kind"`
-	LocalProvider          string        `json:"localProvider,omitempty"`
-	SubscriptionProviderID string        `json:"subscriptionProviderId,omitempty"`
-	ModelAdapter           string        `json:"modelAdapter"`
-	APIStyle               string        `json:"apiStyle,omitempty"`
-	BaseURL                string        `json:"baseUrl,omitempty"`
-	APIKey                 string        `json:"apiKey,omitempty"`
-	UsageQuery             *UsageQueryUI `json:"usageQuery,omitempty"`
-	Usage                  any           `json:"usage,omitempty"`
-	Models                 []UIModel     `json:"models"`
+	Name                   string         `json:"name"`
+	Kind                   string         `json:"kind"`
+	LocalProvider          string         `json:"localProvider,omitempty"`
+	SubscriptionProviderID string         `json:"subscriptionProviderId,omitempty"`
+	ModelAdapter           string         `json:"modelAdapter"`
+	APIStyle               string         `json:"apiStyle,omitempty"`
+	BaseURL                string         `json:"baseUrl,omitempty"`
+	APIKey                 string         `json:"apiKey,omitempty"`
+	OutboundProxy          string         `json:"outboundProxy,omitempty"`
+	Accounts               []UIAPIAccount `json:"accounts,omitempty"`
+	UsageQuery             *UsageQueryUI  `json:"usageQuery,omitempty"`
+	Usage                  any            `json:"usage,omitempty"`
+	UsageSupported         bool           `json:"usageSupported,omitempty"`
+	Models                 []UIModel      `json:"models"`
 }
 
 type UISubscriptionAccount struct {
-	ID            string    `json:"id"`
-	ProviderID    string    `json:"providerId"`
-	Label         string    `json:"label"`
-	AccountName   string    `json:"accountName,omitempty"`
-	Email         string    `json:"email,omitempty"`
-	CredentialRef string    `json:"credentialRef"`
-	Status        string    `json:"status,omitempty"`
-	Plan          string    `json:"plan,omitempty"`
-	Models        []UIModel `json:"models,omitempty"`
+	ID               string    `json:"id"`
+	ProviderID       string    `json:"providerId"`
+	Label            string    `json:"label"`
+	AccountName      string    `json:"accountName,omitempty"`
+	Email            string    `json:"email,omitempty"`
+	CredentialRef    string    `json:"credentialRef"`
+	NativeCredential bool      `json:"nativeCredential,omitempty"`
+	Status           string    `json:"status,omitempty"`
+	Plan             string    `json:"plan,omitempty"`
+	OutboundProxy    string    `json:"outboundProxy,omitempty"`
+	Models           []UIModel `json:"models,omitempty"`
 }
 
 type UIRouteBackend struct {
@@ -64,10 +81,29 @@ type UIRouteBackend struct {
 	Weight        int    `json:"weight"`
 }
 
+type UIRoutingGroupMember struct {
+	ID         string `json:"id"`
+	ProviderID string `json:"providerId"`
+	ModelID    string `json:"modelId"`
+	Enabled    bool   `json:"enabled"`
+	Weight     int    `json:"weight,omitempty"`
+}
+
+type UIRoutingGroup struct {
+	ID          string                 `json:"id"`
+	Name        string                 `json:"name"`
+	Description string                 `json:"description,omitempty"`
+	Strategy    string                 `json:"strategy"`
+	Pick        string                 `json:"pick,omitempty"`
+	Enabled     bool                   `json:"enabled"`
+	Members     []UIRoutingGroupMember `json:"members"`
+}
+
 type UIProxyConfig struct {
 	Enabled        bool   `json:"enabled"`
 	Host           string `json:"host"`
 	Port           int    `json:"port"`
+	OutboundProxy  string `json:"outboundProxy,omitempty"`
 	DebugLocalOnly *bool  `json:"debugLocalOnly,omitempty"`
 }
 
@@ -79,6 +115,7 @@ type LoadResult struct {
 	Profiles             []UIVendor              `json:"profiles,omitempty"`
 	SubscriptionAccounts []UISubscriptionAccount `json:"subscriptionAccounts,omitempty"`
 	RouteBackends        []UIRouteBackend        `json:"routeBackends,omitempty"`
+	RoutingGroups        []UIRoutingGroup        `json:"routingGroups,omitempty"`
 	Error                string                  `json:"error,omitempty"`
 }
 
@@ -87,6 +124,7 @@ type SaveInput struct {
 	Proxy                *UIProxyConfig          `json:"proxy"`
 	SubscriptionAccounts []UISubscriptionAccount `json:"subscriptionAccounts,omitempty"`
 	RouteBackends        []UIRouteBackend        `json:"routeBackends,omitempty"`
+	RoutingGroups        []UIRoutingGroup        `json:"routingGroups,omitempty"`
 }
 
 type SaveResult struct {
@@ -97,6 +135,7 @@ type SaveResult struct {
 	Profiles             []UIVendor              `json:"profiles,omitempty"`
 	SubscriptionAccounts []UISubscriptionAccount `json:"subscriptionAccounts,omitempty"`
 	RouteBackends        []UIRouteBackend        `json:"routeBackends,omitempty"`
+	RoutingGroups        []UIRoutingGroup        `json:"routingGroups,omitempty"`
 	Error                string                  `json:"error,omitempty"`
 }
 
@@ -116,6 +155,37 @@ func vendorToUI(p profile.Profile) UIVendor {
 	if adapter == "" {
 		adapter = "openai-compatible"
 	}
+	usageSupported := false
+	if strings.EqualFold(strings.TrimSpace(p.Kind), "api") {
+		if baseURL, _, tmpl, err := resolveVendorCredentials(p); err == nil {
+			usageSupported = usage.SupportsVendorUsage(baseURL, tmpl)
+		}
+		if !usageSupported {
+			tmpl := "auto"
+			if p.UsageQuery != nil && strings.TrimSpace(p.UsageQuery.TemplateType) != "" {
+				tmpl = strings.TrimSpace(p.UsageQuery.TemplateType)
+			}
+			for _, acc := range p.Accounts {
+				if base := strings.TrimSpace(acc.BaseURL); base != "" && usage.SupportsVendorUsage(base, tmpl) {
+					usageSupported = true
+					break
+				}
+			}
+		}
+	}
+	var accounts []UIAPIAccount
+	if len(p.Accounts) > 0 {
+		accounts = make([]UIAPIAccount, 0, len(p.Accounts))
+		for _, a := range p.Accounts {
+			accounts = append(accounts, UIAPIAccount{
+				ID:            a.ID,
+				Label:         a.Label,
+				BaseURL:       a.BaseURL,
+				APIKey:        a.APIKey,
+				OutboundProxy: a.OutboundProxy,
+			})
+		}
+	}
 	return UIVendor{
 		Name:                   p.Name,
 		Kind:                   p.Kind,
@@ -125,7 +195,10 @@ func vendorToUI(p profile.Profile) UIVendor {
 		APIStyle:               string(p.APIStyle),
 		BaseURL:                p.BaseURL,
 		APIKey:                 p.APIKey,
+		OutboundProxy:          p.OutboundProxy,
+		Accounts:               accounts,
 		UsageQuery:             usageQueryToUI(p.UsageQuery),
+		UsageSupported:         usageSupported,
 		Models:                 models,
 	}
 }
@@ -142,6 +215,19 @@ func vendorFromUI(v UIVendor) profile.Profile {
 			APIKey:   m.APIKey,
 		})
 	}
+	var accounts []profile.APIAccount
+	if len(v.Accounts) > 0 {
+		accounts = make([]profile.APIAccount, 0, len(v.Accounts))
+		for _, a := range v.Accounts {
+			accounts = append(accounts, profile.APIAccount{
+				ID:            strings.TrimSpace(a.ID),
+				Label:         strings.TrimSpace(a.Label),
+				BaseURL:       strings.TrimSpace(a.BaseURL),
+				APIKey:        strings.TrimSpace(a.APIKey),
+				OutboundProxy: strings.TrimSpace(a.OutboundProxy),
+			})
+		}
+	}
 	var vendorStyle apistyle.Style
 	if strings.TrimSpace(v.APIStyle) != "" {
 		vendorStyle = profile.NormalizeAPIStyle(v.APIStyle)
@@ -155,6 +241,8 @@ func vendorFromUI(v UIVendor) profile.Profile {
 		APIStyle:               vendorStyle,
 		BaseURL:                v.BaseURL,
 		APIKey:                 v.APIKey,
+		OutboundProxy:          strings.TrimSpace(v.OutboundProxy),
+		Accounts:               accounts,
 		UsageQuery:             usageQueryFromUI(v.UsageQuery),
 		Models:                 models,
 	}, 0)
@@ -178,15 +266,17 @@ func subscriptionAccountToUI(account profile.SubscriptionAccount) UISubscription
 		plan = meta.Plan
 	}
 	return UISubscriptionAccount{
-		ID:            account.ID,
-		ProviderID:    account.ProviderID,
-		Label:         account.Label,
-		AccountName:   meta.AccountName,
-		Email:         meta.Email,
-		CredentialRef: account.CredentialRef,
-		Status:        account.Status,
-		Plan:          plan,
-		Models:        models,
+		ID:               account.ID,
+		ProviderID:       account.ProviderID,
+		Label:            account.Label,
+		AccountName:      meta.AccountName,
+		Email:            meta.Email,
+		CredentialRef:    account.CredentialRef,
+		NativeCredential: isExternalCredentialRef(account.CredentialRef),
+		Status:           account.Status,
+		Plan:             plan,
+		OutboundProxy:    account.OutboundProxy,
+		Models:           models,
 	}
 }
 
@@ -209,6 +299,7 @@ func subscriptionAccountFromUI(input UISubscriptionAccount) profile.Subscription
 		CredentialRef: strings.TrimSpace(input.CredentialRef),
 		Status:        strings.TrimSpace(input.Status),
 		Plan:          strings.TrimSpace(input.Plan),
+		OutboundProxy: strings.TrimSpace(input.OutboundProxy),
 		Models:        models,
 	}
 }
@@ -234,7 +325,27 @@ func removedSubscriptionAccounts(before []profile.SubscriptionAccount, after []p
 	return removed
 }
 
+func isExternalCredentialRef(ref string) bool {
+	trimmed := strings.TrimSpace(ref)
+	if trimmed == "" || !filepath.IsAbs(trimmed) {
+		return false
+	}
+	subDir, err := config.SubscriptionDir()
+	if err != nil || strings.TrimSpace(subDir) == "" {
+		return true
+	}
+	rel, err := filepath.Rel(filepath.Clean(subDir), filepath.Clean(trimmed))
+	if err != nil {
+		return true
+	}
+	return rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
 func removeSubscriptionCredential(account profile.SubscriptionAccount) {
+	if isExternalCredentialRef(account.CredentialRef) {
+		// Never delete native CLI credentials (e.g. ~/.claude/.credentials.json or ~/.codex/auth.json).
+		return
+	}
 	path, err := resolveAuthCredentialRef(account.CredentialRef)
 	if err != nil || strings.TrimSpace(path) == "" {
 		return
@@ -258,8 +369,52 @@ func routeBackendToUI(backend profile.DerivedRouteBackend) UIRouteBackend {
 	}
 }
 
+func routingGroupToUI(g profile.RoutingGroup) UIRoutingGroup {
+	members := make([]UIRoutingGroupMember, 0, len(g.Members))
+	for _, m := range g.Members {
+		members = append(members, UIRoutingGroupMember{
+			ID:         m.ID,
+			ProviderID: m.ProviderID,
+			ModelID:    m.ModelID,
+			Enabled:    m.Enabled,
+			Weight:     m.Weight,
+		})
+	}
+	return UIRoutingGroup{
+		ID:          g.ID,
+		Name:        g.Name,
+		Description: g.Description,
+		Strategy:    g.Strategy,
+		Pick:        g.Pick,
+		Enabled:     g.Enabled,
+		Members:     members,
+	}
+}
+
+func routingGroupFromUI(g UIRoutingGroup) profile.RoutingGroup {
+	members := make([]profile.RoutingGroupMember, 0, len(g.Members))
+	for _, m := range g.Members {
+		members = append(members, profile.RoutingGroupMember{
+			ID:         strings.TrimSpace(m.ID),
+			ProviderID: strings.TrimSpace(m.ProviderID),
+			ModelID:    strings.TrimSpace(m.ModelID),
+			Enabled:    m.Enabled,
+			Weight:     m.Weight,
+		})
+	}
+	return profile.RoutingGroup{
+		ID:          strings.TrimSpace(g.ID),
+		Name:        strings.TrimSpace(g.Name),
+		Description: strings.TrimSpace(g.Description),
+		Strategy:    strings.TrimSpace(g.Strategy),
+		Pick:        strings.TrimSpace(g.Pick),
+		Enabled:     g.Enabled,
+		Members:     members,
+	}
+}
+
 func storeToUI(s *profile.Store) LoadResult {
-	path, _ := cfgpkg.ProfilesPath()
+	path, _ := config.ProfilesPath()
 	profiles := make([]UIVendor, 0, len(s.List))
 	for _, p := range s.List {
 		if strings.HasPrefix(strings.TrimSpace(p.Name), "__") {
@@ -275,6 +430,10 @@ func storeToUI(s *profile.Store) LoadResult {
 	for _, backend := range s.DerivedRouteBackends() {
 		backends = append(backends, routeBackendToUI(backend))
 	}
+	groups := make([]UIRoutingGroup, 0, len(s.RoutingGroups))
+	for _, g := range s.RoutingGroups {
+		groups = append(groups, routingGroupToUI(g))
+	}
 	return LoadResult{
 		OK:      true,
 		Path:    path,
@@ -283,16 +442,19 @@ func storeToUI(s *profile.Store) LoadResult {
 			Enabled:        s.Proxy.Enabled,
 			Host:           s.Proxy.Host,
 			Port:           s.Proxy.Port,
+			OutboundProxy:  s.Proxy.OutboundProxy,
 			DebugLocalOnly: boolPtr(s.Proxy.DebugLocalOnly),
 		},
 		Profiles:             profiles,
 		SubscriptionAccounts: accounts,
 		RouteBackends:        backends,
+		RoutingGroups:        groups,
 	}
 }
 
-// LoadProfiles loads and normalizes profiles.json for the desktop UI.
+// LoadProfiles automatically syncs local configs/credentials and loads profiles.json for the UI.
 func LoadProfiles() LoadResult {
+	SyncLocalSources()
 	s, err := profile.WithLockedDesktopStore(func(s *profile.Store) (bool, error) {
 		return profile.EnsureDefaultOllamaProfile(s), nil
 	})
@@ -307,6 +469,9 @@ func SaveProfiles(input SaveInput) SaveResult {
 	incoming := make([]profile.Profile, 0, len(input.Profiles))
 	incomingNames := map[string]struct{}{}
 	for _, v := range input.Profiles {
+		if _, _, perr := netproxy.ParseChoice(v.OutboundProxy); perr != nil {
+			return SaveResult{OK: false, Error: perr.Error()}
+		}
 		p := vendorFromUI(v)
 		if !profile.IsAllowedStoreProfile(p) {
 			continue
@@ -332,10 +497,14 @@ func SaveProfiles(input SaveInput) SaveResult {
 		current.List = append(incoming, preserved...)
 
 		if input.Proxy != nil {
+			if _, _, perr := netproxy.ParseChoice(input.Proxy.OutboundProxy); perr != nil {
+				return false, perr
+			}
 			current.Proxy = profile.ProxyConfig{
 				Enabled:        input.Proxy.Enabled,
 				Host:           strings.TrimSpace(input.Proxy.Host),
 				Port:           input.Proxy.Port,
+				OutboundProxy:  strings.TrimSpace(input.Proxy.OutboundProxy),
 				DebugLocalOnly: current.Proxy.DebugLocalOnly,
 			}
 			if input.Proxy.DebugLocalOnly != nil {
@@ -346,6 +515,9 @@ func SaveProfiles(input SaveInput) SaveResult {
 			beforeAccounts := append([]profile.SubscriptionAccount(nil), current.Subscriptions...)
 			current.Subscriptions = current.Subscriptions[:0]
 			for _, item := range input.SubscriptionAccounts {
+				if _, _, perr := netproxy.ParseChoice(item.OutboundProxy); perr != nil {
+					return false, perr
+				}
 				account := subscriptionAccountFromUI(item)
 				if account.ID == "" || account.ProviderID == "" {
 					continue
@@ -372,7 +544,16 @@ func SaveProfiles(input SaveInput) SaveResult {
 				})
 			}
 		}
+		if input.RoutingGroups != nil {
+			current.RoutingGroups = make([]profile.RoutingGroup, 0, len(input.RoutingGroups))
+			for _, g := range input.RoutingGroups {
+				current.RoutingGroups = append(current.RoutingGroups, routingGroupFromUI(g))
+			}
+		}
 		profile.NormalizeDesktopStore(current)
+		if !autoSyncDisabled() {
+			discovery.ReconcileAfterUserSave(current, discovery.Options{DisableLocalHTTP: true})
+		}
 		after, err := json.Marshal(current)
 		if err != nil {
 			return false, err
@@ -391,6 +572,7 @@ func SaveProfiles(input SaveInput) SaveResult {
 		Profiles:             out.Profiles,
 		SubscriptionAccounts: out.SubscriptionAccounts,
 		RouteBackends:        out.RouteBackends,
+		RoutingGroups:        out.RoutingGroups,
 	}
 }
 
@@ -408,6 +590,7 @@ func proxyConfigFromStore(s *profile.Store) UIProxyConfig {
 		Enabled:        s.Proxy.Enabled,
 		Host:           s.Proxy.Host,
 		Port:           s.Proxy.Port,
+		OutboundProxy:  s.Proxy.OutboundProxy,
 		DebugLocalOnly: boolPtr(s.Proxy.DebugLocalOnly),
 	}
 }
@@ -423,11 +606,15 @@ func LoadProxyConfig() ProxyConfigResult {
 
 // SaveProxyConfig merges proxy settings into profiles.json.
 func SaveProxyConfig(input UIProxyConfig) ProxyConfigResult {
+	if _, _, perr := netproxy.ParseChoice(input.OutboundProxy); perr != nil {
+		return ProxyConfigResult{OK: false, Error: perr.Error()}
+	}
 	saved, err := profile.WithLockedDesktopStore(func(current *profile.Store) (bool, error) {
 		current.Proxy = profile.ProxyConfig{
 			Enabled:        input.Enabled,
 			Host:           strings.TrimSpace(input.Host),
 			Port:           input.Port,
+			OutboundProxy:  strings.TrimSpace(input.OutboundProxy),
 			DebugLocalOnly: current.Proxy.DebugLocalOnly,
 		}
 		if input.DebugLocalOnly != nil {

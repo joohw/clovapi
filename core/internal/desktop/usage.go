@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/clovapi/switcher/internal/netproxy"
 	"github.com/clovapi/switcher/internal/profile"
 	"github.com/clovapi/switcher/internal/usage"
 )
@@ -128,11 +129,29 @@ func QueryVendorUsageWithCredential(vendorName, credentialRef string) VendorUsag
 			Error:    result.Error,
 		}
 	}
+	accountProxy := vendor.OutboundProxy
+	if ref := strings.TrimSpace(credentialRef); ref != "" {
+		for _, acc := range vendor.Accounts {
+			if strings.EqualFold(strings.TrimSpace(acc.ID), ref) {
+				if strings.TrimSpace(acc.BaseURL) != "" {
+					vendor.BaseURL = strings.TrimSpace(acc.BaseURL)
+				}
+				if strings.TrimSpace(acc.APIKey) != "" {
+					vendor.APIKey = strings.TrimSpace(acc.APIKey)
+				}
+				if strings.TrimSpace(acc.OutboundProxy) != "" {
+					accountProxy = acc.OutboundProxy
+				}
+				break
+			}
+		}
+	}
 	baseURL, apiKey, templateType, err := resolveVendorCredentials(vendor)
 	if err != nil {
 		return VendorUsageResult{OK: false, Vendor: name, Error: err.Error()}
 	}
-	result := usage.QueryVendorUsage(baseURL, apiKey, templateType)
+	outboundProxy := netproxy.ResolveChoice(accountProxy, vendor.OutboundProxy, s.Proxy.OutboundProxy)
+	result := usage.QueryVendorUsageWithProxy(baseURL, apiKey, templateType, outboundProxy)
 	return VendorUsageResult{
 		OK:       result.Success,
 		Vendor:   name,

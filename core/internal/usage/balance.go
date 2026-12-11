@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/clovapi/switcher/internal/netproxy"
 )
 
 type balanceProvider int
@@ -77,7 +79,15 @@ func authFailureResult(status int) Result {
 }
 
 func httpGetJSON(url string, headers map[string]string) ([]byte, int, error) {
+	return httpGetJSONWithProxy(url, headers, "")
+}
+
+func httpGetJSONWithProxy(url string, headers map[string]string, outboundProxy string) ([]byte, int, error) {
 	client := &http.Client{Timeout: 10 * time.Second}
+	if strings.TrimSpace(outboundProxy) != "" {
+		base := netproxy.ClientFor(outboundProxy, 27483)
+		client = &http.Client{Transport: base.Transport, Timeout: 10 * time.Second}
+	}
 	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
 		return nil, 0, err
@@ -94,11 +104,11 @@ func httpGetJSON(url string, headers map[string]string) ([]byte, int, error) {
 	return body, resp.StatusCode, err
 }
 
-func queryDeepSeek(apiKey string) Result {
-	body, status, err := httpGetJSON("https://api.deepseek.com/user/balance", map[string]string{
+func queryDeepSeek(apiKey, outboundProxy string) Result {
+	body, status, err := httpGetJSONWithProxy("https://api.deepseek.com/user/balance", map[string]string{
 		"Authorization": "Bearer " + strings.TrimSpace(apiKey),
 		"Accept":        "application/json",
-	})
+	}, outboundProxy)
 	if err != nil {
 		return Result{Success: false, Kind: "balance", Error: "Network error: " + err.Error()}
 	}
@@ -134,7 +144,6 @@ func queryDeepSeek(apiKey string) Result {
 				invalidMsg = "Insufficient balance"
 			}
 			out = append(out, Data{
-				PlanName:       currency,
 				Remaining:      remaining,
 				Unit:           currency,
 				IsValid:        &valid,
@@ -145,11 +154,11 @@ func queryDeepSeek(apiKey string) Result {
 	return resultWithBalanceData(out)
 }
 
-func queryStepFun(apiKey string) Result {
-	body, status, err := httpGetJSON("https://api.stepfun.com/v1/accounts", map[string]string{
+func queryStepFun(apiKey, outboundProxy string) Result {
+	body, status, err := httpGetJSONWithProxy("https://api.stepfun.com/v1/accounts", map[string]string{
 		"Authorization": "Bearer " + strings.TrimSpace(apiKey),
 		"Accept":        "application/json",
-	})
+	}, outboundProxy)
 	if err != nil {
 		return Result{Success: false, Kind: "balance", Error: "Network error: " + err.Error()}
 	}
@@ -173,7 +182,7 @@ func queryStepFun(apiKey string) Result {
 	}})
 }
 
-func querySiliconFlow(apiKey string, cn bool) Result {
+func querySiliconFlow(apiKey string, cn bool, outboundProxy string) Result {
 	domain := "api.siliconflow.com"
 	unit := "USD"
 	plan := "SiliconFlow (EN)"
@@ -182,10 +191,10 @@ func querySiliconFlow(apiKey string, cn bool) Result {
 		unit = "CNY"
 		plan = "SiliconFlow"
 	}
-	body, status, err := httpGetJSON("https://"+domain+"/v1/user/info", map[string]string{
+	body, status, err := httpGetJSONWithProxy("https://"+domain+"/v1/user/info", map[string]string{
 		"Authorization": "Bearer " + strings.TrimSpace(apiKey),
 		"Accept":        "application/json",
-	})
+	}, outboundProxy)
 	if err != nil {
 		return Result{Success: false, Kind: "balance", Error: "Network error: " + err.Error()}
 	}
@@ -213,11 +222,11 @@ func querySiliconFlow(apiKey string, cn bool) Result {
 	}})
 }
 
-func queryOpenRouter(apiKey string) Result {
-	body, status, err := httpGetJSON("https://openrouter.ai/api/v1/credits", map[string]string{
+func queryOpenRouter(apiKey, outboundProxy string) Result {
+	body, status, err := httpGetJSONWithProxy("https://openrouter.ai/api/v1/credits", map[string]string{
 		"Authorization": "Bearer " + strings.TrimSpace(apiKey),
 		"Accept":        "application/json",
-	})
+	}, outboundProxy)
 	if err != nil {
 		return Result{Success: false, Kind: "balance", Error: "Network error: " + err.Error()}
 	}
@@ -258,11 +267,11 @@ func queryOpenRouter(apiKey string) Result {
 	}})
 }
 
-func queryNovita(apiKey string) Result {
-	body, status, err := httpGetJSON("https://api.novita.ai/v3/user/balance", map[string]string{
+func queryNovita(apiKey, outboundProxy string) Result {
+	body, status, err := httpGetJSONWithProxy("https://api.novita.ai/v3/user/balance", map[string]string{
 		"Authorization": "Bearer " + strings.TrimSpace(apiKey),
 		"Accept":        "application/json",
-	})
+	}, outboundProxy)
 	if err != nil {
 		return Result{Success: false, Kind: "balance", Error: "Network error: " + err.Error()}
 	}
@@ -316,6 +325,10 @@ func resultWithBalanceData(rows []Data) Result {
 
 // QueryBalance queries vendor account balance when base_url matches a known provider.
 func QueryBalance(baseURL, apiKey string) Result {
+	return queryBalanceWithProxy(baseURL, apiKey, "")
+}
+
+func queryBalanceWithProxy(baseURL, apiKey, outboundProxy string) Result {
 	key := strings.TrimSpace(apiKey)
 	if key == "" {
 		return Result{Success: false, Kind: "balance", Error: "API key is empty"}
@@ -326,17 +339,17 @@ func QueryBalance(baseURL, apiKey string) Result {
 	}
 	switch provider {
 	case balanceDeepSeek:
-		return queryDeepSeek(key)
+		return queryDeepSeek(key, outboundProxy)
 	case balanceStepFun:
-		return queryStepFun(key)
+		return queryStepFun(key, outboundProxy)
 	case balanceSiliconFlowCN:
-		return querySiliconFlow(key, true)
+		return querySiliconFlow(key, true, outboundProxy)
 	case balanceSiliconFlowEN:
-		return querySiliconFlow(key, false)
+		return querySiliconFlow(key, false, outboundProxy)
 	case balanceOpenRouter:
-		return queryOpenRouter(key)
+		return queryOpenRouter(key, outboundProxy)
 	case balanceNovitaAI:
-		return queryNovita(key)
+		return queryNovita(key, outboundProxy)
 	default:
 		return Result{Success: false, Kind: "balance", Error: "Unknown balance provider"}
 	}

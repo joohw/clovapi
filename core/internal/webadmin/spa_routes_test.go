@@ -10,7 +10,7 @@ import (
 
 func TestApplicationRoutesServeEmbeddedEntry(t *testing.T) {
 	h := testServer().Handler()
-	for _, path := range []string{"/", "/models", "/providers", "/call-logs", "/system-logs", "/settings"} {
+	for _, path := range []string{"/", "/models", "/providers", "/logs", "/call-logs", "/system-logs", "/settings"} {
 		paths := []string{path}
 		if path != "/" {
 			paths = append(paths, path+"/")

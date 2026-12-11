@@ -19,6 +19,8 @@ type ForwardRoute struct {
 	SourceType     string
 	SourceID       string
 	SourceLabel    string
+	GroupID        string
+	GroupStrategy  string
 	IngressStyle   apistyle.Style
 	EgressStyle    apistyle.Style
 	EffectiveModel string
@@ -26,6 +28,7 @@ type ForwardRoute struct {
 
 	APIKey         string // credential material
 	AccountID      string // ChatGPT account id for Codex subscription upstream
+	OutboundProxy  string // effective outbound proxy choice ("", "direct", or proxy URL)
 	BaseNormalized string // trailing-slash trimmed base URL
 	UpstreamURL    string // JoinURL(BaseNormalized, pathSuffix) computed like ResolveIngressContext
 }
@@ -98,6 +101,12 @@ func ResolveUnifiedForwardRoutes(store *profile.Store, requestedModel, ingressAP
 		pathHint = strings.TrimSpace(pathSuffixHints[0])
 	}
 
+	var matchedGroup profile.RoutingGroup
+	var hasMatchedGroup bool
+	if resolvedProviderID == "group" && resolvedModelID != "" {
+		matchedGroup, hasMatchedGroup = store.FindRoutingGroup(resolvedModelID)
+	}
+
 	routes := make([]ForwardRoute, 0, len(flats))
 	for _, flat := range flats {
 		pid := resolvedProviderID
@@ -114,7 +123,7 @@ func ResolveUnifiedForwardRoutes(store *profile.Store, requestedModel, ingressAP
 		}
 		src := sourceFromProfile(&flat)
 		suffix := UpstreamPathSuffix(egress, src)
-		if pathHint != "" && egress == apistyle.Gemini {
+		if pathHint != "" && egress == apistyle.Gemini && src != "subscription:gemini-cli" {
 			suffix = pathHint
 		}
 		ctx := IngressContext{
@@ -125,6 +134,10 @@ func ResolveUnifiedForwardRoutes(store *profile.Store, requestedModel, ingressAP
 			PathSuffix:   suffix,
 		}
 		if route, ok := forwardRouteFromFlat(ctx, flat); ok {
+			if hasMatchedGroup {
+				route.GroupID = matchedGroup.ID
+				route.GroupStrategy = matchedGroup.Strategy
+			}
 			routes = append(routes, route)
 		}
 	}
@@ -165,6 +178,7 @@ func forwardRouteFromFlat(ctx IngressContext, flat profile.Profile) (ForwardRout
 		Source:         src,
 		APIKey:         strings.TrimSpace(flat.APIKey),
 		AccountID:      strings.TrimSpace(flat.AccountID),
+		OutboundProxy:  strings.TrimSpace(flat.OutboundProxy),
 		BaseNormalized: NormalizeBaseURL(flat.BaseURL),
 		UpstreamURL:    JoinURL(NormalizeBaseURL(flat.BaseURL), suffix),
 	}, true

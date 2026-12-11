@@ -24,6 +24,8 @@ func cmdProfilesGroup() *cobra.Command {
 		cmdProfilesModels(),
 		cmdProfilesUsage(),
 		cmdProfilesCatalog(),
+		cmdProfilesScan(),
+		cmdProfilesImport(),
 	)
 	return c
 }
@@ -234,4 +236,61 @@ func printVendorModelsResult(result desktop.ListModelsResult) error {
 	}
 	fmt.Printf("Fetched %d models\n", count)
 	return nil
+}
+
+func cmdProfilesScan() *cobra.Command {
+	var jsonFlag bool
+	c := &cobra.Command{
+		Use:   "scan",
+		Short: "Scan local CLI configs, OAuth logins, runtimes, and env vars",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			result := desktop.ScanLocalSources()
+			if jsonFlag {
+				return writeDesktopJSON(result)
+			}
+			if !result.OK {
+				return fmt.Errorf("%s", result.Error)
+			}
+			if len(result.Sources) == 0 {
+				fmt.Println("No reusable local sources found.")
+				return nil
+			}
+			for _, src := range result.Sources {
+				state := "new"
+				if src.AlreadyAdded {
+					state = "added"
+				}
+				fmt.Printf("[%s] %-12s %-24s %-22s (%s)\n", state, src.Kind, src.ID, src.Name, src.SourceTool)
+			}
+			return nil
+		},
+	}
+	c.Flags().BoolVar(&jsonFlag, "json", false, "Return JSON")
+	return c
+}
+
+func cmdProfilesImport() *cobra.Command {
+	var ids []string
+	var jsonFlag bool
+	c := &cobra.Command{
+		Use:   "import",
+		Short: "Import discovered local configs and native OAuth credentials",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			result := desktop.ImportLocalSources(ids)
+			if jsonFlag {
+				return writeDesktopJSON(result)
+			}
+			if !result.OK {
+				return fmt.Errorf("%s", result.Error)
+			}
+			fmt.Printf("Imported %d local source(s).\n", result.ImportedCount)
+			for _, warn := range result.Warnings {
+				fmt.Printf("warning: %s\n", warn)
+			}
+			return nil
+		},
+	}
+	c.Flags().StringSliceVar(&ids, "id", nil, "Specific discovered source ID(s) to import (defaults to all unadded)")
+	c.Flags().BoolVar(&jsonFlag, "json", false, "Return JSON")
+	return c
 }

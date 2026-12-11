@@ -3,6 +3,8 @@ export {};
 export type ManagementAPI = {
   which(command: string): Promise<{ ok?: boolean; exists?: boolean; path?: string; error?: string }>;
   authStatus(): Promise<{ ok?: boolean; items?: SubscriptionItem[]; error?: string }>;
+  updateStatus(force?: boolean): Promise<UpdateStatusResult>;
+  updateApply(): Promise<UpdateApplyResult>;
   authLogin(
     payload: string | { provider: string; credentialRef?: string },
   ): Promise<{ ok?: boolean; cancelled?: boolean; error?: string }>;
@@ -13,26 +15,27 @@ export type ManagementAPI = {
   proxyStart(port?: number, host?: string): Promise<ProxyStatusResult>;
   proxyConfigSave(payload: ProxyConfig): Promise<{ ok?: boolean; proxy?: ProxyConfig; error?: string }>;
   proxyStop(options?: { suppressAutostart?: boolean }): Promise<{ ok?: boolean; error?: string }>;
-  proxyLogsList(payload?: {
-    scope?: "calls" | "system" | "all";
-    limit?: number;
-    offset?: number;
-    apiKey?: string;
-    apiKeyUnidentified?: boolean;
-  }): Promise<ProxyLogsResult>;
-  proxyLogsClear(scope?: "calls" | "system" | "all"): Promise<ProxyLogsResult>;
+  proxyLogsList(payload?: { limit?: number }): Promise<ProxyLogsResult>;
+  proxyLogsClear(): Promise<ProxyLogsResult>;
   profilesLoad(): Promise<ProfilesLoadResult>;
   profilesSave(payload: {
     profiles: Vendor[];
     proxy?: ProxyConfig;
     subscriptionAccounts?: SubscriptionAccount[];
     routeBackends?: RouteBackend[];
+    routingGroups?: RoutingGroup[];
   }): Promise<ProfilesSaveResult>;
   profilesTest(payload: string | ProfileTestPayload): Promise<ProfileTestResult>;
   profilesListModels(vendorName: string, credentialRef?: string): Promise<ListVendorModelsResult>;
   profilesModels(): Promise<ModelListResult>;
   profilesUsage(vendorName: string, credentialRef?: string): Promise<VendorUsageResult>;
   profilesCatalog(): Promise<ModelAdaptersResult>;
+  routingHealth(): Promise<RoutingHealthResult>;
+  agentsList(): Promise<AgentsListResult>;
+  agentsBind(agentId: string, groupId: string): Promise<AgentActionResult>;
+  agentsRestore(agentId: string): Promise<AgentActionResult>;
+  discoveryScan(): Promise<DiscoveryScanResult>;
+  discoveryImport(ids?: string[]): Promise<DiscoveryImportResult>;
 
 };
 
@@ -52,15 +55,11 @@ export type ProxyBridge = {
   stop(options?: { suppressAutostart?: boolean }): Promise<{ ok?: boolean; error?: string }>;
 };
 
-export type ProxyLogsBridge = {
-  list(payload?: { limit?: number; offset?: number }): Promise<ProxyLogsResult>;
-  clear(scope?: "calls" | "system" | "all"): Promise<ProxyLogsResult>;
-};
-
 export type ProxyConfig = {
   enabled?: boolean;
   host?: string;
   port?: number;
+  outboundProxy?: string;
   debugLocalOnly?: boolean;
 };
 
@@ -77,72 +76,7 @@ export type ProxyStatusResult = {
   config?: ProxyConfig;
 };
 
-export type ProxyLogEntry = {
-  id: string;
-  startedAt: string;
-  completedAt: string;
-  durationMs: number;
-  status?: number;
-  apiKey?: ProxyLogAPIKeySummary;
-  route?: ProxyLogRoute;
-  request: {
-    method: string;
-    url: string;
-    proto?: string;
-    headers: Record<string, string>;
-    body: string;
-  };
-  upstream: {
-    method: string;
-    url: string;
-    requestHeaders?: Record<string, string>;
-    status: number;
-    headers: Record<string, string>;
-    body: string;
-  };
-  tokenUsage?: {
-    inputTokens?: number;
-    outputTokens?: number;
-    totalTokens?: number;
-    cacheReadTokens?: number;
-    cacheCreationTokens?: number;
-    reasoningTokens?: number;
-  };
-  toolCallCount?: number;
-  errorKind?: string;
-  error?: string;
-};
-
-export type ProxyLogRoute = {
-  backendId?: string;
-  sourceType?: string;
-  sourceId?: string;
-  sourceLabel?: string;
-  providerId?: string;
-  requestedModel?: string;
-  upstreamModel?: string;
-  attemptCount?: number;
-  attemptBackends?: string[];
-};
-
-export type ProxyLogAPIKeySummary = {
-  label?: string;
-  fingerprint?: string;
-};
-
-export type ProxyLogAPIKeyAggregate = {
-  apiKey?: ProxyLogAPIKeySummary;
-  count: number;
-  inputTokens?: number;
-  outputTokens?: number;
-  totalTokens?: number;
-  toolCallCount?: number;
-  errorCount?: number;
-  lastStartedAt?: string;
-  unidentified?: boolean;
-};
-
-export type ProxySystemLogEntry = {
+export type LogEntry = {
   id: string;
   at: string;
   stream: string;
@@ -152,14 +86,7 @@ export type ProxySystemLogEntry = {
 export type ProxyLogsResult = {
   ok?: boolean;
   error?: string;
-  requests?: ProxyLogEntry[];
-  system?: ProxySystemLogEntry[];
-  apiKeyAggregates?: ProxyLogAPIKeyAggregate[];
-  callLogPage?: {
-    limit?: number;
-    offset?: number;
-    hasMore?: boolean;
-  };
+  entries?: LogEntry[];
 };
 
 export type ProfilesLoadResult = {
@@ -169,6 +96,7 @@ export type ProfilesLoadResult = {
   proxy?: ProxyConfig;
   subscriptionAccounts?: SubscriptionAccount[];
   routeBackends?: RouteBackend[];
+  routingGroups?: RoutingGroup[];
   usageCache?: VendorUsageCacheResult;
   path?: string;
 };
@@ -242,9 +170,46 @@ export type SubscriptionAccount = {
   accountName?: string;
   email?: string;
   credentialRef: string;
+  nativeCredential?: boolean;
   status?: string;
   plan?: string;
+  outboundProxy?: string;
   models?: VendorModel[];
+};
+
+export type DiscoveredSource = {
+  id: string;
+  kind: VendorKind;
+  providerId: string;
+  name: string;
+  sourceTool: string;
+  sourcePath?: string;
+  accountName?: string;
+  email?: string;
+  plan?: string;
+  credentialRef?: string;
+  baseUrl?: string;
+  apiStyle?: string;
+  apiKeyPreview?: string;
+  models?: VendorModel[];
+  alreadyAdded: boolean;
+  ignored?: boolean;
+};
+
+export type DiscoveryScanResult = {
+  ok?: boolean;
+  sources?: DiscoveredSource[];
+  error?: string;
+};
+
+export type DiscoveryImportResult = {
+  ok?: boolean;
+  importedCount?: number;
+  warnings?: string[];
+  profiles?: Vendor[];
+  subscriptionAccounts?: SubscriptionAccount[];
+  routeBackends?: RouteBackend[];
+  error?: string;
 };
 
 export type RouteBackend = {
@@ -259,6 +224,67 @@ export type RouteBackend = {
   enabled: boolean;
   priority: number;
   weight: number;
+};
+
+export type RoutingStrategy = "priority" | "round_robin" | "manual";
+
+export type RoutingGroupMember = {
+  id: string;
+  providerId: string;
+  modelId: string;
+  enabled: boolean;
+  weight?: number;
+};
+
+export type RoutingGroup = {
+  id: string;
+  name: string;
+  description?: string;
+  strategy: RoutingStrategy;
+  pick?: string;
+  enabled: boolean;
+  members: RoutingGroupMember[];
+};
+
+export type BackendHealth = {
+  key: string;
+  state: "healthy" | "cooling";
+  lastStatus?: number;
+  lastError?: string;
+  latencyMs?: number;
+  updatedAt?: string;
+  cooldownUntil?: string;
+};
+
+export type RoutingHealthResult = {
+  ok?: boolean;
+  backends?: BackendHealth[];
+  error?: string;
+};
+
+export type AgentStatus = {
+  id: string;
+  name: string;
+  installed: boolean;
+  configPath: string;
+  connected: boolean;
+  groupId?: string;
+  currentModelRaw?: string;
+  hasBackup: boolean;
+};
+
+export type AgentsListResult = {
+  ok?: boolean;
+  agents?: AgentStatus[];
+  error?: string;
+};
+
+export type AgentActionResult = {
+  ok?: boolean;
+  agent?: AgentStatus;
+  agents?: AgentStatus[];
+  routingGroups?: RoutingGroup[];
+  error?: string;
 };
 
 export type VendorModel = {
@@ -326,6 +352,14 @@ export type VendorUsageCacheResult = {
   error?: string;
 };
 
+export type APIAccount = {
+  id: string;
+  label?: string;
+  baseUrl?: string;
+  apiKey: string;
+  outboundProxy?: string;
+};
+
 /** 供应商：远程 API（api）、本地 Ollama（local）、官方订阅（subscription） */
 export type Vendor = {
   name: string;
@@ -336,18 +370,25 @@ export type Vendor = {
   apiStyle?: string;
   baseUrl: string;
   apiKey: string;
+  accounts?: APIAccount[];
   usageQuery?: VendorUsageQuery;
   usage?: VendorUsageCacheItem;
+  usageSupported?: boolean;
+  outboundProxy?: string;
   models: VendorModel[];
 };
+
+export type PresetCategory = "official" | "coding-plan" | "aggregator";
 
 export type Preset = {
   id: string;
   name: string;
+  category?: PresetCategory;
   baseUrl: string;
   apiStyle: string;
   defaultModel?: string;
   modelAdapter?: ModelAdapterId;
+  note?: string;
 };
 
 export type SubscriptionVendorRow = SubscriptionItem & {
@@ -392,6 +433,28 @@ export type ModelListResult = {
   error?: string;
   gatewayUrl?: string;
   models?: ModelListItem[];
+};
+
+export type UpdateStatusResult = {
+  ok?: boolean;
+  currentVersion?: string;
+  latestVersion?: string;
+  updateAvailable?: boolean;
+  checking?: boolean;
+  updating?: boolean;
+  lastCheckedAt?: string;
+  error?: string;
+};
+
+export type UpdateApplyResult = {
+  ok?: boolean;
+  currentVersion?: string;
+  latestVersion?: string;
+  updated?: boolean;
+  updating?: boolean;
+  upToDate?: boolean;
+  targetPath?: string;
+  error?: string;
 };
 
 export type ModelAdaptersResult = {

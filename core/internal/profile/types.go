@@ -9,6 +9,15 @@ const (
 	DefaultProxyPort = 27483
 )
 
+// APIAccount represents one API key / endpoint account under an API vendor.
+type APIAccount struct {
+	ID            string `json:"id"`
+	Label         string `json:"label,omitempty"`
+	BaseURL       string `json:"base_url,omitempty"`
+	APIKey        string `json:"api_key"`
+	OutboundProxy string `json:"outbound_proxy,omitempty"`
+}
+
 // Profile is one saved upstream binding (API surface + endpoint + credentials).
 type Profile struct {
 	Name                   string         `json:"name,omitempty"`
@@ -22,6 +31,8 @@ type Profile struct {
 	AccountID              string         `json:"account_id,omitempty"` // ChatGPT account id for Codex subscription upstream
 	Model                  string         `json:"model,omitempty"`      // required for new profiles; used for probes and proxy defaults
 	Models                 []Model        `json:"models,omitempty"`
+	Accounts               []APIAccount   `json:"accounts,omitempty"`
+	OutboundProxy          string         `json:"outbound_proxy,omitempty"`
 	UsageQuery             *UsageQuery    `json:"usage_query,omitempty"`
 	RouteBackendID         string         `json:"-"`
 	RouteSourceType        string         `json:"-"`
@@ -56,6 +67,7 @@ type SubscriptionAccount struct {
 	CredentialRef string  `json:"credential_ref,omitempty"`
 	Status        string  `json:"status,omitempty"`
 	Plan          string  `json:"plan,omitempty"`
+	OutboundProxy string  `json:"outbound_proxy,omitempty"`
 	Models        []Model `json:"models,omitempty"`
 	CreatedAt     string  `json:"created_at,omitempty"`
 	UpdatedAt     string  `json:"updated_at,omitempty"`
@@ -86,15 +98,38 @@ type ProxyConfig struct {
 	Enabled        bool   `json:"enabled"`
 	Host           string `json:"host"`
 	Port           int    `json:"port"`
+	OutboundProxy  string `json:"outbound_proxy,omitempty"`
 	DebugLocalOnly bool   `json:"debug_local_only,omitempty"`
+}
+
+type RoutingGroupMember struct {
+	ID         string `json:"id"`
+	ProviderID string `json:"provider_id"`
+	ModelID    string `json:"model_id"`
+	Enabled    bool   `json:"enabled"`
+	Weight     int    `json:"weight,omitempty"`
+}
+
+// RoutingGroup configures an ordered pool of models for Agents to call as one model ID (`group/<id>` or `<id>`).
+type RoutingGroup struct {
+	ID          string               `json:"id"`
+	Name        string               `json:"name"`
+	Description string               `json:"description,omitempty"`
+	Strategy    string               `json:"strategy"` // "priority" | "round_robin" | "manual"
+	Pick        string               `json:"pick,omitempty"`
+	Enabled     bool                 `json:"enabled"`
+	Members     []RoutingGroupMember `json:"members"`
 }
 
 // Store is persisted JSON.
 type Store struct {
-	Version       int                   `json:"version"`
-	List          []Profile             `json:"profiles"` // all saved vendor/API profiles
-	Subscriptions []SubscriptionAccount `json:"subscriptions,omitempty"`
-	RouteBackends []RouteBackend        `json:"route_backends,omitempty"`
-	Routes        []SmartRoute          `json:"routes,omitempty"`
-	Proxy         ProxyConfig           `json:"proxy"`
+	Version             int                   `json:"version"`
+	List                []Profile             `json:"profiles"` // all saved vendor/API profiles
+	Subscriptions       []SubscriptionAccount `json:"subscriptions,omitempty"`
+	RouteBackends       []RouteBackend        `json:"route_backends,omitempty"`
+	Routes              []SmartRoute          `json:"routes,omitempty"`
+	RoutingGroups       []RoutingGroup        `json:"routing_groups,omitempty"`
+	Proxy               ProxyConfig           `json:"proxy"`
+	AutoImportedIDs     []string              `json:"auto_imported_ids,omitempty"`
+	IgnoredDiscoveryIDs []string              `json:"ignored_discovery_ids,omitempty"`
 }

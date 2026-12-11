@@ -11,8 +11,10 @@ import (
 )
 
 const (
-	DefaultCodexSubscriptionAccountID  = "codex-default"
-	DefaultClaudeSubscriptionAccountID = "claude-default"
+	DefaultCodexSubscriptionAccountID   = "codex-default"
+	DefaultClaudeSubscriptionAccountID  = "claude-default"
+	DefaultGeminiSubscriptionAccountID  = "gemini-default"
+	DefaultCopilotSubscriptionAccountID = "copilot-default"
 )
 
 // DerivedRouteBackend is a non-secret, callable backend view derived from the
@@ -50,6 +52,22 @@ func defaultSubscriptionAccount(providerID string) (SubscriptionAccount, bool) {
 			CredentialRef: "subscription/claude.json",
 			Status:        "unknown",
 		}, true
+	case provider.GeminiProviderID:
+		return SubscriptionAccount{
+			ID:            DefaultGeminiSubscriptionAccountID,
+			ProviderID:    provider.GeminiProviderID,
+			Label:         provider.GeminiVendorName,
+			CredentialRef: "subscription/gemini.json",
+			Status:        "unknown",
+		}, true
+	case provider.CopilotProviderID:
+		return SubscriptionAccount{
+			ID:            DefaultCopilotSubscriptionAccountID,
+			ProviderID:    provider.CopilotProviderID,
+			Label:         provider.CopilotVendorName,
+			CredentialRef: "subscription/copilot.json",
+			Status:        "unknown",
+		}, true
 	default:
 		return SubscriptionAccount{}, false
 	}
@@ -77,6 +95,7 @@ func normalizeSubscriptionAccount(raw SubscriptionAccount) SubscriptionAccount {
 		CredentialRef: strings.TrimSpace(raw.CredentialRef),
 		Status:        status,
 		Plan:          strings.TrimSpace(raw.Plan),
+		OutboundProxy: strings.TrimSpace(raw.OutboundProxy),
 		Models:        models,
 		CreatedAt:     strings.TrimSpace(raw.CreatedAt),
 		UpdatedAt:     strings.TrimSpace(raw.UpdatedAt),
@@ -161,6 +180,10 @@ func isDefaultCompatibilitySubscriptionAccount(acc SubscriptionAccount) bool {
 		return strings.TrimSpace(acc.ID) == DefaultCodexSubscriptionAccountID
 	case provider.ClaudeCodeProviderID:
 		return strings.TrimSpace(acc.ID) == DefaultClaudeSubscriptionAccountID
+	case provider.GeminiProviderID:
+		return strings.TrimSpace(acc.ID) == DefaultGeminiSubscriptionAccountID
+	case provider.CopilotProviderID:
+		return strings.TrimSpace(acc.ID) == DefaultCopilotSubscriptionAccountID
 	default:
 		return false
 	}
@@ -241,6 +264,34 @@ func (s *Store) DerivedRouteBackends() []DerivedRouteBackend {
 				sourceLabel = acc.Label
 			}
 		}
+		if sourceType == "api" && len(vendor.Accounts) > 0 {
+			for _, acc := range vendor.Accounts {
+				accID := strings.TrimSpace(acc.ID)
+				if accID == "" {
+					continue
+				}
+				accLabel := firstNonEmpty(acc.Label, vendor.Name)
+				for i, raw := range vendor.Models {
+					model := NormalizeModelEntry(raw, i)
+					id := DerivedRouteBackendID(sourceType, accID, providerID, model.ID)
+					enabled, priority, weight := routeBackendPreference(s, id)
+					out = append(out, DerivedRouteBackend{
+						ID:            id,
+						SourceType:    sourceType,
+						SourceID:      accID,
+						SourceLabel:   accLabel,
+						ProviderID:    providerID,
+						ModelID:       model.ID,
+						UpstreamModel: model.Model,
+						APIStyle:      firstStyle(model.APIStyle, vendor.APIStyle),
+						Enabled:       enabled,
+						Priority:      priority,
+						Weight:        weight,
+					})
+				}
+			}
+			continue
+		}
 		for i, raw := range vendor.Models {
 			model := NormalizeModelEntry(raw, i)
 			id := DerivedRouteBackendID(sourceType, sourceID, providerID, model.ID)
@@ -314,10 +365,16 @@ func (s *Store) explicitSubscriptionProviders() map[string]bool {
 }
 
 func subscriptionAPIStyleForProvider(providerID string) apistyle.Style {
-	if strings.TrimSpace(providerID) == provider.CodexProviderID {
+	switch strings.TrimSpace(providerID) {
+	case provider.CodexProviderID:
 		return apistyle.OpenAIResponses
+	case provider.GeminiProviderID:
+		return apistyle.Gemini
+	case provider.CopilotProviderID:
+		return apistyle.OpenAIChat
+	default:
+		return apistyle.Claude
 	}
-	return apistyle.Claude
 }
 
 func (b DerivedRouteBackend) String() string {

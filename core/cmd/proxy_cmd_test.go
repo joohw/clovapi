@@ -1,10 +1,15 @@
 package main
 
 import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/spf13/cobra"
 
+	"github.com/clovapi/switcher/internal/config"
 	"github.com/clovapi/switcher/internal/profile"
 	"github.com/clovapi/switcher/internal/syslog"
 )
@@ -92,5 +97,33 @@ func TestProxySyslogsListDefaultLimit(t *testing.T) {
 	}
 	if syslog.DefaultListLimit != 20 {
 		t.Fatalf("syslog.DefaultListLimit = %d, want 20", syslog.DefaultListLimit)
+	}
+}
+
+func TestRemoveLegacyCallLogsKeepsSystemLogs(t *testing.T) {
+	dir := t.TempDir()
+	config.SetDirOverride(dir)
+	t.Cleanup(func() { config.SetDirOverride("") })
+
+	logsDir := filepath.Join(dir, "logs")
+	if err := os.MkdirAll(logsDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	legacy := []string{"call-logs.sqlite", "call-logs.sqlite-wal", "call-logs.sqlite-shm"}
+	for _, name := range append(legacy, "system-logs.sqlite") {
+		if err := os.WriteFile(filepath.Join(logsDir, name), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	removeLegacyCallLogs()
+
+	for _, name := range legacy {
+		if _, err := os.Stat(filepath.Join(logsDir, name)); !errors.Is(err, fs.ErrNotExist) {
+			t.Fatalf("%s was not removed (stat err = %v)", name, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(logsDir, "system-logs.sqlite")); err != nil {
+		t.Fatalf("system log database was removed: %v", err)
 	}
 }

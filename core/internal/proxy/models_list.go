@@ -9,14 +9,13 @@ import (
 	"github.com/clovapi/switcher/internal/provider"
 )
 
-func (s *Server) serveIngressModels(w http.ResponseWriter, r *http.Request, trace *requestTrace, ingress provider.Ingress, store *profile.Store) {
+func (s *Server) serveIngressModels(w http.ResponseWriter, r *http.Request, ingress provider.Ingress, store *profile.Store) {
 	var body string
 	if ingress.Unified {
 		body = buildAggregateModelsListBody(store)
 	} else {
 		body = buildModelsListBody(ingress.ProviderID, ingress.ModelID, store)
 	}
-	trace.setUpstreamResponse(http.StatusOK, http.Header{"Content-Type": []string{"application/json"}}, []byte(body))
 	w.Header().Set("content-type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	if r.Method != http.MethodHead {
@@ -56,6 +55,21 @@ func buildAggregateModelsListBody(store *profile.Store) string {
 			"object":   "model",
 			"owned_by": "clovapi:" + providerID,
 		})
+	}
+	for _, g := range store.RoutingGroups {
+		if !g.Enabled {
+			continue
+		}
+		hasMember := false
+		for _, m := range g.Members {
+			if m.Enabled {
+				hasMember = true
+				break
+			}
+		}
+		if hasMember {
+			add("group", g.ID)
+		}
 	}
 	for _, backend := range store.DerivedRouteBackends() {
 		if !backend.Enabled {

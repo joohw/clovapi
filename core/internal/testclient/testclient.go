@@ -54,9 +54,8 @@ func Probe(style apistyle.Style, baseURL, apiKey, model string) error {
 }
 
 // ProbeToolRoundTrip sends the desktop model-management probe through both
-// canonical proxy ingress styles. It intentionally creates two real call-log
-// entries: OpenAI Responses and Anthropic Messages, both with a pong tool
-// result in context.
+// canonical proxy ingress styles: OpenAI Responses and Anthropic Messages,
+// both with a pong tool result in context.
 func ProbeToolRoundTrip(openAIResponsesBaseURL, claudeMessagesBaseURL, apiKey, model string) error {
 	baseResponses := strings.TrimRight(strings.TrimSpace(openAIResponsesBaseURL), "/")
 	baseClaude := strings.TrimRight(strings.TrimSpace(claudeMessagesBaseURL), "/")

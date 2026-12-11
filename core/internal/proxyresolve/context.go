@@ -28,7 +28,10 @@ func JoinURL(base, pathSuffix string) string {
 		}
 		return b + p
 	}
-	if strings.HasPrefix(p, "/codex/") {
+	if strings.HasPrefix(p, "/codex/") || strings.HasPrefix(p, "/v1internal:") {
+		return b + p
+	}
+	if strings.Contains(strings.ToLower(b), "githubcopilot.com") && !strings.HasPrefix(p, "/v1/") {
 		return b + p
 	}
 	if p == "/" || p == "" {

@@ -18,6 +18,7 @@ import (
 	"github.com/clovapi/switcher/internal/buildinfo"
 	"github.com/clovapi/switcher/internal/desktop"
 	"github.com/clovapi/switcher/internal/profile"
+	"github.com/clovapi/switcher/internal/tray"
 	"github.com/clovapi/switcher/internal/webadmin"
 	"github.com/spf13/cobra"
 )
@@ -94,9 +95,15 @@ func (p *browserProxy) Save(input desktop.UIProxyConfig) (any, error) {
 	return desktop.SaveProxyConfig(input), nil
 }
 
+func (p *browserProxy) ActiveConfig() profile.ProxyConfig {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.active
+}
+
 func cmdServe() *cobra.Command {
 	var port int
-	var dev, noProxy bool
+	var dev, noProxy, withTray bool
 	c := &cobra.Command{
 		Use:   "serve",
 		Short: "Serve the browser management UI on localhost",
@@ -104,6 +111,7 @@ func cmdServe() *cobra.Command {
 			if port < 1 || port > 65535 {
 				return fmt.Errorf("invalid management port")
 			}
+			desktop.SyncLocalSources()
 			cfg, err := resolveProxyConfig("", 0)
 			if err != nil {
 				return err
@@ -140,6 +148,50 @@ func cmdServe() *cobra.Command {
 			}
 			done := make(chan error, 1)
 			go func() { done <- server.Serve(listener) }()
+			desktop.StartBackgroundUpdateChecker(ctx)
+
+			if withTray {
+				trayErr := tray.Run(ctx, tray.Options{
+					ManageURL: "http://" + address,
+					QueryProxy: func() tray.ProxySnapshot {
+						cur := controller.ActiveConfig()
+						if cur.Port <= 0 {
+							cur = cfg
+						}
+						running, _ := probeProxyHealth(cur)
+						host := strings.TrimSpace(cur.Host)
+						switch strings.ToLower(host) {
+						case "", "0.0.0.0", "::", "::ffff:0.0.0.0":
+							host = "127.0.0.1"
+						}
+						return tray.ProxySnapshot{
+							Running: running,
+							Address: net.JoinHostPort(host, strconv.Itoa(cur.Port)),
+						}
+					},
+					OnStartProxy: func() error {
+						_, err := controller.Start(0, "")
+						return err
+					},
+					OnStopProxy: func() error {
+						_, err := controller.Stop()
+						return err
+					},
+					OnRestartProxy: func() error {
+						_, _ = controller.Stop()
+						_, err := controller.Start(0, "")
+						return err
+					},
+					OnQuit: func() {
+						_, _ = controller.Stop()
+						stop()
+					},
+				})
+				if trayErr != nil && ctx.Err() == nil {
+					fmt.Fprintf(os.Stderr, "System tray unavailable (continuing headless): %v\n", trayErr)
+				}
+			}
+
 			select {
 			case err := <-done:
 				if err == http.ErrServerClosed {
@@ -156,5 +208,6 @@ func cmdServe() *cobra.Command {
 	c.Flags().IntVar(&port, "port", 27484, "Local management port (independent of proxy port)")
 	c.Flags().BoolVar(&dev, "dev", false, "Serve the Vite development UI with hot reload")
 	c.Flags().BoolVar(&noProxy, "no-proxy", false, "Do not automatically start the proxy")
+	c.Flags().BoolVar(&withTray, "tray", false, "Show lightweight system tray icon (minimize to tray)")
 	return c
 }

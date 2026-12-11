@@ -10,8 +10,13 @@ import (
 // resolved route. Subscription-specific endpoints belong with proxy routing,
 // not the protocol IR/transcoding package.
 func UpstreamPathSuffix(egress apistyle.Style, upstreamSource string) string {
-	if strings.TrimSpace(upstreamSource) == "subscription:codex" {
+	switch strings.TrimSpace(upstreamSource) {
+	case "subscription:codex":
 		return "/codex/responses"
+	case "subscription:gemini-cli":
+		return "/v1internal:generateContent"
+	case "subscription:copilot":
+		return "/chat/completions"
 	}
 	switch egress {
 	case apistyle.Claude:

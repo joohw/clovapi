@@ -4,7 +4,7 @@ import type { ModelTestEntry } from './types';
 
 const storageKey = 'clovapi-browser-model-tests';
 export function useModelTests() {
-  const { api, run, notify, tr, status } = useApp();
+  const { api, run, tr, status } = useApp();
   const [tests, setTests] = useState<Record<string, ModelTestEntry>>(() => {
     try {
       const value = JSON.parse(localStorage.getItem(storageKey) || '{}') as Record<string, ModelTestEntry>;
@@ -18,10 +18,9 @@ export function useModelTests() {
       const result = checked(await api.profilesTest({ provider, model, proxy: { port: status.port } }));
       const entry: ModelTestEntry = { status: result.passed ? 'pass' : 'fail', summary: result.summary || result.error || tr('测试完成', 'Test complete'), detail: '', testedAt: Date.now() };
       setTests(current => { const next = { ...current, [key]: entry }; try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch {} return next; });
-      notify(`${model}: ${entry.summary}`, !result.passed);
     } catch (error) {
-      setTests(current => ({ ...current, [key]: { status: 'fail', summary: String(error), detail: '', testedAt: Date.now() } }));
-      throw error;
+      const entry: ModelTestEntry = { status: 'fail', summary: error instanceof Error ? error.message : String(error), detail: '', testedAt: Date.now() };
+      setTests(current => { const next = { ...current, [key]: entry }; try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch {} return next; });
     }
   });
   return { tests, test };

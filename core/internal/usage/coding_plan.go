@@ -151,11 +151,11 @@ func parseZhipuTokenTiers(data map[string]any) []Tier {
 	return out
 }
 
-func queryKimiCodingPlan(apiKey string) Result {
-	body, status, err := httpGetJSON("https://api.kimi.com/coding/v1/usages", map[string]string{
+func queryKimiCodingPlan(apiKey, outboundProxy string) Result {
+	body, status, err := httpGetJSONWithProxy("https://api.kimi.com/coding/v1/usages", map[string]string{
 		"Authorization": "Bearer " + strings.TrimSpace(apiKey),
 		"Accept":        "application/json",
-	})
+	}, outboundProxy)
 	if err != nil {
 		return Result{Success: false, Kind: "token_plan", Error: "Network error: " + err.Error()}
 	}
@@ -214,12 +214,12 @@ func queryKimiCodingPlan(apiKey string) Result {
 	return resultWithCodingPlanTiers(tiers)
 }
 
-func queryZhipuCodingPlan(apiKey string) Result {
-	body, status, err := httpGetJSON("https://api.z.ai/api/monitor/usage/quota/limit", map[string]string{
+func queryZhipuCodingPlan(apiKey, outboundProxy string) Result {
+	body, status, err := httpGetJSONWithProxy("https://api.z.ai/api/monitor/usage/quota/limit", map[string]string{
 		"Authorization":   strings.TrimSpace(apiKey),
 		"Content-Type":    "application/json",
 		"Accept-Language": "en-US,en",
-	})
+	}, outboundProxy)
 	if err != nil {
 		return Result{Success: false, Kind: "token_plan", Error: "Network error: " + err.Error()}
 	}
@@ -247,16 +247,16 @@ func queryZhipuCodingPlan(apiKey string) Result {
 	return resultWithCodingPlanTiers(parseZhipuTokenTiers(data))
 }
 
-func queryMiniMaxCodingPlan(apiKey string, cn bool) Result {
+func queryMiniMaxCodingPlan(apiKey string, cn bool, outboundProxy string) Result {
 	domain := "api.minimax.io"
 	if cn {
 		domain = "api.minimaxi.com"
 	}
 	url := fmt.Sprintf("https://%s/v1/api/openplatform/coding_plan/remains", domain)
-	body, status, err := httpGetJSON(url, map[string]string{
+	body, status, err := httpGetJSONWithProxy(url, map[string]string{
 		"Authorization": "Bearer " + strings.TrimSpace(apiKey),
 		"Content-Type":  "application/json",
-	})
+	}, outboundProxy)
 	if err != nil {
 		return Result{Success: false, Kind: "token_plan", Error: "Network error: " + err.Error()}
 	}
@@ -317,6 +317,10 @@ func queryMiniMaxCodingPlan(apiKey string, cn bool) Result {
 
 // QueryCodingPlan queries token-plan utilization for Kimi / Zhipu / MiniMax coding endpoints.
 func QueryCodingPlan(baseURL, apiKey string) Result {
+	return queryCodingPlanWithProxy(baseURL, apiKey, "")
+}
+
+func queryCodingPlanWithProxy(baseURL, apiKey, outboundProxy string) Result {
 	key := strings.TrimSpace(apiKey)
 	if key == "" {
 		return Result{Success: false, Kind: "token_plan", Error: "API key is empty"}
@@ -327,13 +331,13 @@ func QueryCodingPlan(baseURL, apiKey string) Result {
 	}
 	switch provider {
 	case codingPlanKimi:
-		return queryKimiCodingPlan(key)
+		return queryKimiCodingPlan(key, outboundProxy)
 	case codingPlanZhipu:
-		return queryZhipuCodingPlan(key)
+		return queryZhipuCodingPlan(key, outboundProxy)
 	case codingPlanMiniMaxCN:
-		return queryMiniMaxCodingPlan(key, true)
+		return queryMiniMaxCodingPlan(key, true, outboundProxy)
 	case codingPlanMiniMaxEN:
-		return queryMiniMaxCodingPlan(key, false)
+		return queryMiniMaxCodingPlan(key, false, outboundProxy)
 	default:
 		return Result{Success: false, Kind: "token_plan", Error: "Unknown coding plan provider"}
 	}

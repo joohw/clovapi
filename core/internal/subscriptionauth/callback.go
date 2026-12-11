@@ -24,10 +24,11 @@ type callbackError struct {
 }
 
 type callbackOptions struct {
-	Provider string
-	Port     int
-	Path     string
-	Validate func(url.Values) (callbackData, callbackError)
+	Provider           string
+	Port               int
+	AllowEphemeralPort bool
+	Path               string
+	Validate           func(url.Values) (callbackData, callbackError)
 }
 
 type callbackServer struct {
@@ -43,7 +44,7 @@ type callbackResult struct {
 }
 
 func startCallbackServer(ctx context.Context, opts callbackOptions) (*callbackServer, error) {
-	if opts.Port == 0 || strings.TrimSpace(opts.Path) == "" || opts.Validate == nil {
+	if (opts.Port == 0 && !opts.AllowEphemeralPort) || strings.TrimSpace(opts.Path) == "" || opts.Validate == nil {
 		return nil, fmt.Errorf("invalid callback server options")
 	}
 	cs := &callbackServer{done: make(chan callbackResult, 1)}
@@ -69,8 +70,10 @@ func startCallbackServer(ctx context.Context, opts callbackOptions) (*callbackSe
 	})
 	cs.server = &http.Server{Handler: mux}
 
-	if err := prepareCallbackPort(opts.Port); err != nil {
-		return nil, err
+	if opts.Port > 0 {
+		if err := prepareCallbackPort(opts.Port); err != nil {
+			return nil, err
+		}
 	}
 	ln, err := net.Listen("tcp", fmt.Sprintf("%s:%d", callbackHost, opts.Port))
 	if err != nil {
@@ -88,6 +91,17 @@ func startCallbackServer(ctx context.Context, opts callbackOptions) (*callbackSe
 		}
 	}()
 	return cs, nil
+}
+
+func (s *callbackServer) Port() int {
+	if s == nil || s.ln == nil {
+		return 0
+	}
+	addr, ok := s.ln.Addr().(*net.TCPAddr)
+	if !ok {
+		return 0
+	}
+	return addr.Port
 }
 
 func (s *callbackServer) Wait(ctx context.Context) (callbackData, error) {

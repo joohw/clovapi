@@ -18,7 +18,7 @@ async function request<T>(endpoint: string, payload: unknown = {}): Promise<T> {
   }
 }
 
-type LoginStatus = { ok?: boolean; id?: string; done?: boolean; authorizeUrl?: string; result?: { ok?: boolean; error?: string }; error?: string };
+type LoginStatus = { ok?: boolean; id?: string; done?: boolean; authorizeUrl?: string; userCode?: string; result?: { ok?: boolean; error?: string }; error?: string };
 const cancelledProviders = new Set<string>();
 
 async function login(payload: string | { provider: string; credentialRef?: string }) {
@@ -40,19 +40,54 @@ async function login(payload: string | { provider: string; credentialRef?: strin
       if (status.authorizeUrl && !opened) {
         opened = true;
         if (popup && !popup.closed) popup.location.replace(status.authorizeUrl);
-        else {
+        if (status.userCode || !popup || popup.closed) {
           prompt = document.createElement("dialog");
           prompt.className = "oauth-browser-dialog";
+          const body = document.createElement("div");
+          body.style.display = "flex";
+          body.style.flexDirection = "column";
+          body.style.gap = "12px";
+          if (status.userCode) {
+            const label = document.createElement("div");
+            label.textContent = "Device code / 授权码:";
+            const codeRow = document.createElement("div");
+            codeRow.style.display = "flex";
+            codeRow.style.alignItems = "center";
+            codeRow.style.gap = "10px";
+            const codeEl = document.createElement("code");
+            codeEl.textContent = status.userCode;
+            codeEl.style.fontSize = "1.25rem";
+            codeEl.style.fontWeight = "700";
+            codeEl.style.letterSpacing = "0.1em";
+            const copyBtn = document.createElement("button");
+            copyBtn.type = "button";
+            copyBtn.className = "button";
+            copyBtn.textContent = "Copy / 复制";
+            copyBtn.onclick = () => {
+              void navigator.clipboard?.writeText(status.userCode || "");
+              copyBtn.textContent = "Copied / 已复制";
+            };
+            codeRow.append(codeEl, copyBtn);
+            body.append(label, codeRow);
+          }
+          const actions = document.createElement("div");
+          actions.style.display = "flex";
+          actions.style.alignItems = "center";
+          actions.style.gap = "12px";
           const link = document.createElement("a");
           link.textContent = "Open sign-in page / 打开登录页面";
           link.href = status.authorizeUrl;
           link.target = "_blank";
           link.rel = "noopener noreferrer";
           const close = document.createElement("button");
+          close.type = "button";
+          close.className = "button";
           close.textContent = "Cancel / 取消";
           close.onclick = () => { void cancelLogin(input.provider); prompt?.close(); };
           prompt.addEventListener("cancel", () => { void cancelLogin(input.provider); });
-          prompt.append(link, close);
+          actions.append(link, close);
+          body.append(actions);
+          prompt.append(body);
           document.body.append(prompt);
           prompt.showModal();
         }
@@ -81,6 +116,12 @@ export async function initializeAPI() {
     profilesSave: (payload) => request("profiles/save", payload),
     profilesModels: () => request("profiles/models"),
     profilesCatalog: () => request("profiles/catalog"),
+    routingHealth: () => request("routing/health"),
+    agentsList: () => request("agents/list"),
+    agentsBind: (agentId, groupId) => request("agents/bind", { agentId, groupId }),
+    agentsRestore: (agentId) => request("agents/restore", { agentId }),
+    discoveryScan: () => request("discovery/scan"),
+    discoveryImport: (ids) => request("discovery/import", { ids }),
     profilesListModels: (vendor, credentialRef = "") => request("profiles/list-models", { vendor, credentialRef }),
     profilesUsage: (vendor, credentialRef = "") => request("profiles/usage", { vendor, credentialRef }),
     profilesTest: (payload) => {
@@ -93,8 +134,10 @@ export async function initializeAPI() {
     proxyStop: () => request("proxy/stop"),
     proxyConfigSave: (payload) => request("proxy/config", payload),
     proxyLogsList: (payload = {}) => request("logs/list", payload),
-    proxyLogsClear: (scope = "all") => request("logs/clear", { scope }),
+    proxyLogsClear: () => request("logs/clear"),
     authStatus: () => request("auth/status"),
+    updateStatus: (force = false) => request("update/status", { force }),
+    updateApply: () => request("update/apply"),
     authLogin: login,
     cancelAuthLogin: cancelLogin,
     authLogout: (provider) => request("auth/logout", { provider }),

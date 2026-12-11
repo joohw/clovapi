@@ -4,7 +4,7 @@ import "testing"
 
 func TestRegistryMatchesDesktopFixedProviders(t *testing.T) {
 	ids := FixedProviderIDs()
-	want := []string{"claude-code", "codex", "ollama", "custom"}
+	want := []string{"claude-code", "codex", "gemini-cli", "copilot", "ollama", "custom"}
 	if len(ids) != len(want) {
 		t.Fatalf("provider count = %d, want %d (%v)", len(ids), len(want), ids)
 	}

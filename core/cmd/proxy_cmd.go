@@ -17,6 +17,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/clovapi/switcher/internal/config"
+	"github.com/clovapi/switcher/internal/desktop"
 	"github.com/clovapi/switcher/internal/profile"
 	coreproxy "github.com/clovapi/switcher/internal/proxy"
 )
@@ -143,12 +144,25 @@ func spawnDetachedProxyServe(cfg profile.ProxyConfig) (int, error) {
 	return cmd.Process.Pid, nil
 }
 
+// removeLegacyCallLogs deletes the call log database written by earlier versions.
+// Errors are ignored: a file still locked by an old process is retried on the next start.
+func removeLegacyCallLogs() {
+	dbPath, err := config.LegacyCallLogsDBPath()
+	if err != nil {
+		return
+	}
+	for _, path := range []string{dbPath, dbPath + "-wal", dbPath + "-shm"} {
+		_ = os.Remove(path)
+	}
+}
+
 func runProxyForeground(cfg profile.ProxyConfig) error {
 	pid := os.Getpid()
 	if err := writeProxyPIDFile(pid, cfg); err != nil {
 		return err
 	}
 	defer removeProxyPIDFileIfPID(pid)
+	removeLegacyCallLogs()
 
 	server := coreproxy.NewServer(cfg)
 	fmt.Printf("clovapi core proxy listening on %s\n", proxyBaseURL(server.Config))
@@ -176,6 +190,7 @@ func runProxyForeground(cfg profile.ProxyConfig) error {
 }
 
 func runProxyStart(cfg profile.ProxyConfig, verbose bool) error {
+	desktop.SyncLocalSources()
 	ok, err := probeProxyHealth(cfg)
 	if err != nil {
 		return err
@@ -215,13 +230,13 @@ func ensureProxyRunning() error {
 func shouldSkipAutoProxy(cmd *cobra.Command) bool {
 	if cmd != nil && cmd.Parent() != nil && cmd.Parent().Name() == "proxy" {
 		switch cmd.Name() {
-		case "start", "stop", "status", "health", "config", "logs", "syslogs":
+		case "start", "stop", "status", "health", "config", "syslogs":
 			return true
 		}
 	}
-	// proxy logs/syslogs subcommands (list, read, …)
+	// proxy syslogs subcommands (list, clear, …)
 	for c := cmd; c != nil; c = c.Parent() {
-		if c.Name() == "logs" || c.Name() == "syslogs" {
+		if c.Name() == "syslogs" {
 			if p := c.Parent(); p != nil && p.Name() == "proxy" {
 				return true
 			}
@@ -239,7 +254,7 @@ func shouldSkipAutoProxy(cmd *cobra.Command) bool {
 	}
 	for c := cmd; c != nil; c = c.Parent() {
 		switch c.Name() {
-		case "__proxy-daemon", "desktop", "serve", "update", "version":
+		case "__proxy-daemon", "desktop", "serve", "service", "update", "version":
 			return true
 		}
 	}

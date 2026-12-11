@@ -24,6 +24,12 @@ func TestJoinURLDedupV1Suffix(t *testing.T) {
 	if got := proxyresolve.JoinURL("https://chatgpt.com/backend-api", "/codex/responses"); got != "https://chatgpt.com/backend-api/codex/responses" {
 		t.Fatalf("codex path mismatch: %q", got)
 	}
+	if got := proxyresolve.JoinURL("https://cloudcode-pa.googleapis.com", "/v1internal:generateContent"); got != "https://cloudcode-pa.googleapis.com/v1internal:generateContent" {
+		t.Fatalf("gemini code assist path mismatch: %q", got)
+	}
+	if got := proxyresolve.JoinURL("https://api.individual.githubcopilot.com", "/chat/completions"); got != "https://api.individual.githubcopilot.com/chat/completions" {
+		t.Fatalf("copilot path mismatch: %q", got)
+	}
 	if got := proxyresolve.JoinURL("http://192.168.43.63:27483/codex", "/responses"); got != "http://192.168.43.63:27483/codex/v1/responses" {
 		t.Fatalf("chained clovapi responses route mismatch: %q", got)
 	}

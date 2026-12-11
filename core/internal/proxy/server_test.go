@@ -19,20 +19,6 @@ import (
 	"github.com/clovapi/switcher/internal/syslog"
 )
 
-func newTestServer(cfg profile.ProxyConfig) *Server {
-	s := NewServer(cfg)
-	_ = s.CallLogs.Close()
-	s.CallLogs = nil
-	return s
-}
-
-func TestNewTestServerDoesNotUseUserCallLogStore(t *testing.T) {
-	s := newTestServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 27483})
-	if s.CallLogs != nil {
-		t.Fatal("test server should not attach the user call log store")
-	}
-}
-
 func TestServerHealthAndModelsList(t *testing.T) {
 	store := &profile.Store{
 		Version: profile.StoreVersion,
@@ -46,7 +32,7 @@ func TestServerHealthAndModelsList(t *testing.T) {
 			}},
 		}},
 	}
-	s := newTestServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 27483})
+	s := NewServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 27483})
 	s.ProfileLoader = func() (*profile.Store, error) { return store, nil }
 	ts := httptest.NewServer(s.Server.Handler)
 	defer ts.Close()
@@ -122,7 +108,7 @@ func TestUsageReturnsCoreCacheEnvelope(t *testing.T) {
 			LocalProvider: "ollama",
 		}},
 	}
-	s := newTestServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 27483})
+	s := NewServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 27483})
 	s.ProfileLoader = func() (*profile.Store, error) { return store, nil }
 	ts := httptest.NewServer(s.Server.Handler)
 	defer ts.Close()
@@ -145,7 +131,7 @@ func TestUsageReturnsCoreCacheEnvelope(t *testing.T) {
 }
 
 func TestLegacyDebugUsageEndpointRemainsAvailable(t *testing.T) {
-	s := newTestServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 27483})
+	s := NewServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 27483})
 	ts := httptest.NewServer(s.Server.Handler)
 	defer ts.Close()
 
@@ -173,7 +159,7 @@ func TestDebugRoutesReturnsDerivedBackends(t *testing.T) {
 			}},
 		}},
 	}
-	s := newTestServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 27483})
+	s := NewServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 27483})
 	s.ProfileLoader = func() (*profile.Store, error) { return store, nil }
 	ts := httptest.NewServer(s.Server.Handler)
 	defer ts.Close()
@@ -208,15 +194,6 @@ func TestDebugRoutesReturnsDerivedBackends(t *testing.T) {
 	}
 }
 
-func TestShouldRecordStreamErrorIgnoresContextCanceled(t *testing.T) {
-	if shouldRecordStreamError(context.Canceled) {
-		t.Fatal("context.Canceled should be treated as downstream cancellation")
-	}
-	if !shouldRecordStreamError(io.ErrUnexpectedEOF) {
-		t.Fatal("unexpected EOF should still be recorded")
-	}
-}
-
 func TestClassifyUpstreamRequestFailure(t *testing.T) {
 	t.Run("downstream canceled", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
@@ -242,72 +219,6 @@ func TestClassifyUpstreamRequestFailure(t *testing.T) {
 	})
 }
 
-func TestDebugCallLogPaginatesDefaultLimit(t *testing.T) {
-	s := newTestServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 27483})
-	s.CallLogs = openTestCallLogStore(t)
-	for i := 0; i < 25; i++ {
-		s.CallLogs.Push(CallLogEntry{
-			StartedAt: "2026-01-01T00:00:" + strconv.Itoa(10+i) + "Z",
-			Request:   CallLogRequest{Method: "POST", URL: "/entry-" + strconv.Itoa(i)},
-		})
-	}
-	ts := httptest.NewServer(s.Server.Handler)
-	defer ts.Close()
-
-	resp, err := http.Get(ts.URL + "/__debug/call-log")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	var body struct {
-		Entries []CallLogEntry `json:"entries"`
-		Limit   int            `json:"limit"`
-		Offset  int            `json:"offset"`
-		HasMore bool           `json:"hasMore"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
-		t.Fatal(err)
-	}
-	if body.Limit != 20 || body.Offset != 0 || !body.HasMore {
-		t.Fatalf("pagination = limit %d offset %d hasMore %v", body.Limit, body.Offset, body.HasMore)
-	}
-	if len(body.Entries) != 20 {
-		t.Fatalf("entries len = %d, want 20", len(body.Entries))
-	}
-}
-
-func TestDebugCallLogFiltersByAPIKeyQuery(t *testing.T) {
-	s := newTestServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 27483})
-	s.CallLogs = openTestCallLogStore(t)
-	s.CallLogs.Push(CallLogEntry{
-		StartedAt: "2026-01-01T00:00:01Z",
-		APIKey:    &CallLogAPIKey{Label: "Bearer clovapi-test", Fingerprint: apiKeyFingerprint("clovapi-test")},
-		Request:   CallLogRequest{Method: "POST", URL: "/matching"},
-	})
-	s.CallLogs.Push(CallLogEntry{
-		StartedAt: "2026-01-01T00:00:02Z",
-		APIKey:    &CallLogAPIKey{Label: "Bearer other", Fingerprint: apiKeyFingerprint("other")},
-		Request:   CallLogRequest{Method: "POST", URL: "/other"},
-	})
-	ts := httptest.NewServer(s.Server.Handler)
-	defer ts.Close()
-
-	resp, err := http.Get(ts.URL + "/__debug/call-log?api_key=clovapi-test")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	var body struct {
-		Entries []CallLogEntry `json:"entries"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
-		t.Fatal(err)
-	}
-	if len(body.Entries) != 1 || body.Entries[0].Request.URL != "/matching" {
-		t.Fatalf("filtered entries = %+v", body.Entries)
-	}
-}
-
 func TestDebugSystemLogPaginatesDefaultLimit(t *testing.T) {
 	dir := t.TempDir()
 	config.SetDirOverride(dir)
@@ -316,8 +227,7 @@ func TestDebugSystemLogPaginatesDefaultLimit(t *testing.T) {
 	for i := 0; i < 25; i++ {
 		syslog.Write("system", "entry-"+strconv.Itoa(i))
 	}
-	s := newTestServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 27483})
-	t.Cleanup(func() { _ = s.CallLogs.Close() })
+	s := NewServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 27483})
 	ts := httptest.NewServer(s.Server.Handler)
 	defer ts.Close()
 
@@ -342,9 +252,8 @@ func TestDebugSystemLogPaginatesDefaultLimit(t *testing.T) {
 }
 
 func TestDebugRoutesAllowNonLoopbackClientsByDefault(t *testing.T) {
-	s := newTestServer(profile.ProxyConfig{Host: "0.0.0.0", Port: 27483})
-	s.CallLogs = openTestCallLogStore(t)
-	req := httptest.NewRequest(http.MethodGet, "http://example.com/__debug/call-log", nil)
+	s := NewServer(profile.ProxyConfig{Host: "0.0.0.0", Port: 27483})
+	req := httptest.NewRequest(http.MethodGet, "http://example.com/__debug/routing-health", nil)
 	req.RemoteAddr = "203.0.113.10:45678"
 	rec := httptest.NewRecorder()
 
@@ -356,9 +265,8 @@ func TestDebugRoutesAllowNonLoopbackClientsByDefault(t *testing.T) {
 }
 
 func TestDebugRoutesIgnoreLocalOnlyCompatibilityFlag(t *testing.T) {
-	s := newTestServer(profile.ProxyConfig{Host: "0.0.0.0", Port: 27483, DebugLocalOnly: true})
-	s.CallLogs = openTestCallLogStore(t)
-	req := httptest.NewRequest(http.MethodGet, "http://example.com/__debug/call-log", nil)
+	s := NewServer(profile.ProxyConfig{Host: "0.0.0.0", Port: 27483, DebugLocalOnly: true})
+	req := httptest.NewRequest(http.MethodGet, "http://example.com/__debug/routing-health", nil)
 	req.RemoteAddr = "203.0.113.10:45678"
 	rec := httptest.NewRecorder()
 
@@ -397,7 +305,7 @@ func TestServerCodexModelsListReturnsLocalVendorModels(t *testing.T) {
 		}},
 	}
 
-	core := newTestServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 0})
+	core := NewServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 0})
 	core.ProfileLoader = func() (*profile.Store, error) { return store, nil }
 	ts := httptest.NewServer(core.Server.Handler)
 	defer ts.Close()
@@ -447,7 +355,7 @@ func fixtureDesktopCustomAPIStore() *profile.Store {
 
 func TestDebugEndpointsWithoutSecrets(t *testing.T) {
 	st := fixtureDesktopCustomAPIStore()
-	srv := newTestServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 0})
+	srv := NewServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 0})
 	srv.ProfileLoader = func() (*profile.Store, error) { return st, nil }
 	ts := httptest.NewServer(srv.Server.Handler)
 	defer ts.Close()
@@ -540,7 +448,7 @@ func TestPassthroughForwardingSameIngressEgressOpenAIChat(t *testing.T) {
 			}},
 		}},
 	}
-	core := newTestServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 0})
+	core := NewServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 0})
 	core.ProfileLoader = func() (*profile.Store, error) { return store, nil }
 	ts := httptest.NewServer(core.Server.Handler)
 	defer ts.Close()
@@ -636,7 +544,7 @@ func TestSameProtocolOpenAIResponsesSSEPassthroughPreservesLifecycle(t *testing.
 	}))
 	defer up.Close()
 
-	s := newTestServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 27483})
+	s := NewServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 27483})
 	s.ProfileLoader = func() (*profile.Store, error) { return wireResponsesUpstreamStore(up.URL + "/v1"), nil }
 	ts := httptest.NewServer(s.Server.Handler)
 	defer ts.Close()
@@ -689,7 +597,7 @@ func TestCrossProtocolOpenAIIngressWithClaudeUpstreamTranscodesJSON(t *testing.T
 	base := strings.TrimRight(up.URL, "/") + "/v1"
 	store := wireClaudeUpstreamStore(base)
 
-	core := newTestServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 0})
+	core := NewServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 0})
 	core.ProfileLoader = func() (*profile.Store, error) { return store, nil }
 	ts := httptest.NewServer(core.Server.Handler)
 	defer ts.Close()
@@ -769,8 +677,7 @@ func TestProxyRouteFailoverRetriesNextBackendOn429(t *testing.T) {
 		}},
 	}
 
-	core := newTestServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 0})
-	core.CallLogs = openTestCallLogStore(t)
+	core := NewServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 0})
 	core.ProfileLoader = func() (*profile.Store, error) { return store, nil }
 	ts := httptest.NewServer(core.Server.Handler)
 	defer ts.Close()
@@ -793,16 +700,6 @@ func TestProxyRouteFailoverRetriesNextBackendOn429(t *testing.T) {
 	}
 	if !strings.Contains(string(raw), "backup ok") {
 		t.Fatalf("expected backup response, got %s", raw)
-	}
-	entries := core.CallLogs.ListRecent(1)
-	if len(entries) != 1 || entries[0].Route == nil {
-		t.Fatalf("missing route log: %+v", entries)
-	}
-	if entries[0].Route.AttemptCount != 2 || len(entries[0].Route.AttemptBackends) != 2 {
-		t.Fatalf("route attempts = %+v", entries[0].Route)
-	}
-	if entries[0].Route.UpstreamModel != "gpt-wire-backup" {
-		t.Fatalf("route upstream model = %q", entries[0].Route.UpstreamModel)
 	}
 }
 
@@ -836,7 +733,7 @@ func TestCrossProtocolIngressDecompressesGzipUpstream(t *testing.T) {
 	base := strings.TrimRight(up.URL, "/") + "/v1"
 	store := wireClaudeUpstreamStore(base)
 
-	core := newTestServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 0})
+	core := NewServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 0})
 	core.ProfileLoader = func() (*profile.Store, error) { return store, nil }
 	ts := httptest.NewServer(core.Server.Handler)
 	defer ts.Close()
@@ -887,7 +784,7 @@ func TestCrossProtocolSSEUpstreamTranscodedForOpenAIChatIngress(t *testing.T) {
 	base := strings.TrimRight(up.URL, "/") + "/v1"
 	store := wireResponsesUpstreamStore(base)
 
-	core := newTestServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 0})
+	core := NewServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 0})
 	core.ProfileLoader = func() (*profile.Store, error) { return store, nil }
 	ts := httptest.NewServer(core.Server.Handler)
 	defer ts.Close()
@@ -928,9 +825,8 @@ func TestIngressStreamWithDefaultsHitsUpstreamConnRefused(t *testing.T) {
 		}},
 	}
 
-	core := newTestServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 0})
+	core := NewServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 0})
 	core.ProfileLoader = func() (*profile.Store, error) { return store, nil }
-	core.CallLogs = openTestCallLogStore(t)
 	ts := httptest.NewServer(core.Server.Handler)
 	defer ts.Close()
 
@@ -949,14 +845,6 @@ func TestIngressStreamWithDefaultsHitsUpstreamConnRefused(t *testing.T) {
 	}
 	if !strings.Contains(string(body), "upstream connection failed") || !strings.Contains(string(body), proxyErrorKindUpstreamTransport) {
 		t.Fatalf("unexpected body=%s", body)
-	}
-	entries := core.CallLogs.ListRecent(1)
-	if len(entries) != 1 {
-		t.Fatalf("call logs = %d, want 1", len(entries))
-	}
-	entry := entries[0]
-	if entry.Status != http.StatusBadGateway || entry.Upstream.Status != 0 || entry.ErrorKind != proxyErrorKindUpstreamTransport {
-		t.Fatalf("call log result = status %d upstream %d kind %q", entry.Status, entry.Upstream.Status, entry.ErrorKind)
 	}
 }
 
@@ -993,11 +881,10 @@ func (w *statusResponseWriter) Write(p []byte) (int, error) {
 }
 
 func TestDownstreamCancellationIsNotReportedAsUpstream502(t *testing.T) {
-	core := newTestServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 0})
+	core := NewServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 0})
 	core.ProfileLoader = func() (*profile.Store, error) {
 		return wireResponsesUpstreamStore("http://upstream.invalid/v1"), nil
 	}
-	core.CallLogs = openTestCallLogStore(t)
 	started := make(chan struct{})
 	core.HTTPClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		close(started)
@@ -1021,22 +908,13 @@ func TestDownstreamCancellationIsNotReportedAsUpstream502(t *testing.T) {
 	if w.status != 0 || w.body.Len() != 0 {
 		t.Fatalf("canceled response = status %d body %q, want no response", w.status, w.body.String())
 	}
-	entries := core.CallLogs.ListRecent(1)
-	if len(entries) != 1 {
-		t.Fatalf("call logs = %d, want 1", len(entries))
-	}
-	entry := entries[0]
-	if entry.Status != 0 || entry.Upstream.Status != 0 || entry.ErrorKind != proxyErrorKindDownstreamCanceled {
-		t.Fatalf("call log result = status %d upstream %d kind %q", entry.Status, entry.Upstream.Status, entry.ErrorKind)
-	}
 }
 
 func TestUpstreamTimeoutReturns504WithoutInventingUpstreamStatus(t *testing.T) {
-	core := newTestServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 0})
+	core := NewServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 0})
 	core.ProfileLoader = func() (*profile.Store, error) {
 		return wireResponsesUpstreamStore("http://upstream.invalid/v1"), nil
 	}
-	core.CallLogs = openTestCallLogStore(t)
 	core.HTTPClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 		return nil, context.DeadlineExceeded
 	})}
@@ -1048,14 +926,6 @@ func TestUpstreamTimeoutReturns504WithoutInventingUpstreamStatus(t *testing.T) {
 
 	if w.Code != http.StatusGatewayTimeout || !strings.Contains(w.Body.String(), proxyErrorKindUpstreamTimeout) {
 		t.Fatalf("timeout response = status %d body %q", w.Code, w.Body.String())
-	}
-	entries := core.CallLogs.ListRecent(1)
-	if len(entries) != 1 {
-		t.Fatalf("call logs = %d, want 1", len(entries))
-	}
-	entry := entries[0]
-	if entry.Status != http.StatusGatewayTimeout || entry.Upstream.Status != 0 || entry.ErrorKind != proxyErrorKindUpstreamTimeout {
-		t.Fatalf("call log result = status %d upstream %d kind %q", entry.Status, entry.Upstream.Status, entry.ErrorKind)
 	}
 }
 
@@ -1083,7 +953,7 @@ func TestStreamOpenAIChatIngressViaClaudeUpstreamSSE(t *testing.T) {
 	base := strings.TrimRight(up.URL, "/") + "/v1"
 	store := wireClaudeUpstreamStore(base)
 
-	core := newTestServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 0})
+	core := NewServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 0})
 	core.ProfileLoader = func() (*profile.Store, error) { return store, nil }
 	ts := httptest.NewServer(core.Server.Handler)
 	defer ts.Close()
@@ -1155,7 +1025,7 @@ func TestStreamClaudeIngressViaOpenAIResponsesUpstreamSSE(t *testing.T) {
 		}},
 	}
 
-	core := newTestServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 0})
+	core := NewServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 0})
 	core.ProfileLoader = func() (*profile.Store, error) { return store, nil }
 	ts := httptest.NewServer(core.Server.Handler)
 	defer ts.Close()
@@ -1232,7 +1102,7 @@ func TestStreamOpenAIChatIngressViaResponsesUpstreamSSEWithoutContentType(t *tes
 		}},
 	}
 
-	core := newTestServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 0})
+	core := NewServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 0})
 	core.ProfileLoader = func() (*profile.Store, error) { return store, nil }
 	ts := httptest.NewServer(core.Server.Handler)
 	defer ts.Close()
@@ -1300,7 +1170,7 @@ func TestStreamOpenAIChatIngressViaClaudeUpstreamGzipSSE(t *testing.T) {
 	base := strings.TrimRight(up.URL, "/") + "/v1"
 	store := wireClaudeUpstreamStore(base)
 
-	core := newTestServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 0})
+	core := NewServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 0})
 	core.ProfileLoader = func() (*profile.Store, error) { return store, nil }
 	ts := httptest.NewServer(core.Server.Handler)
 	defer ts.Close()
@@ -1377,7 +1247,7 @@ func TestStreamSameOpenAIChatIngressUpstreamSSENormalized(t *testing.T) {
 	base := strings.TrimRight(up.URL, "/") + "/v1"
 	store := wireOpenAIChatUpstreamStore(base)
 
-	core := newTestServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 0})
+	core := NewServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 0})
 	core.ProfileLoader = func() (*profile.Store, error) { return store, nil }
 	ts := httptest.NewServer(core.Server.Handler)
 	defer ts.Close()
@@ -1453,7 +1323,7 @@ func TestStreamSameOpenAIResponsesIngressUpstreamSSEExtensionRelay(t *testing.T)
 		}},
 	}
 
-	core := newTestServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 0})
+	core := NewServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 0})
 	core.ProfileLoader = func() (*profile.Store, error) { return store, nil }
 	ts := httptest.NewServer(core.Server.Handler)
 	defer ts.Close()
@@ -1537,7 +1407,7 @@ func TestKimiCodexSubscriptionClaudeIngressDefaultsNonStreamWhenOmitted(t *testi
 		}},
 	}
 
-	core := newTestServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 0})
+	core := NewServer(profile.ProxyConfig{Host: "127.0.0.1", Port: 0})
 	core.ProfileLoader = func() (*profile.Store, error) { return store, nil }
 	ts := httptest.NewServer(core.Server.Handler)
 	defer ts.Close()

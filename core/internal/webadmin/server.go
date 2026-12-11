@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/clovapi/switcher/internal/buildinfo"
 	"github.com/clovapi/switcher/internal/desktop"
@@ -119,7 +120,7 @@ func isApplicationRoute(path string) bool {
 		return true
 	}
 	switch strings.TrimSuffix(path, "/") {
-	case "/models", "/providers", "/call-logs", "/system-logs", "/settings":
+	case "/models", "/providers", "/routing", "/agents", "/quick-start", "/logs", "/call-logs", "/system-logs", "/settings":
 		return true
 	default:
 		return false
@@ -151,13 +152,17 @@ func write(w http.ResponseWriter, status int, value any) {
 
 func (s *Server) dispatch(r *http.Request, body []byte) (any, error) {
 	var p struct {
-		Provider      string `json:"provider"`
-		Model         string `json:"model"`
-		Vendor        string `json:"vendor"`
-		CredentialRef string `json:"credentialRef"`
-		ID            string `json:"id"`
-		Host          string `json:"host"`
-		Port          int    `json:"port"`
+		Provider      string   `json:"provider"`
+		Model         string   `json:"model"`
+		Vendor        string   `json:"vendor"`
+		CredentialRef string   `json:"credentialRef"`
+		AgentID       string   `json:"agentId"`
+		GroupID       string   `json:"groupId"`
+		ID            string   `json:"id"`
+		IDs           []string `json:"ids"`
+		Host          string   `json:"host"`
+		Port          int      `json:"port"`
+		Force         bool     `json:"force"`
 	}
 	if err := json.Unmarshal(body, &p); err != nil {
 		return nil, err
@@ -181,6 +186,18 @@ func (s *Server) dispatch(r *http.Request, body []byte) (any, error) {
 		return desktop.ListModels(), nil
 	case "/api/admin/profiles/catalog":
 		return desktop.VendorCatalog(), nil
+	case "/api/admin/discovery/scan":
+		return desktop.ScanLocalSources(), nil
+	case "/api/admin/discovery/import":
+		return desktop.ImportLocalSources(p.IDs), nil
+	case "/api/admin/routing/health":
+		return routingHealthFromProxy(), nil
+	case "/api/admin/agents/list":
+		return desktop.ListAgents(), nil
+	case "/api/admin/agents/bind":
+		return desktop.BindAgentRoutingGroup(p.AgentID, p.GroupID), nil
+	case "/api/admin/agents/restore":
+		return desktop.RestoreAgentConfig(p.AgentID), nil
 	case "/api/admin/profiles/list-models":
 		return desktop.ListVendorModelsWithCredential(p.Vendor, p.CredentialRef), nil
 	case "/api/admin/profiles/usage":
@@ -216,7 +233,33 @@ func (s *Server) dispatch(r *http.Request, body []byte) (any, error) {
 		return s.pollLogin(p.ID)
 	case "/api/admin/auth/cancel":
 		return s.cancelLogin(p.Provider)
+	case "/api/admin/update/status":
+		return desktop.GetUpdateStatus(p.Force), nil
+	case "/api/admin/update/apply":
+		return desktop.ApplyUpdate(), nil
 	default:
 		return nil, fmt.Errorf("unknown management endpoint")
 	}
+}
+
+func routingHealthFromProxy() map[string]any {
+	cfgRes := desktop.LoadProxyConfig()
+	port := 27483
+	if cfgRes.OK && cfgRes.Proxy.Port > 0 {
+		port = cfgRes.Proxy.Port
+	}
+	client := &http.Client{Timeout: 800 * time.Millisecond}
+	resp, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/__debug/routing-health", port))
+	if err != nil {
+		return map[string]any{"ok": true, "backends": []any{}}
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return map[string]any{"ok": true, "backends": []any{}}
+	}
+	var payload map[string]any
+	if json.NewDecoder(resp.Body).Decode(&payload) != nil {
+		return map[string]any{"ok": true, "backends": []any{}}
+	}
+	return payload
 }

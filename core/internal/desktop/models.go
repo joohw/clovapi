@@ -15,6 +15,7 @@ import (
 
 	"github.com/clovapi/switcher/internal/buildinfo"
 	"github.com/clovapi/switcher/internal/config"
+	"github.com/clovapi/switcher/internal/netproxy"
 	"github.com/clovapi/switcher/internal/profile"
 	"github.com/clovapi/switcher/internal/provider"
 )
@@ -50,6 +51,8 @@ var authProviders = []struct {
 }{
 	{ID: provider.ClaudeCodeProviderID, Label: provider.ClaudeCodeVendorName},
 	{ID: provider.CodexProviderID, Label: provider.CodexVendorName},
+	{ID: provider.GeminiProviderID, Label: provider.GeminiVendorName},
+	{ID: provider.CopilotProviderID, Label: provider.CopilotVendorName},
 }
 
 const codexModelsEndpoint = "https://chatgpt.com/backend-api/codex/models"
@@ -73,6 +76,10 @@ func authPathForProvider(providerID string) (string, error) {
 		return claudeAuthPath()
 	case provider.CodexProviderID:
 		return codexAuthPath()
+	case provider.GeminiProviderID:
+		return config.GeminiSubscriptionAuthPath()
+	case provider.CopilotProviderID:
+		return config.CopilotSubscriptionAuthPath()
 	default:
 		return "", fmt.Errorf("unknown provider: %s", providerID)
 	}
@@ -127,7 +134,7 @@ func providerSubscriptionActive(providerID string, loggedIn bool, data map[strin
 	switch providerID {
 	case provider.ClaudeCodeProviderID:
 		return isActiveClaudeSubscriptionDetail(claudeSubscriptionDetail(data))
-	case provider.CodexProviderID:
+	case provider.CodexProviderID, provider.GeminiProviderID, provider.CopilotProviderID:
 		return true
 	default:
 		return false
@@ -183,6 +190,14 @@ func providerLoggedIn(providerID string, data map[string]any) bool {
 		return true
 	case provider.CodexProviderID:
 		return isCodexSubscriptionAuthValid(data)
+	case provider.GeminiProviderID:
+		tok, _ := data["access_token"].(string)
+		rt, _ := data["refresh_token"].(string)
+		return strings.TrimSpace(tok) != "" || strings.TrimSpace(rt) != ""
+	case provider.CopilotProviderID:
+		gh, _ := data["github_token"].(string)
+		ct, _ := data["copilot_token"].(string)
+		return strings.TrimSpace(gh) != "" || strings.TrimSpace(ct) != ""
 	default:
 		return false
 	}
@@ -296,6 +311,7 @@ type ModelListResult struct {
 // ListModels returns the configured unified local gateway model surface across
 // all providers. It intentionally omits upstream URLs and upstream model names.
 func ListModels() ModelListResult {
+	SyncLocalSources()
 	s, err := profile.LoadDesktop()
 	if err != nil {
 		return ModelListResult{OK: false, Error: err.Error()}
@@ -330,6 +346,27 @@ func ListModels() ModelListResult {
 			Label:          firstDisplayLabel(model.Label, model.ID),
 			APIStyle:       string(model.APIStyle),
 			ProxyBaseURL:   proxyBaseURL,
+		})
+	}
+	for _, g := range s.RoutingGroups {
+		if !g.Enabled {
+			continue
+		}
+		hasMember := false
+		for _, m := range g.Members {
+			if m.Enabled {
+				hasMember = true
+				break
+			}
+		}
+		if !hasMember {
+			continue
+		}
+		appendModel(g.Name, "group", "group", profile.Model{
+			ID:       g.ID,
+			Label:    g.Name,
+			Model:    g.ID,
+			APIStyle: "group",
 		})
 	}
 	for _, vendor := range s.List {
@@ -397,8 +434,18 @@ func subscriptionCredentialUsable(providerID, credentialRef string) bool {
 	if !ok {
 		return false
 	}
-	loggedIn := providerLoggedIn(providerID, data)
-	return providerSubscriptionActive(providerID, loggedIn, data)
+	if providerLoggedIn(providerID, data) {
+		return providerSubscriptionActive(providerID, true, data)
+	}
+	if providerID == provider.ClaudeCodeProviderID {
+		oauth, _ := data["claudeAiOauth"].(map[string]any)
+		if oauth != nil {
+			if rt, _ := oauth["refreshToken"].(string); strings.TrimSpace(rt) != "" {
+				return providerSubscriptionActive(providerID, true, data)
+			}
+		}
+	}
+	return false
 }
 
 func subscriptionUsableForModelList(s *profile.Store, vendor profile.Profile) bool {
@@ -460,11 +507,48 @@ func firstDisplayLabel(values ...string) string {
 const fetchTimeout = 20 * time.Second
 
 func httpGetJSON(url string, headers map[string]string) ([]byte, error) {
-	client := &http.Client{Timeout: fetchTimeout}
-	req, err := http.NewRequest(http.MethodGet, url, nil)
+	return httpGetJSONWithProxy(url, headers, "")
+}
+
+func httpGetJSONWithProxy(targetURL string, headers map[string]string, outboundProxy string) ([]byte, error) {
+	base := netproxy.ClientFor(outboundProxy, profile.DefaultProxyPort)
+	client := &http.Client{Transport: base.Transport, Timeout: fetchTimeout}
+	req, err := http.NewRequest(http.MethodGet, targetURL, nil)
 	if err != nil {
 		return nil, err
 	}
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode >= 400 {
+		text := string(body)
+		if len(text) > 400 {
+			text = text[:400]
+		}
+		return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, text)
+	}
+	return body, nil
+}
+
+func httpPostJSONWithProxy(targetURL string, headers map[string]string, payload any, outboundProxy string) ([]byte, error) {
+	raw, _ := json.Marshal(payload)
+	base := netproxy.ClientFor(outboundProxy, profile.DefaultProxyPort)
+	client := &http.Client{Transport: base.Transport, Timeout: fetchTimeout}
+	req, err := http.NewRequest(http.MethodPost, targetURL, strings.NewReader(string(raw)))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
@@ -691,14 +775,14 @@ func fetchOpenAICompatibleModels(vendor profile.Profile, defaultStyle string) ([
 	headers := vendorModelFetchHeaders(vendor, defaultStyle)
 	var lastErr error
 	for _, url := range modelsURLCandidates(vendor.BaseURL) {
-		body, err := httpGetJSON(url, headers)
+		body, err := httpGetJSONWithProxy(url, headers, vendor.OutboundProxy)
 		if err != nil && strings.EqualFold(strings.TrimSpace(defaultStyle), "message") && strings.TrimSpace(vendor.APIKey) != "" {
 			if _, hasXAPIKey := headers["x-api-key"]; !hasXAPIKey {
 				altHeaders := map[string]string{
 					"x-api-key":         strings.TrimSpace(vendor.APIKey),
 					"anthropic-version": "2023-06-01",
 				}
-				if altBody, altErr := httpGetJSON(url, altHeaders); altErr == nil {
+				if altBody, altErr := httpGetJSONWithProxy(url, altHeaders, vendor.OutboundProxy); altErr == nil {
 					body, err = altBody, nil
 				}
 			}
@@ -761,24 +845,26 @@ func fetchOllamaModels(vendor profile.Profile, defaultStyle string) ([]profile.M
 }
 
 func fetchClaudeSubscriptionModels(vendor profile.Profile, defaultStyle string) ([]profile.Model, string, error) {
-	authData, ok := readAuthJSONOrClaudeFallback()
-	if !ok || !providerLoggedIn(provider.ClaudeCodeProviderID, authData) {
-		return nil, "", fmt.Errorf("Claude 订阅未登录或凭据已过期")
-	}
-	if !providerSubscriptionActive(provider.ClaudeCodeProviderID, true, authData) {
-		return nil, "", fmt.Errorf("Claude 订阅未激活，请确认账号包含 Pro/Max/Team/Enterprise 订阅")
-	}
 	flat := vendor
-	profile.HydrateSubscriptionCredentials(&flat)
+	if strings.TrimSpace(flat.APIKey) == "" {
+		authData, ok := readAuthJSONOrClaudeFallback()
+		if !ok || !providerLoggedIn(provider.ClaudeCodeProviderID, authData) {
+			return nil, "", fmt.Errorf("Claude 订阅未登录或凭据已过期")
+		}
+		if !providerSubscriptionActive(provider.ClaudeCodeProviderID, true, authData) {
+			return nil, "", fmt.Errorf("Claude 订阅未激活，请确认账号包含 Pro/Max/Team/Enterprise 订阅")
+		}
+		profile.HydrateSubscriptionCredentials(&flat)
+	}
 	if strings.TrimSpace(flat.APIKey) == "" {
 		return nil, "", fmt.Errorf("Claude 订阅未登录或凭据已过期")
 	}
-	body, err := httpGetJSON("https://api.anthropic.com/v1/models", map[string]string{
+	body, err := httpGetJSONWithProxy("https://api.anthropic.com/v1/models", map[string]string{
 		"Authorization":     "Bearer " + flat.APIKey,
 		"anthropic-version": "2023-06-01",
 		"anthropic-beta":    "oauth-2025-04-20",
 		"x-app":             "claude-code",
-	})
+	}, flat.OutboundProxy)
 	if err != nil {
 		return nil, "", err
 	}
@@ -935,12 +1021,13 @@ func fetchCodexSubscriptionModels(vendor profile.Profile, defaultStyle string) (
 		return nil, "", fmt.Errorf("Codex 订阅未登录或凭据不完整")
 	}
 	url := codexModelsListURL()
-	body, err := httpGetJSON(url, map[string]string{
+	body, err := httpGetJSONWithProxy(url, map[string]string{
 		"Authorization":      "Bearer " + flat.APIKey,
 		"Chatgpt-Account-Id": flat.AccountID,
 		"OpenAI-Beta":        "responses=experimental",
-		"Originator":         "clovapi",
-	})
+		"Originator":         "codex_cli_rs",
+		"User-Agent":         "codex_cli_rs/0.104.0",
+	}, flat.OutboundProxy)
 	if err != nil {
 		return nil, "", err
 	}
@@ -949,6 +1036,91 @@ func fetchCodexSubscriptionModels(vendor profile.Profile, defaultStyle string) (
 		return nil, "", err
 	}
 	return out, url, nil
+}
+
+func fetchGeminiSubscriptionModels(vendor profile.Profile, defaultStyle string) ([]profile.Model, string, error) {
+	flat := vendor
+	profile.HydrateSubscriptionCredentials(&flat)
+	if strings.TrimSpace(flat.APIKey) == "" {
+		return nil, "", fmt.Errorf("Gemini 订阅未登录或凭据已过期")
+	}
+	const quotaURL = "https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota"
+	reqBody := map[string]any{}
+	if strings.TrimSpace(flat.AccountID) != "" {
+		reqBody["project"] = strings.TrimSpace(flat.AccountID)
+	}
+	body, err := httpPostJSONWithProxy(quotaURL, map[string]string{
+		"Authorization": "Bearer " + flat.APIKey,
+	}, reqBody, flat.OutboundProxy)
+	var out []profile.Model
+	seen := map[string]struct{}{}
+	addModel := func(rawID string) {
+		modelID := strings.TrimSpace(rawID)
+		if modelID == "" {
+			return
+		}
+		key := strings.ToLower(modelID)
+		if _, ok := seen[key]; ok {
+			return
+		}
+		seen[key] = struct{}{}
+		out = append(out, profile.NormalizeModelEntry(profile.Model{
+			ID:       modelID,
+			Label:    modelID,
+			Model:    modelID,
+			APIStyle: profile.NormalizeAPIStyle(defaultStyle),
+		}, len(out)))
+	}
+	if err == nil {
+		var resp struct {
+			Buckets []struct {
+				ModelID string `json:"modelId"`
+			} `json:"buckets"`
+		}
+		if json.Unmarshal(body, &resp) == nil {
+			for _, b := range resp.Buckets {
+				addModel(b.ModelID)
+			}
+		}
+	}
+	if len(out) == 0 {
+		if err != nil {
+			return nil, "", err
+		}
+		for _, fallbackID := range []string{"gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.5-flash-lite"} {
+			addModel(fallbackID)
+		}
+	}
+	return out, quotaURL, nil
+}
+
+func fetchCopilotSubscriptionModels(vendor profile.Profile, defaultStyle string) ([]profile.Model, string, error) {
+	flat := vendor
+	profile.HydrateSubscriptionCredentials(&flat)
+	if strings.TrimSpace(flat.APIKey) == "" {
+		return nil, "", fmt.Errorf("Copilot 订阅未登录或凭据已过期")
+	}
+	base := strings.TrimRight(strings.TrimSpace(flat.BaseURL), "/")
+	if base == "" {
+		base = "https://api.githubcopilot.com"
+	}
+	modelsURL := base + "/models"
+	body, err := httpGetJSONWithProxy(modelsURL, map[string]string{
+		"Authorization":         "Bearer " + flat.APIKey,
+		"Accept":                "application/json",
+		"Copilot-Integration-Id": "vscode-chat",
+		"Editor-Version":        "vscode/1.99.3",
+		"Editor-Plugin-Version": "copilot-chat/0.26.7",
+		"User-Agent":            "GitHubCopilotChat/0.26.7",
+	}, flat.OutboundProxy)
+	if err != nil {
+		return nil, "", err
+	}
+	models, err := parseOpenAIModels(body, defaultStyle)
+	if err != nil {
+		return nil, "", err
+	}
+	return models, modelsURL, nil
 }
 
 // ListVendorModels fetches models for one vendor and persists merged results.
@@ -987,12 +1159,33 @@ func ListVendorModelsWithCredential(vendorName, credentialRef string) ListModels
 	if !ok {
 		return ListModelsResult{OK: false, Error: fmt.Sprintf("未找到供应商: %s", name)}
 	}
+	accountProxy := ""
 	if ref := strings.TrimSpace(credentialRef); ref != "" && strings.TrimSpace(vendor.SubscriptionProviderID) != "" {
+		for _, acc := range s.Subscriptions {
+			if strings.EqualFold(acc.ProviderID, vendor.SubscriptionProviderID) && strings.EqualFold(acc.CredentialRef, ref) {
+				accountProxy = acc.OutboundProxy
+				break
+			}
+		}
 		profile.HydrateSubscriptionAccountCredentials(&vendor, profile.SubscriptionAccount{
 			ProviderID:    vendor.SubscriptionProviderID,
 			CredentialRef: ref,
 		})
+	} else if ref != "" && strings.EqualFold(strings.TrimSpace(vendor.Kind), "api") {
+		for _, acc := range vendor.Accounts {
+			if strings.EqualFold(strings.TrimSpace(acc.ID), ref) {
+				if strings.TrimSpace(acc.BaseURL) != "" {
+					vendor.BaseURL = strings.TrimSpace(acc.BaseURL)
+				}
+				if strings.TrimSpace(acc.APIKey) != "" {
+					vendor.APIKey = strings.TrimSpace(acc.APIKey)
+				}
+				accountProxy = acc.OutboundProxy
+				break
+			}
+		}
 	}
+	vendor.OutboundProxy = netproxy.ResolveChoice(accountProxy, vendor.OutboundProxy, s.Proxy.OutboundProxy)
 
 	adapterID := strings.TrimSpace(vendor.ModelAdapter)
 	if adapterID == "" {
@@ -1010,9 +1203,14 @@ func ListVendorModelsWithCredential(vendorName, credentialRef string) ListModels
 	case "ollama":
 		defaultStyle = "chat"
 	case "subscription":
-		if strings.TrimSpace(vendor.SubscriptionProviderID) == provider.CodexProviderID {
+		switch strings.TrimSpace(vendor.SubscriptionProviderID) {
+		case provider.CodexProviderID:
 			defaultStyle = "responses"
-		} else {
+		case provider.GeminiProviderID:
+			defaultStyle = "gemini"
+		case provider.CopilotProviderID:
+			defaultStyle = "chat"
+		default:
 			defaultStyle = "message"
 		}
 	}
@@ -1031,6 +1229,10 @@ func ListVendorModelsWithCredential(vendorName, credentialRef string) ListModels
 			fetched, source, fetchErr = fetchClaudeSubscriptionModels(vendor, defaultStyle)
 		case provider.CodexProviderID:
 			fetched, source, fetchErr = fetchCodexSubscriptionModels(vendor, defaultStyle)
+		case provider.GeminiProviderID:
+			fetched, source, fetchErr = fetchGeminiSubscriptionModels(vendor, defaultStyle)
+		case provider.CopilotProviderID:
+			fetched, source, fetchErr = fetchCopilotSubscriptionModels(vendor, defaultStyle)
 		default:
 			fetchErr = fmt.Errorf("未知订阅类型")
 		}

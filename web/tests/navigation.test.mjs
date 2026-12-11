@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import { resolveRoute } from '../src/navigation.ts';
 
 test('bookmarked page paths resolve without a hash', () => {
-  for (const page of ['providers', 'call-logs', 'system-logs', 'settings']) {
+  for (const page of ['providers', 'routing', 'agents', 'quick-start', 'logs', 'settings']) {
     assert.deepEqual(resolveRoute(new URL(`http://localhost/${page}?locale=en`)), { page });
   }
 });
 
 test('old hash bookmarks and legacy /models path migrate while preserving the query string', () => {
-  for (const page of ['providers', 'call-logs', 'system-logs', 'settings']) {
+  for (const page of ['providers', 'routing', 'agents', 'quick-start', 'logs', 'settings']) {
     assert.deepEqual(resolveRoute(new URL(`http://localhost/?locale=en#${page}`)), { page, canonicalHref: `/${page}?locale=en` });
   }
   assert.deepEqual(resolveRoute(new URL('http://localhost/?locale=en#models')), { page: 'providers', canonicalHref: '/providers?locale=en' });
@@ -18,12 +18,19 @@ test('old hash bookmarks and legacy /models path migrate while preserving the qu
   assert.deepEqual(resolveRoute(new URL('http://localhost/')), { page: 'providers', canonicalHref: '/providers' });
 });
 
+test('former call log and system log pages migrate to the merged logs page', () => {
+  for (const page of ['call-logs', 'system-logs']) {
+    assert.deepEqual(resolveRoute(new URL(`http://localhost/${page}?locale=en`)), { page: 'logs', canonicalHref: '/logs?locale=en' });
+    assert.deepEqual(resolveRoute(new URL(`http://localhost/?locale=en#${page}`)), { page: 'logs', canonicalHref: '/logs?locale=en' });
+  }
+});
+
 test('a real page path takes priority over an unrelated hash', () => {
   assert.deepEqual(resolveRoute(new URL('http://localhost/settings#models')), { page: 'settings' });
 });
 
 test('known pages with one trailing slash canonicalize without losing query or hash', () => {
-  for (const page of ['providers', 'call-logs', 'system-logs', 'settings']) {
+  for (const page of ['providers', 'routing', 'agents', 'quick-start', 'logs', 'settings']) {
     assert.deepEqual(resolveRoute(new URL(`http://localhost/${page}/?locale=en#section`)), { page, canonicalHref: `/${page}?locale=en#section` });
   }
 });

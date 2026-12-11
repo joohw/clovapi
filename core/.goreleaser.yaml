@@ -48,13 +48,15 @@ builds:
 
 archives:
   - id: default
-    builds:
+    ids:
       - clovapi
       - clovapi-tray
+    allow_different_binary_count: true
     name_template: "clovapi_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     format_overrides:
       - goos: windows
-        format: zip
+        formats:
+          - zip
 
 checksum:
   name_template: checksums.txt

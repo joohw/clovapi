@@ -66,7 +66,7 @@ export function HomeFooter() {
   ];
 
   const resourceLinks = [
-    { label: english ? "Articles" : "博客", href: localizedPath("/blog", language) },
+    { label: english ? "Blog" : "博客", href: localizedPath("/blog", language) },
     { label: "Skill", href: localizedPath("/skill", language) },
     { label: english ? "About" : "关于", href: localizedPath("/about", language) },
     { label: english ? "Privacy" : "隐私说明", href: localizedPath("/privacy", language) },

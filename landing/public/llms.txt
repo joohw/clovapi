@@ -15,7 +15,7 @@ Key capabilities:
 Useful paths:
 
 - Home: /en and /zh-CN
-- Articles and guides: /en/blog and /zh-CN/blog
+- Blog and guides: /en/blog and /zh-CN/blog
 - About: /en/about and /zh-CN/about
 - Privacy: /en/privacy and /zh-CN/privacy
 - Agent skill page: /en/skill and /zh-CN/skill

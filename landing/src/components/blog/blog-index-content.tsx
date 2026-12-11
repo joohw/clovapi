@@ -24,7 +24,7 @@ export function BlogIndexContent({ posts, language }: BlogIndexContentProps) {
               : "text-balance text-3xl font-medium leading-[1.3] tracking-[0.015em] text-foreground sm:text-[2.5rem]"
           }
         >
-          {english ? "Articles" : "博客"}
+          {english ? "Blog" : "博客"}
         </h1>
         <p
           className={

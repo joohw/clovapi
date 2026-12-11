@@ -36,7 +36,7 @@ export function SiteHeader() {
             className={styles.navLink}
             aria-current={pathname.startsWith(localizedPath("/blog", language)) ? "page" : undefined}
           >
-            {english ? "Articles" : "博客"}
+            {english ? "Blog" : "博客"}
           </Link>
 
           <div

@@ -32,7 +32,7 @@ export default async function BlogIndexPage({ params }: BlogIndexPageProps) {
         "@type": "CollectionPage",
         "@id": `${pageUrl}#collection`,
         url: pageUrl,
-        name: english ? "Articles · clovapi" : "技术博客 · clovapi",
+        name: english ? "Blog · clovapi" : "技术博客 · clovapi",
         inLanguage: locale,
         mainEntity: {
           "@type": "ItemList",
@@ -49,7 +49,7 @@ export default async function BlogIndexPage({ params }: BlogIndexPageProps) {
         language: locale,
         items: [
           { name: english ? "Home" : "首页", pathname: "/" },
-          { name: english ? "Articles" : "博客", pathname: "/blog" },
+          { name: english ? "Blog" : "博客", pathname: "/blog" },
         ],
       }),
     ],

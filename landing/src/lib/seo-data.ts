@@ -94,7 +94,7 @@ export const SEO_COPY: Record<AppLanguage, Record<SeoPageKey, SeoCopy>> = {
       ogImage: "/use-case-en.png",
     },
     blog: {
-      title: "Articles · clovapi",
+      title: "Blog · clovapi",
       description:
         "Guides and technical posts on local unified AI API gateways, Codex & Claude OAuth access, protocol transcoding, and SQLite log debugging.",
       keywords: [

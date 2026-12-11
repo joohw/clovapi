@@ -59,7 +59,7 @@ curl http://127.0.0.1:27483/v1/chat/completions \\
 ## References
 
 - Website: ${baseUrl}
-- Articles: ${baseUrl}/en/blog
+- Blog: ${baseUrl}/en/blog
 - Skill markdown: ${baseUrl}/skill.md
 - GitHub: https://github.com/joohw/clovapi
 `;

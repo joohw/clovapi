@@ -90,11 +90,11 @@ const en = {
     copyFailed: "Copy failed",
   },
   blog: {
-    indexTitle: "Articles",
+    indexTitle: "Blog",
     indexSubtitle: "Local unified gateway, OAuth subscriptions, and SQLite call debugging.",
     guideLabel: "Tutorial",
     blogLabel: "Blog",
-    backToBlog: "Back to articles",
+    backToBlog: "Back to blog",
     viewSkill: "View Skill",
   },
 } as const;

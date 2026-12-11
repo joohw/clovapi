@@ -175,7 +175,7 @@ export const FAQ_ITEMS: Record<AppLanguage, FaqItem[]> = {
     {
       question: "How do I manage providers and start the gateway?",
       answer:
-        "Install the CLI with npm i -g @clovapi/cli and run clovapi serve to open the embedded four-tab Web UI (Providers, Call Logs, System Logs, Settings) at http://127.0.0.1:27484, use CLI commands directly, or download the Clov API代理 Electron desktop app for macOS or Windows.",
+        "Install the CLI with npm i -g @clovapi/cli and run clovapi serve to open the embedded four-tab Web UI (Providers, Call Logs, System Logs, Settings) at http://127.0.0.1:27484, use CLI commands directly, or download the Clov API Proxy Electron desktop app for macOS or Windows.",
     },
   ],
 };
@@ -232,7 +232,7 @@ export function buildBaseJsonLdGraph(options: {
         "@type": "SoftwareApplication",
         "@id": `${siteUrl}/#software`,
         name: "clovapi",
-        alternateName: "Clov API代理",
+        alternateName: english ? "Clov API Proxy" : "Clov API代理",
         applicationCategory: "DeveloperApplication",
         operatingSystem: "Windows, macOS, Linux",
         inLanguage: language,

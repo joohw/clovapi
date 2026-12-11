@@ -75,7 +75,7 @@ const en = {
     downloadWindows: "Download for Windows",
     ctaTitle: "One local gateway for every model API",
     ctaSubtitle:
-      "Download Clov API代理 for desktop, or run @clovapi/cli and clovapi serve.",
+      "Download Clov API Proxy for desktop, or run @clovapi/cli and clovapi serve.",
     ctaGithub: "View on GitHub",
     footerTagline: "Local unified AI API gateway",
     footerCopyright: "(c) 2026 clovapi",

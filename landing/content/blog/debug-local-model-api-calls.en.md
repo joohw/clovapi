@@ -15,7 +15,7 @@ Under the `logs/` directory next to `profiles.json`, clovapi persists:
 
 ## Inspect in the Web UI or Desktop app
 
-Run `clovapi serve` and open `http://127.0.0.1:27484` (or open the Clov API代理 desktop app) to switch between the four tabs—Providers, Call Logs, System Logs, and Settings—and inspect full request details.
+Run `clovapi serve` and open `http://127.0.0.1:27484` (or open the Clov API Proxy desktop app) to switch between the four tabs—Providers, Call Logs, System Logs, and Settings—and inspect full request details.
 
 ## Inspect and export from the CLI
 

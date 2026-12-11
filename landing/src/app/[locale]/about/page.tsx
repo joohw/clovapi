@@ -80,7 +80,7 @@ export default async function AboutPage({ params }: AboutPageProps) {
           <ul>
             <li>
               {english
-                ? "Electron Desktop app (Clov API代理) for macOS and Windows."
+                ? "Electron Desktop app (Clov API Proxy) for macOS and Windows."
                 : "Electron 桌面应用「Clov API代理」（macOS / Windows）。"}
             </li>
             <li>

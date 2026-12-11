@@ -30,4 +30,4 @@ Clients keep speaking whichever protocol they prefer:
 - Anthropic Messages
 - Google Gemini
 
-clovapi translates requests and responses bidirectionally in Go—preserving SSE streaming, tool calls, reasoning, and token usage—with management via the four-tab `clovapi serve` Web UI (`http://127.0.0.1:27484`) or the Clov API代理 desktop app.
+clovapi translates requests and responses bidirectionally in Go—preserving SSE streaming, tool calls, reasoning, and token usage—with management via the four-tab `clovapi serve` Web UI (`http://127.0.0.1:27484`) or the Clov API Proxy desktop app.

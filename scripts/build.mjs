@@ -9,8 +9,9 @@ function run(command, args, cwd, shell = false) {
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
 run(process.execPath, [path.join(root, "web/node_modules/vite/bin/vite.js"), "build", "--config", "vite.config.mjs"], path.join(root, "web"));
-run("go", ["build", "-o", process.platform === "win32" ? "clovapi.exe" : "clovapi", "./cmd"], path.join(root, "core"));
 if (process.platform === "win32") {
-  run("go", ["build", "-ldflags", "-H=windowsgui", "-o", "clovapi-tray.exe", "./cmd"], path.join(root, "core"));
+  run("go", ["build", "-ldflags", "-H=windowsgui", "-o", "clovapi.exe", "./cmd"], path.join(root, "core"));
+} else {
+  run("go", ["build", "-o", "clovapi", "./cmd"], path.join(root, "core"));
 }
-console.log("Build ready. Run core/clovapi serve (core/clovapi.exe serve --tray or core/clovapi-tray.exe on Windows).");
+console.log("Build ready. Run core/clovapi serve (or double-click core/clovapi.exe on Windows).");

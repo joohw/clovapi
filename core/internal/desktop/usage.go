@@ -3,10 +3,20 @@ package desktop
 import (
 	"fmt"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/clovapi/switcher/internal/netproxy"
 	"github.com/clovapi/switcher/internal/profile"
 	"github.com/clovapi/switcher/internal/usage"
+)
+
+var syncVendorModels = ListVendorModelsWithCredential
+
+var (
+	subscriptionModelSyncMu       sync.Mutex
+	subscriptionModelSyncLast     = map[string]time.Time{}
+	subscriptionModelSyncCooldown = 2 * time.Minute
 )
 
 type UsageQueryUI struct {
@@ -103,6 +113,53 @@ func QueryVendorUsage(vendorName string) VendorUsageResult {
 	return QueryVendorUsageWithCredential(vendorName, "")
 }
 
+func subscriptionNeedsModelSync(s *profile.Store, vendor profile.Profile, credentialRef string) bool {
+	ref := strings.TrimSpace(credentialRef)
+	if ref != "" && s != nil {
+		for _, acc := range s.Subscriptions {
+			if strings.EqualFold(strings.TrimSpace(acc.ProviderID), strings.TrimSpace(vendor.SubscriptionProviderID)) &&
+				strings.EqualFold(strings.TrimSpace(acc.CredentialRef), ref) {
+				return len(acc.Models) == 0
+			}
+		}
+	}
+	return len(vendor.Models) == 0
+}
+
+func maybeSyncSubscriptionModels(vendorName, credentialRef string) {
+	key := strings.ToLower(strings.TrimSpace(vendorName)) + "\x00" + strings.ToLower(strings.TrimSpace(credentialRef))
+	now := time.Now()
+	subscriptionModelSyncMu.Lock()
+	if last, ok := subscriptionModelSyncLast[key]; ok && now.Sub(last) < subscriptionModelSyncCooldown {
+		subscriptionModelSyncMu.Unlock()
+		return
+	}
+	subscriptionModelSyncLast[key] = now
+	subscriptionModelSyncMu.Unlock()
+
+	_ = syncVendorModels(vendorName, credentialRef)
+}
+
+// SyncSubscriptionAfterLogin imports any newly authorized subscription account
+// and ensures its model list is populated.
+func SyncSubscriptionAfterLogin(providerID, credentialRef string) {
+	SyncLocalSources()
+	s, err := profile.LoadDesktop()
+	if err != nil {
+		return
+	}
+	pid := strings.TrimSpace(providerID)
+	ref := strings.TrimSpace(credentialRef)
+	for _, p := range s.List {
+		if strings.EqualFold(p.Kind, "subscription") && strings.EqualFold(strings.TrimSpace(p.SubscriptionProviderID), pid) {
+			if subscriptionNeedsModelSync(s, p, ref) {
+				maybeSyncSubscriptionModels(p.Name, ref)
+			}
+			return
+		}
+	}
+}
+
 // QueryVendorUsageWithCredential queries one vendor, using an explicit
 // subscription account credential when provided.
 func QueryVendorUsageWithCredential(vendorName, credentialRef string) VendorUsageResult {
@@ -120,6 +177,9 @@ func QueryVendorUsageWithCredential(vendorName, credentialRef string) VendorUsag
 	}
 	if strings.EqualFold(strings.TrimSpace(vendor.Kind), "subscription") || strings.TrimSpace(vendor.SubscriptionProviderID) != "" {
 		result := querySubscriptionVendorUsageWithCredential(vendor, credentialRef)
+		if result.Success && subscriptionNeedsModelSync(s, vendor, credentialRef) {
+			maybeSyncSubscriptionModels(name, credentialRef)
+		}
 		return VendorUsageResult{
 			OK:       result.Success,
 			Vendor:   name,

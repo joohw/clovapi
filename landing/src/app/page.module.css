@@ -13,6 +13,24 @@
   background: transparent;
 }
 
+/* 仅用于首屏 Hero 的局部点阵氛围层，四周及底部自然淡出 */
+.heroDotMatrix {
+  background-image: radial-gradient(
+    color-mix(in oklch, var(--foreground) 12%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 16px 16px;
+  mask-image: radial-gradient(ellipse 82% 78% at 50% 35%, black 30%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 82% 78% at 50% 35%, black 30%, transparent 100%);
+}
+
+:global(.dark) .heroDotMatrix {
+  background-image: radial-gradient(
+    color-mix(in oklch, var(--foreground) 14%, transparent) 1px,
+    transparent 1px
+  );
+}
+
 .home :global(.btn:hover:not(:disabled)) {
   box-shadow: none;
 }

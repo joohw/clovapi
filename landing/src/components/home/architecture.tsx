@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Reveal } from "@/components/home/reveal";
 import styles from "@/app/page.module.css";
@@ -124,6 +125,19 @@ export function HomeArchitecture() {
 
                 {/* Center: Gateway hub */}
                 <div className="relative flex flex-col justify-between gap-6 border-r border-b border-border bg-gradient-to-b from-muted/75 via-muted/45 to-background p-5 sm:p-6">
+                  {/* Horizontal flow indicators between columns on desktop */}
+                  <span
+                    className="pointer-events-none absolute top-1/2 -left-3 z-10 hidden size-6 -translate-y-1/2 items-center justify-center border border-border bg-background text-muted-foreground md:flex"
+                    aria-hidden
+                  >
+                    <ArrowRight className="size-3" />
+                  </span>
+                  <span
+                    className="pointer-events-none absolute top-1/2 -right-3 z-10 hidden size-6 -translate-y-1/2 items-center justify-center border border-border bg-background text-muted-foreground md:flex"
+                    aria-hidden
+                  >
+                    <ArrowRight className="size-3" />
+                  </span>
                   <div
                     className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-foreground/25 to-transparent"
                     aria-hidden
@@ -142,31 +156,57 @@ export function HomeArchitecture() {
 
                   <div className="flex flex-col items-center py-2 text-center">
                     <svg
-                      viewBox="0 0 240 48"
-                      className="h-12 w-full text-foreground/25"
+                      viewBox="0 0 240 60"
+                      className="h-14 w-full max-w-[240px] text-foreground/20"
                       fill="none"
                       aria-hidden
                     >
-                      <path d="M 36 0 V 18 Q 36 28 50 28 H 120" stroke="currentColor" strokeWidth="1.2" />
-                      <path d="M 120 0 V 48" stroke="currentColor" strokeWidth="1.2" />
-                      <path d="M 204 0 V 18 Q 204 28 190 28 H 120" stroke="currentColor" strokeWidth="1.2" />
+                      {/* Base static tracks: 3 sources converging into 1 gateway */}
+                      <path d="M 36 8 V 22 Q 36 34 52 34 H 120" stroke="currentColor" strokeWidth="1.2" />
+                      <path d="M 204 8 V 22 Q 204 34 188 34 H 120" stroke="currentColor" strokeWidth="1.2" />
+                      <path d="M 120 8 V 60" stroke="currentColor" strokeWidth="1.2" />
+
+                      {/* Animated signal traces flowing into the gateway */}
                       <path
-                        d="M 36 0 V 18 Q 36 28 50 28 H 120"
+                        d="M 36 8 V 22 Q 36 34 52 34 H 120 V 60"
                         stroke="var(--foreground)"
-                        strokeOpacity="0.7"
+                        strokeOpacity="0.65"
                         strokeWidth="1.2"
                         className={styles.signalTrace}
                       />
                       <path
-                        d="M 204 0 V 18 Q 204 28 190 28 H 120"
+                        d="M 120 8 V 60"
                         stroke="var(--foreground)"
-                        strokeOpacity="0.7"
+                        strokeOpacity="0.65"
                         strokeWidth="1.2"
                         className={styles.signalTrace}
+                      />
+                      <path
+                        d="M 204 8 V 22 Q 204 34 188 34 H 120 V 60"
+                        stroke="var(--foreground)"
+                        strokeOpacity="0.65"
+                        strokeWidth="1.2"
+                        className={styles.signalTrace}
+                      />
+
+                      {/* Source port nodes */}
+                      <circle cx="36" cy="8" r="2.5" fill="var(--background)" stroke="currentColor" strokeWidth="1.2" />
+                      <circle cx="120" cy="8" r="2.5" fill="var(--background)" stroke="currentColor" strokeWidth="1.2" />
+                      <circle cx="204" cy="8" r="2.5" fill="var(--background)" stroke="currentColor" strokeWidth="1.2" />
+
+                      {/* Convergence hub node */}
+                      <circle
+                        cx="120"
+                        cy="34"
+                        r="3"
+                        fill="var(--background)"
+                        stroke="var(--foreground)"
+                        strokeOpacity="0.65"
+                        strokeWidth="1.2"
                       />
                     </svg>
 
-                    <div className="mt-2 border border-foreground/20 bg-background px-3.5 py-1.5 font-mono text-xs font-medium text-foreground">
+                    <div className="border border-foreground/25 bg-background px-3.5 py-1.5 font-mono text-xs font-medium text-foreground">
                       127.0.0.1:27483/v1
                     </div>
                   </div>

@@ -321,7 +321,7 @@ func downloadReleaseArchive(ctx context.Context, client *http.Client, versionTag
 	artifactVersion := strings.TrimPrefix(strings.TrimSpace(versionTag), "v")
 	ext := ".tar.gz"
 	if runtime.GOOS == "windows" {
-		ext = ".zip"
+		ext = ".exe"
 	}
 	archiveName := fmt.Sprintf("clovapi_%s_%s_%s%s", artifactVersion, osName, archName, ext)
 
@@ -431,7 +431,11 @@ func platformArch() (osName, archName string, err error) {
 }
 
 func extractCLIBytes(archive []byte, archiveName string) ([]byte, error) {
-	if strings.HasSuffix(strings.ToLower(archiveName), ".zip") {
+	lower := strings.ToLower(archiveName)
+	if strings.HasSuffix(lower, ".exe") {
+		return archive, nil
+	}
+	if strings.HasSuffix(lower, ".zip") {
 		return extractFromZip(archive)
 	}
 	return extractFromTarGz(archive)

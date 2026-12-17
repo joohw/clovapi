@@ -19,8 +19,8 @@ export type DesktopDownloadUrls = {
 export function getDesktopDownloadUrls(): DesktopDownloadUrls {
   const macArm64 = `${GITHUB_RELEASE_BASE}/clovapi_${RELEASE_VERSION}_darwin_arm64.tar.gz`;
   const macAmd64 = `${GITHUB_RELEASE_BASE}/clovapi_${RELEASE_VERSION}_darwin_amd64.tar.gz`;
-  const windowsAmd64 = `${GITHUB_RELEASE_BASE}/clovapi_${RELEASE_VERSION}_windows_amd64.zip`;
-  const windowsArm64 = `${GITHUB_RELEASE_BASE}/clovapi_${RELEASE_VERSION}_windows_arm64.zip`;
+  const windowsAmd64 = `${GITHUB_RELEASE_BASE}/clovapi_${RELEASE_VERSION}_windows_amd64.exe`;
+  const windowsArm64 = `${GITHUB_RELEASE_BASE}/clovapi_${RELEASE_VERSION}_windows_arm64.exe`;
   const linuxAmd64 = `${GITHUB_RELEASE_BASE}/clovapi_${RELEASE_VERSION}_linux_amd64.tar.gz`;
   const linuxArm64 = `${GITHUB_RELEASE_BASE}/clovapi_${RELEASE_VERSION}_linux_arm64.tar.gz`;
 

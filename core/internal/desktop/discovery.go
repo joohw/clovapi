@@ -145,26 +145,55 @@ func importOrSyncWithOptions(ids []string, opts discovery.Options, syncModels bo
 
 		count, changed := discovery.Import(current, sources, ids)
 		importedCount = count
-		if !changed && !pruned {
-			return false, nil
-		}
 		if pruned && !changed {
 			profile.NormalizeDesktopStore(current)
 		}
+		seenSync := map[string]bool{}
+		addSync := func(vendorName, credentialRef string) {
+			key := strings.ToLower(strings.TrimSpace(vendorName)) + "\x00" + strings.ToLower(strings.TrimSpace(credentialRef))
+			if seenSync[key] {
+				return
+			}
+			seenSync[key] = true
+			toSync = append(toSync, syncTarget{vendorName: vendorName, credentialRef: credentialRef})
+		}
 		for _, acc := range current.Subscriptions {
-			if !beforeSubs[strings.ToLower(acc.CredentialRef)] {
-				for _, p := range current.List {
-					if strings.EqualFold(p.Kind, "subscription") && strings.EqualFold(p.SubscriptionProviderID, acc.ProviderID) {
-						toSync = append(toSync, syncTarget{vendorName: p.Name, credentialRef: acc.CredentialRef})
-						break
-					}
+			isNew := !beforeSubs[strings.ToLower(acc.CredentialRef)]
+			needsModels := syncModels && len(acc.Models) == 0
+			if !isNew && !needsModels {
+				continue
+			}
+			for _, p := range current.List {
+				if strings.EqualFold(p.Kind, "subscription") && strings.EqualFold(p.SubscriptionProviderID, acc.ProviderID) {
+					addSync(p.Name, acc.CredentialRef)
+					break
 				}
 			}
 		}
 		for _, p := range current.List {
 			if strings.EqualFold(p.Kind, "api") && !beforeVendors[strings.ToLower(p.Name)] && len(p.Models) == 0 {
-				toSync = append(toSync, syncTarget{vendorName: p.Name})
+				addSync(p.Name, "")
+				continue
 			}
+			if syncModels && strings.EqualFold(p.Kind, "subscription") && len(p.Models) == 0 {
+				hasSub := false
+				for _, acc := range current.Subscriptions {
+					if strings.EqualFold(acc.ProviderID, p.SubscriptionProviderID) {
+						hasSub = true
+						break
+					}
+				}
+				if !hasSub {
+					hydrated := p
+					profile.HydrateSubscriptionCredentials(&hydrated)
+					if strings.TrimSpace(hydrated.APIKey) != "" {
+						addSync(p.Name, "")
+					}
+				}
+			}
+		}
+		if !changed && !pruned {
+			return false, nil
 		}
 		return true, nil
 	})
@@ -175,7 +204,7 @@ func importOrSyncWithOptions(ids []string, opts discovery.Options, syncModels bo
 	var warnings []string
 	if syncModels && len(toSync) > 0 {
 		for _, target := range toSync {
-			res := ListVendorModelsWithCredential(target.vendorName, target.credentialRef)
+			res := syncVendorModels(target.vendorName, target.credentialRef)
 			if !res.OK && strings.TrimSpace(res.Error) != "" {
 				warnings = append(warnings, fmt.Sprintf("%s: %s", target.vendorName, res.Error))
 			}

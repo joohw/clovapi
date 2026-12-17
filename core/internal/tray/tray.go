@@ -135,12 +135,15 @@ func Run(ctx context.Context, opts Options) error {
 		t.SetMenu(menu)
 	}
 
-	t.OnClick(func() {
-		OpenBrowser(opts.ManageURL)
-	})
-	t.OnDoubleClick(func() {
-		OpenBrowser(opts.ManageURL)
-	})
+	if runtime.GOOS == "windows" {
+		t.OnDoubleClick(func() {
+			OpenBrowser(opts.ManageURL)
+		})
+	} else {
+		t.OnClick(func() {
+			OpenBrowser(opts.ManageURL)
+		})
+	}
 
 	rebuildMenu()
 	t.Show()

@@ -4,6 +4,8 @@ import { useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Reveal } from "@/components/home/reveal";
+import { cn } from "@/lib/utils";
+import styles from "@/app/page.module.css";
 
 const PILLARS = [
   {
@@ -28,10 +30,46 @@ const PILLARS = [
   },
 ] as const;
 
+const QUICK_START_EXAMPLES = [
+  {
+    id: "claude-code",
+    label: "Claude Code",
+    code: [
+      "export ANTHROPIC_BASE_URL=http://127.0.0.1:27483",
+      "export ANTHROPIC_AUTH_TOKEN=clovapi",
+      "export ANTHROPIC_MODEL=deepseek/deepseek-chat",
+      "claude",
+    ].join("\n"),
+  },
+  {
+    id: "openai",
+    label: "Codex / OpenAI",
+    code: [
+      "export OPENAI_BASE_URL=http://127.0.0.1:27483/v1",
+      "export OPENAI_API_KEY=clovapi",
+      "codex",
+    ].join("\n"),
+  },
+  {
+    id: "curl",
+    label: "curl",
+    code: [
+      "curl http://127.0.0.1:27483/v1/chat/completions \\",
+      '  -H "Authorization: Bearer clovapi" \\',
+      '  -H "Content-Type: application/json" \\',
+      '  -d \'{"model":"gpt-4o","messages":[{"role":"user","content":"hi"}]}\'',
+    ].join("\n"),
+  },
+] as const;
+
 export function HomeDeveloperFirst() {
   const { t, i18n } = useTranslation();
   const english = i18n.language.startsWith("en");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<(typeof QUICK_START_EXAMPLES)[number]["id"]>("claude-code");
+
+  const activeExample =
+    QUICK_START_EXAMPLES.find((item) => item.id === activeTab) ?? QUICK_START_EXAMPLES[0];
 
   async function copySnippet(value: string, key: string) {
     try {
@@ -116,6 +154,58 @@ export function HomeDeveloperFirst() {
                 </li>
               ))}
             </ol>
+
+            <Reveal delay={120} className="mt-10 sm:mt-12">
+              <div className={styles.terminalCard}>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/85 bg-muted/35 px-3 py-2 sm:px-4">
+                  <div className="flex items-center gap-1" role="tablist" aria-label={english ? "Client examples" : "客户端接入示例"}>
+                    {QUICK_START_EXAMPLES.map((item) => {
+                      const selected = item.id === activeExample.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={selected}
+                          onClick={() => setActiveTab(item.id)}
+                          className={cn(
+                            "cursor-pointer px-2.5 py-1 font-mono text-xs transition-colors",
+                            selected
+                              ? "bg-background font-medium text-foreground shadow-[inset_0_0_0_1px_var(--border)]"
+                              : "text-muted-foreground hover:text-foreground",
+                          )}
+                        >
+                          {item.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => void copySnippet(activeExample.code, `terminal-${activeExample.id}`)}
+                    className="inline-flex cursor-pointer items-center gap-1.5 px-2 py-1 font-mono text-xs text-muted-foreground transition-colors hover:text-foreground"
+                    title={english ? "Copy" : "复制"}
+                  >
+                    {copiedKey === `terminal-${activeExample.id}` ? (
+                      <>
+                        <Check className="size-3.5 text-foreground" aria-hidden />
+                        <span className="text-foreground">{english ? "Copied" : "已复制"}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="size-3.5" aria-hidden />
+                        <span>{english ? "Copy" : "复制"}</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                <pre className="overflow-x-auto p-4 font-mono text-xs leading-[1.75] text-foreground sm:p-5">
+                  <code>{activeExample.code}</code>
+                </pre>
+              </div>
+            </Reveal>
           </div>
         </div>
       </div>

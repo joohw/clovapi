@@ -685,13 +685,43 @@ function Usage({ value }: { value?: VendorUsageResult }) {
   if (!tiers?.length && !summary) return null;
   return (
     <div className="usage-content">
-      {tiers?.map(tier => (
-        <div className="usage-tier" key={tier.name}>
-          <span>{tier.name}</span>
-          <meter min={0} max={100} value={tier.utilization} aria-label={tier.name} />
-          <span>{Math.round(tier.utilization)}% {tr('已用', 'used')}</span>
-        </div>
-      ))}
+      {tiers?.map(tier => {
+        const used = Math.max(0, Math.min(100, Math.round(tier.utilization)));
+        const remaining = Math.max(0, 100 - used);
+        const tone = remaining <= 10 ? '#ef4444' : remaining <= 30 ? '#f59e0b' : '#22c55e';
+        return (
+          <div className="usage-tier" key={tier.name}>
+            <span>{tier.name}</span>
+            <div
+              role="progressbar"
+              aria-label={tier.name}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={remaining}
+              title={`${used}% ${tr('已用', 'used')}`}
+              style={{
+                width: 84,
+                height: 7,
+                borderRadius: 999,
+                background: 'var(--border)',
+                overflow: 'hidden',
+              }}
+            >
+              <div
+                style={{
+                  width: `${remaining}%`,
+                  height: '100%',
+                  background: tone,
+                  borderRadius: 999,
+                }}
+              />
+            </div>
+            <span style={{ color: remaining === 0 ? '#ef4444' : undefined }}>
+              {remaining}% {tr('剩余', 'left')}
+            </span>
+          </div>
+        );
+      })}
       {!tiers?.length && summary && <span>{summary}</span>}
     </div>
   );

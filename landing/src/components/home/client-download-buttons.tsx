@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowDownToLine, ChevronDown } from "lucide-react";
 import { FaApple, FaLinux, FaWindows } from "react-icons/fa";
 import { useTranslation } from "react-i18next";
-import { getDesktopDownloadUrls, RELEASE_TAG } from "@/lib/downloads";
+import { getDesktopDownloadUrls } from "@/lib/downloads";
 import { cn } from "@/lib/utils";
 
 type OsKey = "macos" | "windows" | "linux";
@@ -67,7 +67,6 @@ export function ClientDownloadButtons({
     {
       id: "macos-arm64" as const,
       label: "macOS (Apple Silicon)",
-      meta: `arm64 · ${RELEASE_TAG} · .tar.gz`,
       href: macArm64,
       download: true as const,
       Icon: FaApple,
@@ -75,7 +74,6 @@ export function ClientDownloadButtons({
     {
       id: "macos-amd64" as const,
       label: "macOS (Intel)",
-      meta: `amd64 · ${RELEASE_TAG} · .tar.gz`,
       href: macAmd64,
       download: true as const,
       Icon: FaApple,
@@ -83,7 +81,6 @@ export function ClientDownloadButtons({
     {
       id: "windows-amd64" as const,
       label: "Windows (x64)",
-      meta: `amd64 · CLI + Tray · .zip`,
       href: windowsAmd64,
       download: true as const,
       Icon: FaWindows,
@@ -91,7 +88,6 @@ export function ClientDownloadButtons({
     {
       id: "windows-arm64" as const,
       label: "Windows (ARM64)",
-      meta: `arm64 · CLI + Tray · .zip`,
       href: windowsArm64,
       download: true as const,
       Icon: FaWindows,
@@ -99,7 +95,6 @@ export function ClientDownloadButtons({
     {
       id: "linux" as const,
       label: "Linux",
-      meta: "amd64 / arm64 · install.sh",
       href: installScript,
       download: "install.sh" as const,
       Icon: FaLinux,
@@ -150,7 +145,7 @@ export function ClientDownloadButtons({
             align === "center" ? "left-1/2 -translate-x-1/2" : "left-0",
           )}
         >
-          {items.map(({ id, label, meta, href, download, Icon }) => (
+          {items.map(({ id, label, href, download, Icon }) => (
             <a
               key={id}
               role="menuitem"
@@ -162,10 +157,7 @@ export function ClientDownloadButtons({
             >
               <span className="flex items-center gap-2.5">
                 <Icon className="size-4 shrink-0 text-foreground" aria-hidden />
-                <span>
-                  <span className="block text-sm font-medium text-foreground">{label}</span>
-                  <span className="block font-mono text-xs text-muted-foreground">{meta}</span>
-                </span>
+                <span className="text-sm font-medium text-foreground">{label}</span>
               </span>
               <ArrowDownToLine
                 className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 group-hover:translate-y-0.5 group-hover:text-foreground"

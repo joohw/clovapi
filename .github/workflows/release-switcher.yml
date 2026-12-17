@@ -85,8 +85,8 @@ jobs:
             "clovapi_${version}_darwin_arm64.tar.gz"
             "clovapi_${version}_linux_amd64.tar.gz"
             "clovapi_${version}_linux_arm64.tar.gz"
-            "clovapi_${version}_windows_amd64.zip"
-            "clovapi_${version}_windows_arm64.zip"
+            "clovapi_${version}_windows_amd64.exe"
+            "clovapi_${version}_windows_arm64.exe"
           )
 
           if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets > /tmp/clovapi-release.json 2>/dev/null; then

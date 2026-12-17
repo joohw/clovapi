@@ -47,7 +47,7 @@ function getReleaseCoordinates() {
 
   const versionTag = `v${pkg.version}`;
   const artifactVersion = pkg.version;
-  const ext = osName === "windows" ? "zip" : "tar.gz";
+  const ext = osName === "windows" ? "exe" : "tar.gz";
   const archiveName = `clovapi_${artifactVersion}_${osName}_${archName}.${ext}`;
 
   return {
@@ -103,6 +103,11 @@ function sha256(buffer) {
 }
 
 async function extractArchive(archivePath, archiveName, outDir) {
+  if (archiveName.endsWith(".exe")) {
+    fs.copyFileSync(archivePath, path.join(outDir, exeName()));
+    return;
+  }
+
   if (archiveName.endsWith(".zip")) {
     const zip = new AdmZip(archivePath);
     zip.extractAllTo(outDir, true);
@@ -270,10 +275,6 @@ async function main() {
 
   await withInstallLock(async () => {
     installBinary(extractedBinaryPath, cliBinPath());
-    const extractedTrayPath = path.join(extractDir, "clovapi-tray.exe");
-    if (process.platform === "win32" && fs.existsSync(extractedTrayPath)) {
-      installBinary(extractedTrayPath, path.join(cliBinDir(), "clovapi-tray.exe"));
-    }
     writeVersionMeta(pkg.version);
 
     // Keep a package-local fallback for offline or manually copied npm installs.

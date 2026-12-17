@@ -41,8 +41,8 @@ export function HomeFaq() {
 
         <Reveal delay={90} className="mx-auto mt-12 max-w-3xl sm:mt-14">
           <div className="divide-y divide-border border-y border-border">
-            {items.map((item) => (
-              <details key={item.question} className="group">
+            {items.map((item, index) => (
+              <details key={item.question} open={index === 0} className="group">
                 <summary
                   className={
                     english

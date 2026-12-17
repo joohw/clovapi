@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Check, Copy } from "lucide-react";
+import { ChevronDown } from "lucide-react";
+import { CliInstallButton } from "@/components/home/cli-install-button";
 import { ClientDownloadButtons } from "@/components/home/client-download-buttons";
-import { Reveal } from "@/components/home/reveal";
 import { ScanHeading } from "@/components/home/scan-heading";
+import { cn } from "@/lib/utils";
 import styles from "@/app/page.module.css";
 
 const SUPPORTED_AGENTS = [
@@ -39,21 +40,15 @@ export function HomeHero() {
   const { t, i18n } = useTranslation();
   const language = i18n.language.startsWith("en") ? "en" : "zh-CN";
   const english = language === "en";
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
-
-  async function copyText(value: string, key: string) {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopiedKey(key);
-      setTimeout(() => setCopiedKey((current) => (current === key ? null : current)), 1800);
-    } catch {
-      // ignore clipboard errors
-    }
-  }
+  const [showAllAgents, setShowAllAgents] = useState(false);
 
   return (
     <section className="relative z-[1] px-5 pb-20 pt-16 sm:px-6 sm:pb-28 sm:pt-24">
-      <div className="mx-auto max-w-6xl">
+      <div
+        className={`pointer-events-none absolute inset-x-0 top-0 h-[32rem] ${styles.heroDotMatrix}`}
+        aria-hidden
+      />
+      <div className="relative mx-auto max-w-6xl">
         <div className="relative z-20 mx-auto max-w-3xl text-center">
           <ScanHeading
             as="h1"
@@ -65,53 +60,38 @@ export function HomeHero() {
             }
           />
 
-          <Reveal delay={180}>
-            <p
-              className={
-                english
-                  ? "mx-auto mt-6 max-w-xl text-pretty text-base font-normal leading-[1.65] text-muted-foreground sm:text-[1.125rem]"
-                  : "mx-auto mt-6 max-w-xl text-pretty text-base font-normal leading-[1.8] tracking-[0.01em] text-muted-foreground sm:text-[1.125rem]"
-              }
-            >
-              {t("home.subtitle")}
-            </p>
-          </Reveal>
+          <p
+            className={
+              english
+                ? "mx-auto mt-6 max-w-xl text-pretty text-base font-normal leading-[1.65] text-muted-foreground sm:text-[1.125rem]"
+                : "mx-auto mt-6 max-w-xl text-pretty text-base font-normal leading-[1.8] tracking-[0.01em] text-muted-foreground sm:text-[1.125rem]"
+            }
+          >
+            {t("home.subtitle")}
+          </p>
 
-          <Reveal delay={260} className="relative z-20">
-            <div className="mt-9 flex flex-wrap items-center justify-center gap-3.5">
-              <ClientDownloadButtons align="center" />
-              <button
-                type="button"
-                onClick={() => void copyText("npm i -g @clovapi/cli", "cli")}
-                aria-label={english ? "Copy CLI install command" : "复制 CLI 安装命令"}
-                className="inline-flex h-10 cursor-pointer items-center gap-2.5 rounded-full border border-border bg-card/80 px-4 font-mono text-xs text-foreground transition-colors hover:border-foreground/35 hover:bg-muted"
-              >
-                <span className="text-muted-foreground">$</span>
-                <span>npm i -g @clovapi/cli</span>
-                {copiedKey === "cli" ? (
-                  <Check className="size-3.5 text-foreground" aria-hidden />
-                ) : (
-                  <Copy className="size-3.5 text-muted-foreground" aria-hidden />
-                )}
-              </button>
-            </div>
-          </Reveal>
+          <div className="relative z-20 mt-9 flex flex-wrap items-center justify-center gap-3.5">
+            <ClientDownloadButtons align="center" />
+            <CliInstallButton />
+          </div>
         </div>
 
-        <Reveal delay={340} className="relative z-10 mt-18 sm:mt-24">
-          <div className="mb-4 flex items-center justify-between text-xs text-muted-foreground">
+        <div className="relative z-10 mt-18 sm:mt-24">
+          <div className="mb-4 text-xs text-muted-foreground">
             <span>{t("home.agentsTitle")}</span>
-            <span className="hidden font-mono sm:inline">http://127.0.0.1:27483/v1</span>
           </div>
 
           <ul
             aria-label={t("home.agentsTitle")}
             className="grid grid-cols-2 border-t border-l border-border sm:grid-cols-4 lg:grid-cols-6"
           >
-            {SUPPORTED_AGENTS.map((agent) => (
+            {SUPPORTED_AGENTS.map((agent, index) => (
               <li
                 key={agent.id}
-                className="group flex flex-col items-center justify-center gap-3 border-r border-b border-border bg-background px-3 py-6 text-center transition-colors duration-150 hover:bg-muted/60 sm:py-7"
+                className={cn(
+                  "group flex-col items-center justify-center gap-3 border-r border-b border-border bg-background px-3 py-6 text-center transition-colors duration-150 hover:bg-muted/60 sm:py-7",
+                  index >= 8 && !showAllAgents ? "hidden sm:flex" : "flex",
+                )}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
@@ -127,7 +107,33 @@ export function HomeHero() {
               </li>
             ))}
           </ul>
-        </Reveal>
+
+          <div className="mt-4 flex justify-center sm:hidden">
+            <button
+              type="button"
+              onClick={() => setShowAllAgents((current) => !current)}
+              aria-expanded={showAllAgents}
+              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card/80 px-4 py-1.5 text-xs text-muted-foreground transition-colors hover:border-foreground/35 hover:text-foreground"
+            >
+              <span>
+                {showAllAgents
+                  ? english
+                    ? "Show fewer"
+                    : "收起列表"
+                  : english
+                    ? `Show all ${SUPPORTED_AGENTS.length} tools`
+                    : `展开全部 ${SUPPORTED_AGENTS.length} 个工具`}
+              </span>
+              <ChevronDown
+                className={cn(
+                  "size-3.5 transition-transform duration-200",
+                  showAllAgents && "rotate-180",
+                )}
+                aria-hidden
+              />
+            </button>
+          </div>
+        </div>
       </div>
     </section>
   );

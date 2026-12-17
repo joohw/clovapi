@@ -20,6 +20,7 @@
     "@types/mdx": "^2.0.14",
     "@uiw/react-codemirror": "^4.25.9",
     "class-variance-authority": "^0.7.1",
+    "clovapi": "file:..",
     "clsx": "^2.1.1",
     "fumadocs-core": "^16.15.10",
     "fumadocs-mdx": "^15.4.0",

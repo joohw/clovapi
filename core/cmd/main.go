@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -22,12 +23,14 @@ import (
 )
 
 func main() {
-	if len(os.Args) == 1 && strings.HasPrefix(strings.ToLower(filepath.Base(os.Args[0])), "clovapi-tray") {
+	if len(os.Args) == 1 && (runtime.GOOS == "windows" || strings.HasPrefix(strings.ToLower(filepath.Base(os.Args[0])), "clovapi-tray")) {
 		if manageRunning(service.DefaultManagePort) {
 			tray.OpenBrowser(fmt.Sprintf("http://127.0.0.1:%d", service.DefaultManagePort))
 			return
 		}
 		os.Args = []string{os.Args[0], "serve", "--tray"}
+	} else {
+		attachParentConsoleIfNeeded()
 	}
 	if err := newRoot().Execute(); err != nil {
 		fmt.Fprintln(os.Stderr, err)

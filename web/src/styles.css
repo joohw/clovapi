@@ -195,8 +195,6 @@ body{overflow:hidden}
 .agent-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 18px;border-bottom:1px solid var(--border)}
 .agent-row:last-child{border-bottom:0}
 .agent-identity{display:flex;align-items:center;gap:12px;flex:1;min-width:0}
-.agents-panel .provider-icon.claude-code{background:color-mix(in oklch,#d97757 12%,var(--secondary))}
-.agents-panel .provider-icon.claude-code.grayscale{background:var(--secondary)}
 .agent-meta{min-width:0;flex:1}
 .agent-title-line strong{font-size:var(--type-body);font-weight:600}
 .agent-status-line{display:flex;align-items:center;gap:7px;margin-top:3px;font-size:var(--type-caption);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

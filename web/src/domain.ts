@@ -183,6 +183,111 @@ function normalizeURLForPresetMatch(raw: string): string {
   return raw.trim().toLowerCase().replace(/\/+$/, '');
 }
 
+export type CustomAccount = { baseUrl: string; apiKey: string };
+export type CustomGroup = { customAccount: CustomAccount; models: VendorModel[] };
+
+export function groupCustomModels(vendor: Vendor) {
+  const groups = new Map<string, CustomGroup>();
+  for (const model of vendor.models) {
+    const baseUrl = (model.baseUrl || vendor.baseUrl).trim();
+    const apiKey = (model.apiKey || vendor.apiKey).trim();
+    const identity = JSON.stringify([baseUrl.replace(/\/+$/, ''), apiKey]);
+    const group = groups.get(identity);
+    if (group) group.models.push(model);
+    else groups.set(identity, { customAccount: { baseUrl, apiKey }, models: [model] });
+  }
+  return [...groups.values()];
+}
+
+// Local IDs share the custom/ namespace across all endpoints. Only the upstream
+// model name within the current account determines whether it was imported.
+export function customModelOptions(fetched: VendorModel[], draft: VendorModel[], otherModels: VendorModel[]) {
+  const used = new Set([...draft, ...otherModels].map(model => model.id.trim().toLowerCase()));
+  const added = new Set(draft.map(item => (item.model || item.id).trim().toLowerCase()));
+  return fetched.map(item => {
+    const upstream = item.model || item.id;
+    if (added.has(upstream.toLowerCase())) return { model: item, added: true };
+    const base = modelSlug(upstream);
+    let id = base;
+    for (let suffix = 2; used.has(id); suffix++) id = `${base}-${suffix}`;
+    used.add(id);
+    return { model: { ...item, id }, added: false };
+  });
+}
+
+function resolveCustomGroup(config: Configuration, account: CustomAccount, models: VendorModel[]) {
+  const vendor = config.profiles.find(item => item.kind === 'api' && item.name === 'Custom API');
+  if (!vendor) throw new Error('Custom API group no longer exists');
+  const group = groupCustomModels(vendor).find(({ customAccount }) =>
+    customAccount.baseUrl === account.baseUrl && customAccount.apiKey === account.apiKey
+  );
+  const ids = new Set(models.map(model => model.id));
+  if (!group || group.models.length !== ids.size || group.models.some(model => !ids.has(model.id))) {
+    throw new Error('Custom API group changed. Refresh and try again.');
+  }
+  return { vendor, ids };
+}
+
+export function editCustomGroup(
+  config: Configuration,
+  account: CustomAccount | undefined,
+  models: VendorModel[],
+  next: CustomAccount,
+  draft: VendorModel[] = models,
+): Configuration {
+  if (!draft.length) throw new Error('Add at least one model');
+  if (!account && !config.profiles.some(item => item.name === 'Custom API')) {
+    config = upsertVendor(config, {
+      name: 'Custom API', kind: 'api', localProvider: '', subscriptionProviderId: '',
+      modelAdapter: 'manual', baseUrl: '', apiKey: '', models: [],
+    });
+  }
+  const { vendor, ids } = account
+    ? resolveCustomGroup(config, account, models)
+    : { vendor: config.profiles.find(item => item.name === 'Custom API')!, ids: new Set<string>() };
+  const original = new Map(models.map(model => [model.id, model]));
+  const remaining = vendor.models.filter(model => !ids.has(model.id));
+  const used = new Set(remaining.map(model => model.id.toLowerCase()));
+  const updated = new Map<string, VendorModel>();
+  for (const model of draft) {
+    const id = model.id.trim();
+    if (!id || used.has(id.toLowerCase())) throw new Error('Missing or duplicate model ID: ' + id);
+    used.add(id.toLowerCase());
+    updated.set(id, { ...model, id, baseUrl: next.baseUrl, apiKey: next.apiKey });
+  }
+
+  const merged = vendor.models.flatMap(model => {
+    const previous = original.get(model.id);
+    if (!previous) return [model];
+    if (previous.label !== model.label || previous.model !== model.model || previous.apiStyle !== model.apiStyle) {
+      throw new Error('Model changed. Refresh and try again.');
+    }
+    const replacement = updated.get(model.id);
+    return replacement ? [{ ...model, ...replacement }] : [];
+  });
+  for (const model of updated.values()) {
+    if (!ids.has(model.id)) merged.push(model);
+  }
+  const pid = providerId(vendor);
+  return {
+    ...config,
+    profiles: config.profiles.map(item => item === vendor ? { ...item, models: merged } : item),
+    routeBackends: config.routeBackends.filter(route => route.providerId !== pid || !ids.has(route.modelId) || updated.has(route.modelId)),
+  };
+}
+
+export function removeCustomGroup(config: Configuration, account: { baseUrl: string; apiKey: string }, models: VendorModel[]): Configuration {
+  const { vendor, ids } = resolveCustomGroup(config, account, models);
+  const pid = providerId(vendor);
+  return {
+    ...config,
+    profiles: config.profiles.map(item => item === vendor
+      ? { ...item, models: item.models.filter(model => !ids.has(model.id)) }
+      : item),
+    routeBackends: config.routeBackends.filter(route => route.providerId !== pid || !ids.has(route.modelId)),
+  };
+}
+
 export function matchVendorPreset(vendor: Vendor, presets: Preset[]): Preset | undefined {
   const id = providerId(vendor).toLowerCase();
   const nameLower = vendor.name.trim().toLowerCase();
@@ -309,20 +414,28 @@ export function sliceProviderModels(
   };
 }
 
+export function agentStatusKind(agent: AgentStatus) {
+  if (agent.connected) return agent.installed ? 'connected' : 'connected-missing';
+  if (agent.installed) return 'available';
+  return agent.hasConfig ? 'config-only' : 'missing';
+}
+
 export function partitionAgents(agents: AgentStatus[]): {
-  installed: AgentStatus[];
-  uninstalled: AgentStatus[];
+  rows: AgentStatus[];
+  iconsOnly: AgentStatus[];
 } {
-  const installed: AgentStatus[] = [];
-  const uninstalled: AgentStatus[] = [];
+  const rows: AgentStatus[] = [];
+  const iconsOnly: AgentStatus[] = [];
   for (const agent of agents) {
-    if (agent.installed || agent.connected) {
-      installed.push(agent);
+    if (agent.installed || agent.hasConfig || agent.connected) {
+      rows.push(agent);
     } else {
-      uninstalled.push(agent);
+      iconsOnly.push(agent);
     }
   }
-  return { installed, uninstalled };
+  const priority = (agent: AgentStatus) => agent.connected ? 0 : agent.installed ? 1 : 2;
+  rows.sort((a, b) => priority(a) - priority(b));
+  return { rows, iconsOnly };
 }
 
 export function pickGroupMember(config: Configuration, groupId: string, memberId: string): Configuration {

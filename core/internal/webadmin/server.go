@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/clovapi/switcher/internal/agents"
 	"github.com/clovapi/switcher/internal/buildinfo"
 	"github.com/clovapi/switcher/internal/desktop"
 	"github.com/clovapi/switcher/internal/webui"
@@ -120,7 +121,7 @@ func isApplicationRoute(path string) bool {
 		return true
 	}
 	switch strings.TrimSuffix(path, "/") {
-	case "/models", "/providers", "/routing", "/agents", "/quick-start", "/logs", "/call-logs", "/system-logs", "/settings":
+	case "/models", "/providers", "/routing", "/agents", "/proxy", "/quick-start", "/logs", "/call-logs", "/system-logs", "/settings":
 		return true
 	default:
 		return false
@@ -156,6 +157,7 @@ func (s *Server) dispatch(r *http.Request, body []byte) (any, error) {
 		Model         string   `json:"model"`
 		Vendor        string   `json:"vendor"`
 		CredentialRef string   `json:"credentialRef"`
+		RefreshPath   bool     `json:"refreshPath"`
 		AgentID       string   `json:"agentId"`
 		GroupID       string   `json:"groupId"`
 		ID            string   `json:"id"`
@@ -193,13 +195,28 @@ func (s *Server) dispatch(r *http.Request, body []byte) (any, error) {
 	case "/api/admin/routing/health":
 		return routingHealthFromProxy(), nil
 	case "/api/admin/agents/list":
-		return desktop.ListAgents(), nil
+		return desktop.ListAgents(p.RefreshPath), nil
+	case "/api/admin/agents/launch":
+		if err := agents.Launch(p.AgentID); err != nil {
+			return nil, err
+		}
+		return map[string]bool{"ok": true}, nil
 	case "/api/admin/agents/bind":
 		return desktop.BindAgentRoutingGroup(p.AgentID, p.GroupID), nil
 	case "/api/admin/agents/restore":
 		return desktop.RestoreAgentConfig(p.AgentID), nil
 	case "/api/admin/profiles/list-models":
 		return desktop.ListVendorModelsWithCredential(p.Vendor, p.CredentialRef), nil
+	case "/api/admin/profiles/preview-models":
+		var draft struct {
+			BaseURL  string `json:"baseUrl"`
+			APIKey   string `json:"apiKey"`
+			APIStyle string `json:"apiStyle"`
+		}
+		if err := json.Unmarshal(body, &draft); err != nil {
+			return nil, err
+		}
+		return desktop.PreviewCustomModels(r.Context(), draft.BaseURL, draft.APIKey, draft.APIStyle), nil
 	case "/api/admin/profiles/usage":
 		return desktop.QueryVendorUsageWithCredential(p.Vendor, p.CredentialRef), nil
 	case "/api/admin/profiles/test":

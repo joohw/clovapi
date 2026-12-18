@@ -1,0 +1,24 @@
+---
+description: dev integrates features; main is only for version releases
+alwaysApply: true
+---
+
+# Branch workflow
+
+Long-lived branches are only `dev` and `main`.
+
+- `dev` integrates features. Commit and merge feature work here, and keep that detailed history on `dev`.
+- `main` publishes versions. Bring `dev` into `main` when cutting a release, and put release-only commits here (version bump, release notes, release fixes). Do not land feature work directly on `main`.
+- Do not create extra long-lived branches. Do not force-push `main`.
+- Cut version tags (`v*`) from `main`.
+
+```text
+# feature
+git switch dev
+# commit or merge the feature into dev
+
+# release
+git switch main
+git merge dev
+# tag vX.Y.Z from main
+```

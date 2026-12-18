@@ -19,6 +19,7 @@ export type ManagementAPI = {
   proxyLogsClear(): Promise<ProxyLogsResult>;
   profilesLoad(): Promise<ProfilesLoadResult>;
   profilesSave(payload: {
+    deleteLocalSources?: string[];
     profiles: Vendor[];
     proxy?: ProxyConfig;
     subscriptionAccounts?: SubscriptionAccount[];
@@ -27,12 +28,14 @@ export type ManagementAPI = {
   }): Promise<ProfilesSaveResult>;
   profilesTest(payload: string | ProfileTestPayload): Promise<ProfileTestResult>;
   profilesListModels(vendorName: string, credentialRef?: string): Promise<ListVendorModelsResult>;
+  previewModels(draft: { baseUrl: string; apiKey: string; apiStyle: string }, signal: AbortSignal): Promise<ListVendorModelsResult>;
   profilesModels(): Promise<ModelListResult>;
   profilesUsage(vendorName: string, credentialRef?: string): Promise<VendorUsageResult>;
   profilesCatalog(): Promise<ModelAdaptersResult>;
   routingHealth(): Promise<RoutingHealthResult>;
-  agentsList(): Promise<AgentsListResult>;
+  agentsList(refreshPath?: boolean): Promise<AgentsListResult>;
   agentsBind(agentId: string, groupId: string): Promise<AgentActionResult>;
+  agentsLaunch(agentId: string): Promise<AgentActionResult>;
   agentsRestore(agentId: string): Promise<AgentActionResult>;
   discoveryScan(): Promise<DiscoveryScanResult>;
   discoveryImport(ids?: string[]): Promise<DiscoveryImportResult>;
@@ -182,6 +185,8 @@ export type DiscoveredSource = {
   kind: VendorKind;
   providerId: string;
   name: string;
+  managedVendor?: string;
+  managedAccount?: string;
   sourceTool: string;
   sourcePath?: string;
   accountName?: string;
@@ -263,6 +268,8 @@ export type RoutingHealthResult = {
 };
 
 export type AgentStatus = {
+  launchKind?: 'terminal' | 'app';
+  hasConfig: boolean;
   id: string;
   name: string;
   installed: boolean;

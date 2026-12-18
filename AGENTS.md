@@ -46,3 +46,12 @@ Core code uses standard `encoding/json`. There is no shared `common/json.go` wra
 ### Core version updates only on release
 
 The core build version lives in `core/internal/buildinfo/buildinfo.go`. Do not increment this version on routine local development or feature commits; only update it when cutting a release (or when explicitly requested).
+
+### Branches
+
+Long-lived branches are only `dev` and `main`.
+
+- `dev` integrates features. Commit and merge feature work here, and keep that detailed history on `dev`.
+- `main` publishes versions. Bring `dev` into `main` when cutting a release, and put release-only commits here (version bump, release notes, release fixes). Do not land feature work directly on `main`.
+- Do not create extra long-lived branches. Do not force-push `main`.
+- Cut version tags (`v*`) from `main`.

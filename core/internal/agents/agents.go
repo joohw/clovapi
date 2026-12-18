@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
-	"os/exec"
+
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -20,7 +20,9 @@ import (
 type AgentStatus struct {
 	ID              string `json:"id"`
 	Name            string `json:"name"`
+	LaunchKind      string `json:"launchKind,omitempty"`
 	Installed       bool   `json:"installed"`
+	HasConfig       bool   `json:"hasConfig"`
 	ConfigPath      string `json:"configPath"`
 	Connected       bool   `json:"connected"`
 	GroupID         string `json:"groupId,omitempty"`
@@ -29,43 +31,45 @@ type AgentStatus struct {
 }
 
 type Options struct {
-	HomeDir    string
-	EnvLookup  func(string) string
-	LookPath   func(string) (string, error)
-	BackupRoot string
+	HomeDir     string
+	EnvLookup   func(string) string
+	LookPath    func(string) (string, error)
+	BackupRoot  string
+	RefreshPath bool
 }
 
 type agentDef struct {
 	ID             string
 	Name           string
-	BinaryName     string
+	BinaryNames    []string
+	ExtensionID    string
 	PreferredStyle string
 }
 
 var supportedAgents = []agentDef{
-	{ID: "claude-code", Name: "Claude Code", BinaryName: "claude", PreferredStyle: "message"},
-	{ID: "codex", Name: "Codex / Codex CLI", BinaryName: "codex", PreferredStyle: "responses"},
-	{ID: "opencode", Name: "OpenCode", BinaryName: "opencode", PreferredStyle: "chat"},
-	{ID: "antigravity", Name: "Antigravity", BinaryName: "agy", PreferredStyle: "gemini"},
-	{ID: "gemini-cli", Name: "Gemini CLI", BinaryName: "gemini", PreferredStyle: "gemini"},
-	{ID: "cursor", Name: "Cursor CLI", BinaryName: "cursor-agent", PreferredStyle: "chat"},
-	{ID: "zed", Name: "Zed", BinaryName: "zed", PreferredStyle: "chat"},
-	{ID: "vscode", Name: "VS Code", BinaryName: "code", PreferredStyle: "chat"},
-	{ID: "copilot", Name: "Copilot CLI", BinaryName: "copilot", PreferredStyle: "chat"},
-	{ID: "cline", Name: "Cline", PreferredStyle: "chat"},
-	{ID: "kilocode", Name: "Kilo Code", BinaryName: "kilocode", PreferredStyle: "chat"},
-	{ID: "roocode", Name: "Roo Code", PreferredStyle: "chat"},
-	{ID: "goose", Name: "Goose", BinaryName: "goose", PreferredStyle: "chat"},
-	{ID: "openclaw", Name: "OpenClaw", BinaryName: "openclaw", PreferredStyle: "chat"},
-	{ID: "hermes", Name: "Hermes Agent", BinaryName: "hermes", PreferredStyle: "chat"},
-	{ID: "dsh", Name: "DeepSeek Harness", BinaryName: "dsh", PreferredStyle: "chat"},
-	{ID: "kimi-code", Name: "Kimi Code", BinaryName: "kimi", PreferredStyle: "chat"},
-	{ID: "qwen-code", Name: "Qwen Code", BinaryName: "qwen", PreferredStyle: "chat"},
-	{ID: "qoder", Name: "Qoder", BinaryName: "qodercli", PreferredStyle: "chat"},
-	{ID: "droid", Name: "Factory Droid", BinaryName: "droid", PreferredStyle: "chat"},
-	{ID: "codebuddy", Name: "CodeBuddy", BinaryName: "codebuddy", PreferredStyle: "chat"},
-	{ID: "nanobot", Name: "nanobot", BinaryName: "nanobot", PreferredStyle: "chat"},
-	{ID: "pi", Name: "Pi", BinaryName: "pi", PreferredStyle: "chat"},
+	{ID: "claude-code", Name: "Claude Code", BinaryNames: []string{"claude"}, PreferredStyle: "message"},
+	{ID: "codex", Name: "Codex / Codex CLI", BinaryNames: []string{"codex"}, PreferredStyle: "responses"},
+	{ID: "opencode", Name: "OpenCode", BinaryNames: []string{"opencode"}, PreferredStyle: "chat"},
+	{ID: "antigravity", Name: "Antigravity", BinaryNames: []string{"agy", "antigravity"}, PreferredStyle: "gemini"},
+	{ID: "gemini-cli", Name: "Gemini CLI", BinaryNames: []string{"gemini"}, PreferredStyle: "gemini"},
+	{ID: "cursor", Name: "Cursor CLI", BinaryNames: []string{"cursor-agent"}, PreferredStyle: "chat"},
+	{ID: "zed", Name: "Zed", BinaryNames: []string{"zed"}, PreferredStyle: "chat"},
+	{ID: "vscode", Name: "VS Code", BinaryNames: []string{"code"}, PreferredStyle: "chat"},
+	{ID: "copilot", Name: "Copilot CLI", BinaryNames: []string{"copilot"}, PreferredStyle: "chat"},
+	{ID: "cline", Name: "Cline", ExtensionID: "saoudrizwan.claude-dev", BinaryNames: []string{"cline"}, PreferredStyle: "chat"},
+	{ID: "kilocode", Name: "Kilo Code", ExtensionID: "kilocode.kilo-code", BinaryNames: []string{"kilocode", "kilo"}, PreferredStyle: "chat"},
+	{ID: "roocode", Name: "Roo Code", ExtensionID: "rooveterinaryinc.roo-cline", PreferredStyle: "chat"},
+	{ID: "goose", Name: "Goose", BinaryNames: []string{"goose"}, PreferredStyle: "chat"},
+	{ID: "openclaw", Name: "OpenClaw", BinaryNames: []string{"openclaw"}, PreferredStyle: "chat"},
+	{ID: "hermes", Name: "Hermes Agent", BinaryNames: []string{"hermes"}, PreferredStyle: "chat"},
+	{ID: "dsh", Name: "DeepSeek Harness", BinaryNames: []string{"dsh"}, PreferredStyle: "chat"},
+	{ID: "kimi-code", Name: "Kimi Code", BinaryNames: []string{"kimi", "kimi-code"}, PreferredStyle: "chat"},
+	{ID: "qwen-code", Name: "Qwen Code", BinaryNames: []string{"qwen"}, PreferredStyle: "chat"},
+	{ID: "qoder", Name: "Qoder", BinaryNames: []string{"qodercli", "qoder"}, PreferredStyle: "chat"},
+	{ID: "droid", Name: "Factory Droid", BinaryNames: []string{"droid"}, PreferredStyle: "chat"},
+	{ID: "codebuddy", Name: "CodeBuddy", BinaryNames: []string{"codebuddy", "cbc"}, PreferredStyle: "chat"},
+	{ID: "nanobot", Name: "nanobot", BinaryNames: []string{"nanobot"}, PreferredStyle: "chat"},
+	{ID: "pi", Name: "Pi", BinaryNames: []string{"pi"}, PreferredStyle: "chat"},
 	{ID: "claude-desktop", Name: "Claude Desktop", PreferredStyle: "message"},
 	{ID: "cherrystudio", Name: "Cherry Studio", PreferredStyle: "chat"},
 }
@@ -80,7 +84,7 @@ func defaultOptions(opts Options) Options {
 		}
 	}
 	if opts.LookPath == nil {
-		opts.LookPath = exec.LookPath
+		opts.LookPath = newCommandLookup(opts)
 	}
 	if opts.BackupRoot == "" {
 		if dir, err := config.Dir(); err == nil {
@@ -249,33 +253,9 @@ func agentConfigPath(id string, opts Options) string {
 	}
 }
 
-func isAgentInstalled(def agentDef, cfgPath string, opts Options) bool {
-	if cfgPath != "" {
-		if _, err := os.Stat(cfgPath); err == nil {
-			return true
-		}
-		// ~/.cursor is shared with Cursor IDE; only treat Cursor CLI as installed
-		// when cli-config.json or the cursor-agent binary actually exists.
-		if def.ID != "cursor" {
-			if info, err := os.Stat(filepath.Dir(cfgPath)); err == nil && info.IsDir() {
-				return true
-			}
-		}
-	}
-	if def.BinaryName != "" {
-		if binPath, err := opts.LookPath(def.BinaryName); err == nil {
-			// Cursor IDE adds a `code` shim (e.g. .../cursor/.../codeBin/code.cmd) to PATH;
-			// don't treat it as VS Code being installed.
-			if def.ID == "vscode" {
-				lower := filepath.ToSlash(strings.ToLower(binPath))
-				if strings.Contains(lower, "/cursor/") {
-					return false
-				}
-			}
-			return true
-		}
-	}
-	return false
+func hasAgentConfig(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.Mode().IsRegular()
 }
 
 // AutoGroupMembers builds an initial ordered member list for an auto-created
@@ -368,10 +348,13 @@ func List(store *profile.Store, opts Options) []AgentStatus {
 	out := make([]AgentStatus, 0, len(supportedAgents))
 	for _, def := range supportedAgents {
 		cfgPath := agentConfigPath(def.ID, opts)
+		target := resolveLaunch(def, opts)
 		st := AgentStatus{
 			ID:         def.ID,
 			Name:       def.Name,
-			Installed:  isAgentInstalled(def, cfgPath, opts),
+			LaunchKind: target.kind,
+			Installed:  target.path != "" || def.ExtensionID != "" && hasExtension(opts.HomeDir, def.ExtensionID),
+			HasConfig:  hasAgentConfig(cfgPath),
 			ConfigPath: cfgPath,
 			HasBackup:  hasBackup(def.ID, opts),
 		}
@@ -429,7 +412,8 @@ func Bind(store *profile.Store, agentID, groupID string, opts Options) (AgentSta
 	return AgentStatus{
 		ID:              def.ID,
 		Name:            def.Name,
-		Installed:       true,
+		Installed:       isAgentInstalled(def, opts),
+		HasConfig:       hasAgentConfig(cfgPath),
 		ConfigPath:      cfgPath,
 		Connected:       connected,
 		GroupID:         resolvedGroup,
@@ -461,7 +445,8 @@ func Restore(store *profile.Store, agentID string, opts Options) (AgentStatus, e
 	return AgentStatus{
 		ID:              def.ID,
 		Name:            def.Name,
-		Installed:       isAgentInstalled(def, cfgPath, opts),
+		Installed:       isAgentInstalled(def, opts),
+		HasConfig:       hasAgentConfig(cfgPath),
 		ConfigPath:      cfgPath,
 		Connected:       connected,
 		GroupID:         resolvedGroup,

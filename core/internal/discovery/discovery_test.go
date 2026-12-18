@@ -1,6 +1,7 @@
 package discovery
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -211,4 +212,29 @@ func (t rewriteHostTransport) RoundTrip(r *http.Request) (*http.Response, error)
 		return http.DefaultTransport.RoundTrip(clone)
 	}
 	return t.base.RoundTrip(clone)
+}
+
+func TestRemoveSharedOpenCodeConfig(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "opencode.json")
+	if err := os.WriteFile(path, []byte(`{"provider":{"one":{"name":"first"},"two":{"name":"second"}},"theme":"dark"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	source := Source{SourceTool: "OpenCode", SourcePath: path, entryKey: "one"}
+	if err := source.RemoveLocalEntry(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Provider map[string]any
+		Theme    string
+	}
+	if err = json.Unmarshal(data, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Provider) != 1 || doc.Provider["two"] == nil || doc.Theme != "dark" {
+		t.Fatalf("unexpected remaining configuration: %s", data)
+	}
 }

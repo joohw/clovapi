@@ -203,6 +203,13 @@ func runProxyStart(cfg profile.ProxyConfig, verbose bool) error {
 		return nil
 	}
 
+	if handled, err := startViaTray(cfg); handled || err != nil {
+		if err == nil && verbose {
+			fmt.Printf("clovapi proxy started via tray at %s\n", baseURL)
+		}
+		return err
+	}
+
 	pid, err := spawnDetachedProxyServe(cfg)
 	if err != nil {
 		return fmt.Errorf("start proxy: %w", err)

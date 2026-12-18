@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -18,6 +19,7 @@ import (
 	"github.com/clovapi/switcher/internal/buildinfo"
 	"github.com/clovapi/switcher/internal/desktop"
 	"github.com/clovapi/switcher/internal/profile"
+	coreproxy "github.com/clovapi/switcher/internal/proxy"
 	"github.com/clovapi/switcher/internal/tray"
 	"github.com/clovapi/switcher/internal/webadmin"
 	"github.com/spf13/cobra"
@@ -28,6 +30,10 @@ import (
 type browserProxy struct {
 	mu     sync.Mutex
 	active profile.ProxyConfig
+	// Desktop tray sessions own their proxy listener. Headless sessions use the detached daemon.
+	changes chan struct{}
+	server  *coreproxy.Server
+	closed  bool
 }
 
 func (p *browserProxy) status() (any, error) {
@@ -50,12 +56,21 @@ func (p *browserProxy) Status() (any, error) {
 func (p *browserProxy) Start(port int, host string) (any, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.closed {
+		return nil, http.ErrServerClosed
+	}
 	cfg, err := resolveProxyConfig(host, port)
 	if err != nil {
 		return nil, err
 	}
 	if cfg.Port < 1 || cfg.Port > 65535 {
 		return nil, fmt.Errorf("invalid proxy port")
+	}
+	if p.changes != nil {
+		if err := p.startLocal(cfg); err != nil {
+			return nil, err
+		}
+		return p.status()
 	}
 	if cfg.Host != p.active.Host || cfg.Port != p.active.Port {
 		if running, _ := probeProxyHealth(p.active); running {
@@ -80,7 +95,11 @@ func (p *browserProxy) Start(port int, host string) (any, error) {
 func (p *browserProxy) Stop() (any, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if err := runProxyStop(p.active, false); err != nil {
+	if p.changes != nil {
+		if err := p.stopLocal(); err != nil {
+			return nil, err
+		}
+	} else if err := runProxyStop(p.active, false); err != nil {
 		return nil, err
 	}
 	return p.status()
@@ -123,6 +142,15 @@ func cmdServe() *cobra.Command {
 			}
 			defer listener.Close()
 			controller := &browserProxy{active: cfg}
+			if withTray && (runtime.GOOS == "windows" || runtime.GOOS == "darwin") {
+				unregister, err := registerTray(port)
+				if err != nil {
+					return err
+				}
+				defer unregister()
+				controller.changes = make(chan struct{}, 1)
+				defer controller.closeLocal()
+			}
 			admin := &webadmin.Server{Proxy: controller, Dev: dev || strings.HasPrefix(buildinfo.Display(), "dev"), Authorities: []string{address, "localhost:" + strconv.Itoa(port)}}
 			if dev {
 				admin.Authorities = append(admin.Authorities, "127.0.0.1:31873", "localhost:31873")
@@ -147,13 +175,20 @@ func cmdServe() *cobra.Command {
 				}
 			}
 			done := make(chan error, 1)
-			go func() { done <- server.Serve(listener) }()
+			go func() {
+				done <- server.Serve(listener)
+				stop()
+			}()
 			desktop.StartBackgroundUpdateChecker(ctx)
 
 			if withTray {
 				trayErr := tray.Run(ctx, tray.Options{
 					ManageURL: "http://" + address,
+					Changes:   controller.changes,
 					QueryProxy: func() tray.ProxySnapshot {
+						if controller.changes != nil {
+							return controller.localSnapshot()
+						}
 						cur := controller.ActiveConfig()
 						if cur.Port <= 0 {
 							cur = cfg
@@ -183,11 +218,18 @@ func cmdServe() *cobra.Command {
 						return err
 					},
 					OnQuit: func() {
-						_, _ = controller.Stop()
+						if controller.changes == nil {
+							_, _ = controller.Stop()
+						}
 						stop()
 					},
 				})
-				if trayErr != nil && ctx.Err() == nil {
+				if controller.changes != nil {
+					stop()
+					if trayErr != nil {
+						return fmt.Errorf("system tray: %w", trayErr)
+					}
+				} else if trayErr != nil && ctx.Err() == nil {
 					fmt.Fprintf(os.Stderr, "System tray unavailable (continuing headless): %v\n", trayErr)
 				}
 			}

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/clovapi/switcher/internal/subscriptionauth"
 	"io"
 	"net/http"
 	"strings"
@@ -311,6 +312,13 @@ func readProbeResponse(resp *http.Response) error {
 		return nil
 	}
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	if subscriptionauth.IsTokenExpired(resp.StatusCode, body) {
+		var reply struct{ Error struct{ Message string } }
+		if json.Unmarshal(body, &reply) == nil && reply.Error.Message == subscriptionauth.ErrExpiredSubscription.Error() {
+			return subscriptionauth.ErrExpiredSubscription
+		}
+		return subscriptionauth.ErrExpiredKey
+	}
 	if resp.StatusCode == http.StatusNotFound {
 		return fmt.Errorf("%w: HTTP %s: %s", errAnthropicMessagesNotFound, resp.Status, strings.TrimSpace(string(body)))
 	}

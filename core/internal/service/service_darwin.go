@@ -57,7 +57,7 @@ func buildDarwinPlist(binPath, logPath string, port int) string {
 	b.WriteString(`  <key>RunAtLoad</key>` + "\n")
 	b.WriteString(`  <true/>` + "\n")
 	b.WriteString(`  <key>KeepAlive</key>` + "\n")
-	b.WriteString(`  <true/>` + "\n")
+	b.WriteString(`  <dict><key>SuccessfulExit</key><false/></dict>` + "\n")
 	b.WriteString(`  <key>ProcessType</key>` + "\n")
 	b.WriteString(`  <string>Interactive</string>` + "\n")
 	if strings.TrimSpace(logPath) != "" {

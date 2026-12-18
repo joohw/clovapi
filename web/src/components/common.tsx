@@ -239,9 +239,18 @@ export function Dialog({ title, description, children, onClose, wide = false }: 
     </DialogContainerContext.Provider>
   </dialog>;
 }
-export function Confirm({ title, description, onClose, onConfirm, busy }: { title: string; description: string; onClose: () => void; onConfirm: () => void; busy?: boolean }) {
+export function Confirm({ title, description, children, confirmLabel, onClose, onConfirm, busy }: {
+  title: string; description?: string; children?: ReactNode; confirmLabel?: string;
+  onClose: () => void; onConfirm: () => void; busy?: boolean;
+}) {
   const { tr } = useApp();
-  return <Dialog title={title} description={description} onClose={onClose}><div className="dialog-actions"><Button onClick={onClose} disabled={busy}>{tr('取消', 'Cancel')}</Button><Button variant="danger" busy={busy} onClick={onConfirm}>{tr('确认删除', 'Delete')}</Button></div></Dialog>;
+  return <Dialog title={title} description={description} onClose={() => { if (!busy) onClose(); }}>
+    {children}
+    <div className="dialog-actions">
+      <Button onClick={onClose} disabled={busy}>{tr('取消', 'Cancel')}</Button>
+      <Button variant="danger" busy={busy} onClick={onConfirm}>{confirmLabel ?? tr('确认删除', 'Delete')}</Button>
+    </div>
+  </Dialog>;
 }
 export function Toast() {
   const { toast, setToast, tr } = useApp();

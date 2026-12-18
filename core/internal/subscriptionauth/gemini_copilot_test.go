@@ -5,11 +5,29 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 )
+
+func TestGeminiBundledCLI(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("PATH", root)
+	t.Setenv("APPDATA", root)
+	dir := filepath.Join(root, "npm", "node_modules", "@google", "gemini-cli", "bundle")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	data := []byte(`var OAUTH_CLIENT_ID = "example"; var OAUTH_CLIENT_SECRET = "test";`)
+	if err := os.WriteFile(filepath.Join(dir, "chunk-ABC.js"), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if id, secret := discoverLocalGeminiCLIClient(); id != "example" || secret != "test" {
+		t.Fatal("failed to discover bundled Gemini CLI client")
+	}
+}
 
 func TestGeminiOAuthLoginAndRefresh(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

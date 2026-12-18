@@ -26,6 +26,7 @@ type ForwardRoute struct {
 	EffectiveModel string
 	Source         string
 
+	CredentialRef  string
 	APIKey         string // credential material
 	AccountID      string // ChatGPT account id for Codex subscription upstream
 	OutboundProxy  string // effective outbound proxy choice ("", "direct", or proxy URL)
@@ -176,6 +177,7 @@ func forwardRouteFromFlat(ctx IngressContext, flat profile.Profile) (ForwardRout
 		EgressStyle:    egress,
 		EffectiveModel: effModel,
 		Source:         src,
+		CredentialRef:  flat.CredentialRef,
 		APIKey:         strings.TrimSpace(flat.APIKey),
 		AccountID:      strings.TrimSpace(flat.AccountID),
 		OutboundProxy:  strings.TrimSpace(flat.OutboundProxy),

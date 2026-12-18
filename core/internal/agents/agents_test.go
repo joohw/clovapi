@@ -262,7 +262,7 @@ func TestDshBindInspectRestoreAndDetach(t *testing.T) {
 		BackupRoot: filepath.Join(t.TempDir(), "agent-backups"),
 	}
 
-	// Initially installed via DSH_HOME, not connected (other-gw points to external URL).
+	// Config exists under DSH_HOME without a binary, not connected (other-gw points to external URL).
 	before := List(store, opts)
 	var dshStatus AgentStatus
 	for _, a := range before {
@@ -271,7 +271,7 @@ func TestDshBindInspectRestoreAndDetach(t *testing.T) {
 			break
 		}
 	}
-	if !dshStatus.Installed || dshStatus.Connected || dshStatus.ConfigPath != settingsPath {
+	if dshStatus.Installed || !dshStatus.HasConfig || dshStatus.Connected || dshStatus.ConfigPath != settingsPath {
 		t.Fatalf("unexpected initial dsh status: %+v", dshStatus)
 	}
 
@@ -484,7 +484,7 @@ func TestCursorCLINotDetectedFromCursorIDEDir(t *testing.T) {
 	}
 	for _, a := range List(store, opts) {
 		if a.ID == "cursor" {
-			if a.Installed {
+			if a.Installed || a.HasConfig {
 				t.Fatalf("expected cursor CLI not to be marked installed just from ~/.cursor IDE dir: %+v", a)
 			}
 			return

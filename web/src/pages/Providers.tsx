@@ -4,8 +4,9 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ArrowDown, ArrowUp, Check, ChevronDown, CircleAlert, Eye, EyeOff, FolderSearch, Globe, LoaderCircle, Pencil, PlugZap, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
 import { checked, useApp } from '../context';
-import { effectiveAPIAccounts, maskAPIKey, matchVendorPreset, modelSlug, providerId, removeAccount, removeAPIAccount, removeVendor, reorderAccounts, reorderAPIAccounts, saveModel, sliceProviderModels, upsertAPIAccount, upsertVendor } from '../domain';
+import { type Configuration, type CustomAccount, type CustomGroup, effectiveAPIAccounts, groupCustomModels, maskAPIKey, matchVendorPreset, modelSlug, providerId, removeAccount, removeAPIAccount, removeCustomGroup, removeVendor, reorderAccounts, reorderAPIAccounts, saveModel, sliceProviderModels, upsertAPIAccount, upsertVendor } from '../domain';
 import type { APIAccount, DiscoveredSource, Preset, PresetCategory, SubscriptionAccount, Vendor, VendorModel, VendorUsageResult } from '../types';
+import { CustomAPIEditor } from './CustomAPIEditor';
 import { useModelTests } from '../model-tests';
 import { Button, Confirm, CopyButton, Dialog, Empty, IconButton, PageHeading, ProviderIcon, ProviderName } from '../components/common';
 
@@ -28,16 +29,40 @@ function collectVendorModels(vendor: Vendor, accounts: SubscriptionAccount[]): V
   return merged;
 }
 
+type ProviderGroup = { vendor: Vendor; models: VendorModel[]; key: string; customAccount?: CustomAccount };
+
+function providerGroups(vendor: Vendor, accounts: SubscriptionAccount[]): ProviderGroup[] {
+  const models = collectVendorModels(vendor, accounts);
+  if (vendor.kind !== 'api' || vendor.name !== 'Custom API' || !models.length) {
+    return [{ vendor, models, key: vendor.name }];
+  }
+
+  return groupCustomModels(vendor).map(group => ({
+    ...group,
+    vendor,
+    key: JSON.stringify([vendor.name, group.models[0].id]),
+  }));
+}
+
 export function Providers() {
   const { config, api, presets, busy, run, refresh, mutate, subscriptions, notify, tr } = useApp();
   const [search, setSearch] = useState('');
-  const [providerEditor, setProviderEditor] = useState<{ vendor?: Vendor; category?: PresetCategory | 'all' | 'custom' } | null>(null);
-  const [modelEditor, setModelEditor] = useState<{ vendor: Vendor; model?: VendorModel } | null>(null);
+  const [providerEditor, setProviderEditor] = useState<{ vendor?: Vendor; category?: PresetCategory | 'all' } | null>(null);
+  const [modelEditor, setModelEditor] = useState<{ vendor: Vendor; model?: VendorModel; customAccount?: CustomAccount } | null>(null);
   const [accountProxyEditor, setAccountProxyEditor] = useState<SubscriptionAccount | null>(null);
+  const [customEditor, setCustomEditor] = useState<{ group?: CustomGroup; readOnOpen?: boolean } | null>(null);
   const [apiAccountEditor, setApiAccountEditor] = useState<{ vendor: Vendor; account?: APIAccount } | null>(null);
   const [discoveryOpen, setDiscoveryOpen] = useState(false);
   const [discovered, setDiscovered] = useState<DiscoveredSource[]>([]);
   const [confirm, setConfirm] = useState<{ title: string; description: string; action: () => Promise<void> } | null>(null);
+  const [localDelete, setLocalDelete] = useState<{ title: string; removeFiles: boolean; sources: DiscoveredSource[]; change: (current: Configuration) => Configuration } | null>(null);
+  const chooseRemoval = (title: string, description: string, change: (current: Configuration) => Configuration, vendor?: string, account?: string) => run('prepare-delete', async () => {
+    const scan = checked(await api.discoveryScan());
+    const sources = (scan.sources || []).filter(s => s.sourcePath && s.managedAccount && s.managedVendor === vendor && (!account || s.managedAccount === account));
+    if (sources.length) setLocalDelete({ title, sources, change, removeFiles: false });
+    else setConfirm({ title, description, action: () => mutate(change) });
+  });
+
   const [usage, setUsage] = useState<Record<string, VendorUsageResult>>({});
   const [expandedVendors, setExpandedVendors] = useState<Record<string, boolean>>({});
   const usageFetchedAt = useRef<Record<string, number>>({});
@@ -64,7 +89,6 @@ export function Providers() {
     if (!ids) setDiscoveryOpen(false);
   });
 
-  const customVendor = config.profiles.find(vendor => vendor.kind === 'api' && vendor.name === 'Custom API');
   const ollamaVendor = config.profiles.find(vendor => vendor.kind === 'local' || providerId(vendor) === 'ollama');
   const subscriptionVendors = ['codex', 'claude-code', 'gemini-cli', 'copilot'].map(id => ({
     id, vendor: config.profiles.find(vendor => vendor.kind === 'subscription' && vendor.subscriptionProviderId === id),
@@ -85,17 +109,20 @@ export function Providers() {
   }, 0), [visibleVendors, config.subscriptionAccounts]);
 
   const query = search.trim().toLowerCase();
-  const filteredEntries = useMemo(() => {
-    return visibleVendors.flatMap(vendor => {
+  const groups = useMemo(() => visibleVendors.flatMap(vendor => {
       const id = providerId(vendor);
       const accounts = vendor.kind === 'subscription'
         ? config.subscriptionAccounts.filter(account => account.providerId === id)
         : [];
-      const vendorModels = collectVendorModels(vendor, accounts);
+      return providerGroups(vendor, accounts).map(group => ({ ...group, id, accounts }));
+  }), [visibleVendors, config.subscriptionAccounts]);
+
+  const filteredEntries = useMemo(() => {
+    return groups.flatMap(({ vendor, id, accounts, models: vendorModels, key, customAccount }) => {
       if (!query) {
-        return [{ vendor, id, accounts, vendorModels, shownAccounts: accounts, shownModels: vendorModels }];
+        return [{ vendor, id, accounts, key, customAccount, vendorModels, shownAccounts: accounts, shownModels: vendorModels }];
       }
-      const vendorMatches = `${vendor.name} ${id} ${vendor.baseUrl}`.toLowerCase().includes(query);
+      const vendorMatches = `${vendor.name} ${id} ${customAccount?.baseUrl || vendor.baseUrl} ${maskAPIKey(customAccount?.apiKey)}`.toLowerCase().includes(query);
       const shownAccounts = vendorMatches
         ? accounts
         : accounts.filter(account => `${account.accountName || ''} ${account.email || ''} ${account.label} ${account.plan || ''}`.toLowerCase().includes(query));
@@ -103,9 +130,9 @@ export function Providers() {
         ? vendorModels
         : vendorModels.filter(model => `${model.label} ${model.model} ${model.id} ${id}/${model.id} ${model.apiStyle}`.toLowerCase().includes(query));
       if (!vendorMatches && shownAccounts.length === 0 && shownModels.length === 0) return [];
-      return [{ vendor, id, accounts, vendorModels, shownAccounts, shownModels }];
+      return [{ vendor, id, accounts, key, customAccount, vendorModels, shownAccounts, shownModels }];
     });
-  }, [visibleVendors, config.subscriptionAccounts, query]);
+  }, [groups, query]);
 
   const refreshSingleUsage = async (vendorName: string, credentialRef?: string, stateKeyOverride?: string) => {
     const cacheKey = credentialRef ? `${vendorName}::${credentialRef}` : vendorName;
@@ -225,7 +252,7 @@ export function Providers() {
         <DropdownMenuLabel>{tr('API 供应商', 'API Providers')}</DropdownMenuLabel>
         <DropdownMenuItem onSelect={() => setProviderEditor({ category: 'official' })}>
           <ProviderIcon id="openai" small />
-          <span>{tr('官方 API（OpenAI / Anthropic / Gemini / DeepSeek / MiniMax…）', 'Official API (OpenAI / Anthropic / Gemini / DeepSeek…)')}</span>
+          <span>{tr('官方 API（OpenAI / Anthropic / Gemini / Grok / DeepSeek / MiniMax…）', 'Official API (OpenAI / Anthropic / Gemini / Grok / DeepSeek…)')}</span>
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => setProviderEditor({ category: 'coding-plan' })}>
           <ProviderIcon id="minimax-code" small />
@@ -244,17 +271,15 @@ export function Providers() {
             onSelect={() => { if (vendor) void addAccount(vendor); }}
           >
             <ProviderIcon id={id} small />
-            <span><ProviderName id={id} /> {tr('订阅', 'subscription')}</span>
+            <span><ProviderName id={id} /> {id === 'gemini-cli' ? tr('Code Assist（需组织许可）', 'Code Assist (organization license required)') : tr('订阅', 'subscription')}</span>
           </DropdownMenuItem>
         ))}
         <DropdownMenuSeparator />
-        <DropdownMenuLabel>{tr('特殊类型 & 本地模型', 'Special & Local')}</DropdownMenuLabel>
-        {customVendor && (
-          <DropdownMenuItem onSelect={() => setProviderEditor({ category: 'custom' })}>
-            <ProviderIcon id="custom" small />
-            <span>{tr('自定义 API（每条模型独立端点与 Key）', 'Custom API (per-model endpoint & key)')}</span>
-          </DropdownMenuItem>
-        )}
+        <DropdownMenuLabel>{tr('自定义 API 与本地模型', 'Custom API & Local Models')}</DropdownMenuLabel>
+        <DropdownMenuItem onSelect={() => setCustomEditor({})}>
+          <ProviderIcon id="custom" small />
+          <span>{tr('自定义 API', 'Custom API')}</span>
+        </DropdownMenuItem>
         {ollamaVendor && (
           <DropdownMenuItem
             disabled={busy.has(`fetch:${ollamaVendor.name}`)}
@@ -298,12 +323,12 @@ export function Providers() {
     )}
 
     <div className="provider-list" role="region" tabIndex={0} aria-label={tr('已添加的供应商', 'Added providers')}>
-      {filteredEntries.length ? filteredEntries.map(({ vendor, id, accounts, vendorModels, shownAccounts, shownModels }) => {
+      {filteredEntries.length ? filteredEntries.map(({ vendor, id, accounts, key, customAccount, vendorModels, shownAccounts, shownModels }) => {
         const isNamedAPI = vendor.kind === 'api' && vendor.name !== 'Custom API';
         const isCustomAPI = vendor.kind === 'api' && vendor.name === 'Custom API';
         const matchedPreset = matchVendorPreset(vendor, presets);
         const categoryTag = isCustomAPI
-          ? tr('特殊 · 自定义多端点', 'Special · Per-model API')
+          ? tr('自定义 API', 'Custom API')
           : matchedPreset?.category === 'official'
             ? tr('官方 API', 'Official API')
             : matchedPreset?.category === 'coding-plan'
@@ -314,7 +339,7 @@ export function Providers() {
         const apiAccounts = isNamedAPI ? effectiveAPIAccounts(vendor) : [];
         const hasPersistedAPIAccounts = Boolean(vendor.accounts && vendor.accounts.length > 0);
         const loggedIn = accounts.length > 0 || subscriptions.some(item => item.id === id && item.loggedIn);
-        return <section className="panel provider-panel" key={vendor.name}>
+        return <section className="panel provider-panel" key={key}>
           <div className="provider-heading">
             <div className="provider-identity">
               <ProviderIcon id={matchedPreset?.id || id} />
@@ -329,6 +354,7 @@ export function Providers() {
                 <p>
                   {vendorModels.length} {tr('个模型', 'models')}
                   {vendor.kind === 'subscription' && <> · {accounts.length} {tr('个账号', 'accounts')} · {loggedIn ? tr('已连接', 'Connected') : tr('未登录', 'Not connected')}</>}
+                  {customAccount && <> · 1 {tr('个账号', 'account')}</>}
                   {isNamedAPI && <> · {apiAccounts.length} {tr('个账号', 'accounts')}</>}
                   {isNamedAPI && apiAccounts.length === 0 && vendor.baseUrl && <> · <code>{vendor.baseUrl}</code></>}
                   {isNamedAPI && apiAccounts.length === 0 && vendor.outboundProxy && <> · <span className="protocol-tag">{vendor.outboundProxy}</span></>}
@@ -372,19 +398,39 @@ export function Providers() {
                 {isNamedAPI && (
                   <Button variant="ghost" onClick={() => setApiAccountEditor({ vendor })}><Plus size={14} />{tr('添加账号', 'Add account')}</Button>
                 )}
-                <Button variant="ghost" onClick={() => setModelEditor({ vendor })}><Plus size={14} />{tr('添加模型', 'Add model')}</Button>
+                <Button variant="ghost" onClick={() => setModelEditor({ vendor, customAccount })}><Plus size={14} />{tr('添加模型', 'Add model')}</Button>
                 {vendor.modelAdapter !== 'manual' && vendor.baseUrl && (
                   <IconButton label={tr('拉取上游模型', 'Fetch models')} disabled={busy.has(`fetch:${vendor.name}`)} onClick={() => void fetchModels(vendor)}>
                     <RefreshCw size={14} className={busy.has(`fetch:${vendor.name}`) ? 'spin' : ''} />
                   </IconButton>
                 )}
+                {customAccount && <>
+                  <IconButton label={tr('自动读取模型', 'Fetch available models')}
+                    onClick={() => setCustomEditor({ group: { customAccount, models: vendorModels }, readOnOpen: true })}>
+                    <RefreshCw size={14} />
+                  </IconButton>
+                  <IconButton label={tr('编辑整组配置', 'Edit entire group')}
+                    onClick={() => setCustomEditor({ group: { customAccount, models: vendorModels } })}>
+                    <Pencil size={14} />
+                  </IconButton>
+                  <IconButton
+                    label={tr('删除整组配置', 'Delete entire group')}
+                    onClick={() => setConfirm({
+                      title: tr('删除整组自定义 API 配置？', 'Delete this custom API group?'),
+                      description: [
+                        customAccount.baseUrl,
+                        maskAPIKey(customAccount.apiKey),
+                        tr(`将删除该账号及组内全部 ${vendorModels.length} 个模型。`, `This removes the account and all ${vendorModels.length} models in this group.`),
+                      ].filter(Boolean).join(' · '),
+                      action: () => mutate(current => removeCustomGroup(current, customAccount, vendorModels)),
+                    })}
+                  >
+                    <Trash2 size={14} />
+                  </IconButton>
+                </>}
                 {isNamedAPI && <>
                   <IconButton label={tr('编辑供应商', 'Edit provider')} onClick={() => setProviderEditor({ vendor })}><Pencil size={14} /></IconButton>
-                  <IconButton label={tr('删除供应商', 'Delete provider')} onClick={() => setConfirm({
-                    title: tr('删除供应商？', 'Delete provider?'),
-                    description: `${vendor.name} (${vendor.models.length} ${tr('个模型', 'models')})`,
-                    action: () => mutate(current => removeVendor(current, vendor.name)),
-                  })}><Trash2 size={14} /></IconButton>
+                  <IconButton label={tr('删除供应商', 'Delete provider')} onClick={() => void chooseRemoval(tr('删除供应商？', 'Delete provider?'), vendor.name, current => removeVendor(current, vendor.name), vendor.name)}><Trash2 size={14} /></IconButton>
                 </>}
               </>}
               {vendor.kind === 'local' && <>
@@ -434,7 +480,7 @@ export function Providers() {
                         </>}
                         <IconButton label={tr('设置账号出站代理', 'Set account proxy')} onClick={() => setAccountProxyEditor(account)}><Globe size={14} /></IconButton>
                         <IconButton label={tr('刷新账号模型', 'Refresh account models')} disabled={busy.has(`fetch:${account.id}`)} onClick={() => void fetchModels(vendor, account)}><RefreshCw size={14} className={busy.has(`fetch:${account.id}`) ? 'spin' : ''} /></IconButton>
-                        <IconButton label={tr('移除账号', 'Remove account')} onClick={() => setConfirm({ title: tr('移除订阅账号？', 'Remove subscription account?'), description: `${accountTitle} — ${account.nativeCredential ? tr('仅从 clovapi 取消复用关联，不会删除你本机原生 CLI 凭据。', 'Only unlinks from clovapi; your native CLI credentials stay intact.') : tr('将移除此账号的本地凭据与路由配置。', 'Local credentials and routes for this account will be removed.')}`, action: () => mutate(current => removeAccount(current, account)) })}><Trash2 size={14} /></IconButton>
+                        <IconButton label={tr('移除账号', 'Remove account')} onClick={() => void chooseRemoval(tr('移除订阅账号？', 'Remove subscription account?'), `${accountTitle} — ${account.nativeCredential ? tr('仅从 clovapi 取消复用关联，不会删除你本机原生 CLI 凭据。', 'Only unlinks from clovapi; your native CLI credentials stay intact.') : tr('将移除此账号的本地凭据与路由配置。', 'Local credentials and routes for this account will be removed.')}`, current => removeAccount(current, account), undefined, account.id)}><Trash2 size={14} /></IconButton>
                       </div>
                     </div>
                   );
@@ -444,6 +490,20 @@ export function Providers() {
                     {loggedIn && <Button variant="ghost" onClick={() => void fetchModels(vendor)}>{tr('同步已有登录', 'Sync existing sign-in')}</Button>}
                   </div>
                 )}
+              </div>
+            )}
+
+            {customAccount && (
+              <div className="accounts-section">
+                <div className="account-row">
+                  <div className="account-info">
+                    <div className="account-title-line">
+                      <strong>{tr('账号 1', 'Account 1')}</strong>
+                      <span className="muted">API Key <code>{maskAPIKey(customAccount.apiKey) || tr('未配置', 'Not set')}</code></span>
+                      <span className="muted account-email">Base URL <code>{customAccount.baseUrl || tr('未配置', 'Not set')}</code></span>
+                    </div>
+                  </div>
+                </div>
               </div>
             )}
 
@@ -479,7 +539,7 @@ export function Providers() {
                         )}
                         <IconButton label={tr('编辑账号', 'Edit account')} onClick={() => setApiAccountEditor({ vendor, account: acc })}><Pencil size={14} /></IconButton>
                         {apiAccounts.length > 1 && (
-                          <IconButton label={tr('移除账号', 'Remove account')} onClick={() => setConfirm({ title: tr('移除 API 账号？', 'Remove API account?'), description: `${vendor.name} · ${accountTitle}`, action: () => mutate(current => removeAPIAccount(current, vendor.name, acc.id)) })}><Trash2 size={14} /></IconButton>
+                          <IconButton label={tr('移除账号', 'Remove account')} onClick={() => void chooseRemoval(tr('移除 API 账号？', 'Remove API account?'), `${vendor.name} · ${accountTitle}`, current => removeAPIAccount(current, vendor.name, acc.id), vendor.name, acc.id)}><Trash2 size={14} /></IconButton>
                         )}
                       </div>
                     </div>
@@ -489,10 +549,10 @@ export function Providers() {
             )}
 
             {shownModels.length > 0 ? (() => {
-              const isExpanded = Boolean(expandedVendors[vendor.name]);
+              const isExpanded = Boolean(expandedVendors[key]);
               const { visibleModels, hiddenCount, hasMore } = sliceProviderModels(shownModels, isExpanded);
               return (
-                <div className={`provider-model-list ${(vendor.kind === 'subscription' || (isNamedAPI && apiAccounts.length > 0)) ? 'with-accounts' : ''}`}>
+                <div className={`provider-model-list ${(vendor.kind === 'subscription' || customAccount || (isNamedAPI && apiAccounts.length > 0)) ? 'with-accounts' : ''}`}>
                   {visibleModels.map(model => {
                     const unifiedId = `${id}/${model.id}`;
                     const displayName = model.label || model.model || model.id;
@@ -531,7 +591,7 @@ export function Providers() {
                           <PlugZap size={13} />
                         </IconButton>
                         {vendor.kind === 'api' && <>
-                          <IconButton label={tr('编辑模型', 'Edit model')} onClick={() => setModelEditor({ vendor, model })}><Pencil size={13} /></IconButton>
+                          {!customAccount && <IconButton label={tr('编辑模型', 'Edit model')} onClick={() => setModelEditor({ vendor, model })}><Pencil size={13} /></IconButton>}
                           <IconButton label={tr('删除模型', 'Delete model')} onClick={() => setConfirm({ title: tr('删除模型？', 'Delete model?'), description: unifiedId, action: () => mutate(current => ({ ...current, profiles: current.profiles.map(item => item.name === vendor.name ? { ...item, models: item.models.filter(entry => entry.id !== model.id) } : item) })) })}><Trash2 size={13} /></IconButton>
                         </>}
                       </div>
@@ -542,7 +602,7 @@ export function Providers() {
                       <button
                         type="button"
                         className="provider-models-toggle-btn"
-                        onClick={() => setExpandedVendors(current => ({ ...current, [vendor.name]: !isExpanded }))}
+                        onClick={() => setExpandedVendors(current => ({ ...current, [key]: !isExpanded }))}
                       >
                         <span>
                           {isExpanded
@@ -590,11 +650,32 @@ export function Providers() {
         onClose={() => setDiscoveryOpen(false)}
       />
     )}
-    {providerEditor && <ProviderEditor key={`${providerEditor.vendor?.name || 'new-provider'}:${providerEditor.category || 'all'}`} vendor={providerEditor.vendor} initialCategory={providerEditor.category} presets={presets} onClose={() => setProviderEditor(null)} onNotify={notify} />}
+    {customEditor && <CustomAPIEditor {...customEditor} onClose={() => setCustomEditor(null)} />}
+    {providerEditor && <ProviderEditor onCustom={() => { setProviderEditor(null); setCustomEditor({}); }} key={`${providerEditor.vendor?.name || 'new-provider'}:${providerEditor.category || 'all'}`} vendor={providerEditor.vendor} initialCategory={providerEditor.category} presets={presets} onClose={() => setProviderEditor(null)} onNotify={notify} />}
     {modelEditor && <ModelEditor key={`${modelEditor.vendor.name}/${modelEditor.model?.id || 'new'}`} {...modelEditor} onClose={() => setModelEditor(null)} />}
     {accountProxyEditor && <AccountProxyEditor key={accountProxyEditor.id} account={accountProxyEditor} onClose={() => setAccountProxyEditor(null)} />}
     {apiAccountEditor && <APIAccountEditor key={`${apiAccountEditor.vendor.name}/${apiAccountEditor.account?.id || 'new'}`} {...apiAccountEditor} onClose={() => setApiAccountEditor(null)} />}
-    {confirm && <Confirm {...confirm} busy={busy.has('delete')} onClose={() => setConfirm(null)} onConfirm={() => void run('delete', confirm.action, tr('已删除', 'Deleted')).then(ok => { if (ok) setConfirm(null); })} />}
+    {localDelete && <Confirm
+      title={localDelete.title}
+      description={localDelete.sources.map(s => s.sourcePath).join(' · ')}
+      confirmLabel={tr('确认', 'Confirm')}
+      busy={busy.has('delete')}
+      onClose={() => setLocalDelete(null)}
+      onConfirm={() => void run('delete', async () => {
+        await mutate(localDelete.change, localDelete.removeFiles ? localDelete.sources.map(s => s.id) : undefined);
+        setLocalDelete(null);
+      }, tr('已删除', 'Deleted'))}
+    >
+      <fieldset className="grid gap-3" disabled={busy.has('delete')}>
+        <legend className="sr-only">{tr('删除范围', 'Removal scope')}</legend>
+        {[false, true].map(removeFiles => <label key={String(removeFiles)} className="flex cursor-pointer items-center gap-2">
+          <input type="radio" name="removal-scope" checked={localDelete.removeFiles === removeFiles}
+            onChange={() => setLocalDelete({ ...localDelete, removeFiles })} />
+          {removeFiles ? tr('从列表和本地文件都删除', 'Remove from list and local files') : tr('从列表中删除', 'Remove from list')}
+        </label>)}
+      </fieldset>
+    </Confirm>}
+    {confirm && <Confirm {...confirm} confirmLabel={tr('确认', 'Confirm')} busy={busy.has('delete')} onClose={() => setConfirm(null)} onConfirm={() => void run('delete', confirm.action, tr('已删除', 'Deleted')).then(ok => { if (ok) setConfirm(null); })} />}
   </>;
 }
 
@@ -612,7 +693,6 @@ function DiscoveryDialog({
   onClose: () => void;
 }) {
   const { tr } = useApp();
-  const unadded = sources.filter(item => !item.alreadyAdded && !item.ignored);
   return (
     <Dialog
       wide
@@ -666,12 +746,6 @@ function DiscoveryDialog({
       )}
       <div className="dialog-actions">
         <Button onClick={onRescan} disabled={busy}><RefreshCw size={14} />{tr('重新扫描', 'Rescan')}</Button>
-        <Button onClick={onClose} disabled={busy}>{tr('关闭', 'Close')}</Button>
-        {unadded.length > 0 && (
-          <Button variant="primary" busy={busy} onClick={() => onImport()}>
-            {tr(`纳管新增 (${unadded.length})`, `Unify new (${unadded.length})`)}
-          </Button>
-        )}
       </div>
     </Dialog>
   );
@@ -727,24 +801,24 @@ function Usage({ value }: { value?: VendorUsageResult }) {
   );
 }
 
-const CUSTOM_MODEL_PRESET_ID = '__custom_model__';
-
 function ProviderEditor({
   vendor,
   initialCategory = 'all',
+  onCustom,
   presets,
   onClose,
   onNotify,
 }: {
   vendor?: Vendor;
-  initialCategory?: PresetCategory | 'all' | 'custom';
+  onCustom: () => void;
+  initialCategory?: PresetCategory | 'all';
   presets: Preset[];
   onClose: () => void;
   onNotify: (msg: string, isErr?: boolean) => void;
 }) {
   const { api, tr, mutate, refresh, run, busy } = useApp();
-  const [category, setCategory] = useState<PresetCategory | 'all' | 'custom'>(initialCategory);
-  const [selectedPreset, setSelectedPreset] = useState<string>(initialCategory === 'custom' ? CUSTOM_MODEL_PRESET_ID : '');
+  const [category, setCategory] = useState<PresetCategory | 'all'>(initialCategory);
+  const [selectedPreset, setSelectedPreset] = useState('');
   const [name, setName] = useState(vendor?.name || '');
   const [baseUrl, setBaseUrl] = useState(vendor?.baseUrl || '');
   const [apiKey, setApiKey] = useState(vendor?.apiKey || '');
@@ -754,15 +828,8 @@ function ProviderEditor({
   const [autoFetch, setAutoFetch] = useState(!vendor);
   const [showKey, setShowKey] = useState(false);
 
-  const [customLabel, setCustomLabel] = useState('');
-  const [customUpstream, setCustomUpstream] = useState('');
-  const [customId, setCustomId] = useState('');
-  const [customIdEdited, setCustomIdEdited] = useState(false);
-
-  const isCustomMode = !vendor && (category === 'custom' || selectedPreset === CUSTOM_MODEL_PRESET_ID);
-
   const visiblePresets = useMemo(
-    () => category === 'all' ? presets : category === 'custom' ? [] : presets.filter(item => item.category === category),
+    () => category === 'all' ? presets : presets.filter(item => item.category === category),
     [presets, category],
   );
   const selectedPresetDef = useMemo(
@@ -778,48 +845,12 @@ function ProviderEditor({
     setStarterModel(preset.defaultModel || '');
   };
 
-  const selectCategory = (next: PresetCategory | 'all' | 'custom') => {
-    setCategory(next);
-    if (next === 'custom') {
-      setSelectedPreset(CUSTOM_MODEL_PRESET_ID);
-    } else if (selectedPreset === CUSTOM_MODEL_PRESET_ID) {
-      setSelectedPreset('');
-    }
-  };
-
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const ok = await run('save-provider', async () => {
       const url = new URL(baseUrl.trim());
       if (!['http:', 'https:'].includes(url.protocol)) {
         throw new Error(tr('请输入 HTTP 或 HTTPS 地址', 'Use an HTTP or HTTPS URL'));
-      }
-
-      if (isCustomMode) {
-        await mutate(current => {
-          const ensured = current.profiles.some(item => item.name === 'Custom API')
-            ? current
-            : upsertVendor(current, {
-                name: 'Custom API',
-                kind: 'api',
-                localProvider: '',
-                subscriptionProviderId: '',
-                modelAdapter: 'manual',
-                baseUrl: '',
-                apiKey: '',
-                models: [],
-              });
-          return saveModel(ensured, 'Custom API', {
-            id: customId.trim(),
-            label: customLabel.trim(),
-            model: customUpstream.trim(),
-            apiStyle,
-            baseUrl: baseUrl.trim(),
-            apiKey: apiKey.trim(),
-          });
-        });
-        onNotify(tr('自定义模型已保存', 'Custom model saved'));
-        return;
       }
 
       const trimmedName = name.trim();
@@ -875,12 +906,8 @@ function ProviderEditor({
     wide
     title={vendor
       ? tr('编辑 API 供应商', 'Edit API provider')
-      : isCustomMode
-        ? tr('添加自定义模型', 'Add custom model')
-        : tr('添加 API 供应商', 'Add API provider')}
-    description={isCustomMode
-      ? tr('配置单条自定义模型的独立端点与密钥，客户端通过统一网关调用。', 'Configure an independent endpoint and key for one custom model.')
-      : tr('选择常见预设或填写任意 OpenAI / Anthropic / Gemini 兼容端点，粘贴 Key 后自动聚合模型。', 'Pick a preset or enter any OpenAI / Anthropic / Gemini compatible endpoint.')}
+      : tr('添加 API 供应商', 'Add API provider')}
+    description={tr('选择常见预设或填写任意 OpenAI / Anthropic / Gemini 兼容端点，粘贴 Key 后自动聚合模型。', 'Pick a preset or enter any OpenAI / Anthropic / Gemini compatible endpoint.')}
     onClose={onClose}
   >
     <form onSubmit={submit}>
@@ -894,9 +921,9 @@ function ProviderEditor({
                 ['official', tr('官方 API', 'Official API')],
                 ['coding-plan', 'Coding Plan'],
                 ['aggregator', tr('聚合平台', 'Aggregator')],
-                ['custom', tr('自定义模型', 'Custom model')],
+                ['custom', tr('自定义 API', 'Custom API')],
               ] as const).map(([key, label]) => (
-                <button key={key} type="button" className={category === key ? 'selected' : ''} onClick={() => selectCategory(key)}>
+                <button key={key} type="button" className={category === key ? 'selected' : ''} onClick={() => key === 'custom' ? onCustom() : setCategory(key)}>
                   {label}
                 </button>
               ))}
@@ -914,150 +941,88 @@ function ProviderEditor({
                 <span>{preset.name}</span>
               </button>
             ))}
-            {(category === 'all' || category === 'custom') && (
+            {category === 'all' && (
               <button
                 type="button"
-                className={`preset-chip ${selectedPreset === CUSTOM_MODEL_PRESET_ID ? 'selected' : ''}`}
-                onClick={() => setSelectedPreset(CUSTOM_MODEL_PRESET_ID)}
+                className="preset-chip"
+                onClick={onCustom}
               >
                 <ProviderIcon id="custom" small />
-                <span>{tr('自定义模型', 'Custom model')}</span>
+                <span>{tr('自定义 API', 'Custom API')}</span>
               </button>
             )}
           </div>
-          {selectedPresetDef?.note && !isCustomMode && <p className="preset-note muted">{selectedPresetDef.note}</p>}
+          {selectedPreset === 'gemini' && <p className="preset-note muted">{tr('个人账号请使用 Google AI Studio 的 API Key，API 单独计费。', 'For personal accounts, use a Google AI Studio API key. API billing is separate.')} <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">Google AI Studio ↗</a></p>}
+          {selectedPreset === 'xai' && <p className="preset-note muted">{tr('请使用 xAI API Key。', 'Use an xAI API key.')} <a href="https://console.x.ai/" target="_blank" rel="noreferrer">xAI Console ↗</a></p>}
+          {selectedPresetDef?.note && <p className="preset-note muted">{selectedPresetDef.note}</p>}
         </div>
       )}
-      {isCustomMode ? (
-        <>
-          <div className="form-grid">
-            <label className="field">
-              {tr('显示名称', 'Display name')}
-              <Input required autoFocus value={customLabel} onChange={event => setCustomLabel(event.target.value)} placeholder="DeepSeek Chat" />
-            </label>
-            <label className="field">
-              {tr('上游模型', 'Upstream model')}
-              <Input
-                required
-                value={customUpstream}
-                onChange={event => {
-                  setCustomUpstream(event.target.value);
-                  if (!customIdEdited) setCustomId(modelSlug(event.target.value));
-                }}
-                placeholder="deepseek-chat"
-              />
-            </label>
-          </div>
-          <div className="form-grid" style={{ marginTop: 15 }}>
-            <label className="field">
-              {tr('模型 ID', 'Model ID')}
-              <Input required value={customId} onChange={event => { setCustomIdEdited(true); setCustomId(event.target.value); }} placeholder="deepseek-chat" />
-              <small>{tr('统一调用时使用 custom/模型ID 或裸模型名。', 'Invoke via custom/model or bare model ID.')}</small>
-            </label>
-            <label className="field">
-              {tr('API 格式', 'API format')}
-              <Select value={apiStyle} onValueChange={setApiStyle}>
-                <SelectTrigger className="field-select" aria-label={tr('API 格式', 'API format')}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent position="popper" align="start">
-                  <SelectItem value="chat">OpenAI Chat Completions</SelectItem>
-                  <SelectItem value="responses">OpenAI Responses</SelectItem>
-                  <SelectItem value="message">Anthropic Messages</SelectItem>
-                  <SelectItem value="gemini">Google Gemini</SelectItem>
-                </SelectContent>
-              </Select>
-            </label>
-          </div>
-          <label className="field">
-            Base URL
-            <Input required type="url" value={baseUrl} onChange={event => setBaseUrl(event.target.value)} placeholder="https://api.example.com/v1" />
-          </label>
-          <label className="field">
-            API Key
-            <div className="password-input">
-              <Input required type={showKey ? 'text' : 'password'} autoComplete="off" value={apiKey} onChange={event => setApiKey(event.target.value)} placeholder="sk-…" />
-              <IconButton label={showKey ? tr('隐藏密钥', 'Hide API key') : tr('显示密钥', 'Show API key')} onClick={() => setShowKey(!showKey)}>{showKey ? <EyeOff size={16} /> : <Eye size={16} />}</IconButton>
-            </div>
-          </label>
-          <div className="dialog-actions">
-            <Button onClick={onClose} disabled={busy.has('save-provider')}>{tr('取消', 'Cancel')}</Button>
-            <Button type="submit" variant="primary" busy={busy.has('save-provider')}>
-              {tr('保存模型', 'Save model')}
-            </Button>
-          </div>
-        </>
-      ) : (
-        <>
-          <div className="form-grid">
-            <label className="field">
-              {tr('供应商名称', 'Provider name')}
-              <Input required autoFocus value={name} onChange={event => setName(event.target.value)} placeholder="DeepSeek" />
-            </label>
-            <label className="field">
-              {tr('默认 API 格式', 'Default API format')}
-              <Select value={apiStyle} onValueChange={setApiStyle}>
-                <SelectTrigger className="field-select" aria-label={tr('默认 API 格式', 'Default API format')}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent position="popper" align="start">
-                  <SelectItem value="chat">OpenAI Chat Completions</SelectItem>
-                  <SelectItem value="responses">OpenAI Responses</SelectItem>
-                  <SelectItem value="message">Anthropic Messages</SelectItem>
-                  <SelectItem value="gemini">Google Gemini</SelectItem>
-                </SelectContent>
-              </Select>
-            </label>
-          </div>
-          <label className="field">
-            Base URL
-            <Input required type="url" value={baseUrl} onChange={event => setBaseUrl(event.target.value)} placeholder="https://api.deepseek.com/v1" />
-          </label>
-          <label className="field">
-            API Key
-            <div className="password-input">
-              <Input required={!vendor} type={showKey ? 'text' : 'password'} autoComplete="off" value={apiKey} onChange={event => setApiKey(event.target.value)} placeholder="sk-…" />
-              <IconButton label={showKey ? tr('隐藏密钥', 'Hide API key') : tr('显示密钥', 'Show API key')} onClick={() => setShowKey(!showKey)}>{showKey ? <EyeOff size={16} /> : <Eye size={16} />}</IconButton>
-            </div>
-          </label>
-          <label className="field">
-            {tr('出站代理（可选）', 'Outbound proxy (optional)')}
-            <Input value={outboundProxy} onChange={event => setOutboundProxy(event.target.value)} placeholder={tr('留空继承全局；支持 http:// / socks5:// 或 direct', 'Empty inherits global; supports http://, socks5:// or direct')} />
-          </label>
-          {!vendor && (
-            <label className="field">
-              {tr('保底模型（可选）', 'Fallback model (optional)')}
-              <Input value={starterModel} onChange={event => setStarterModel(event.target.value)} placeholder="deepseek-chat" />
-              <small>{tr('开启自动拉取后会同步全部可用模型；若上游不支持 /models，将保留此保底模型。', 'Auto-fetch syncs the full model list; if upstream has no /models endpoint, this fallback model is kept.')}</small>
-            </label>
-          )}
-          <label className="checkbox-field">
-            <input type="checkbox" checked={autoFetch} onChange={event => setAutoFetch(event.target.checked)} />
-            <span>{tr('保存后自动从上游拉取可用模型列表', 'Automatically fetch models after saving')}</span>
-          </label>
-          <div className="dialog-actions">
-            <Button onClick={onClose} disabled={busy.has('save-provider')}>{tr('取消', 'Cancel')}</Button>
-            <Button type="submit" variant="primary" busy={busy.has('save-provider')}>
-              {autoFetch ? tr('保存并同步模型', 'Save & sync models') : tr('保存供应商', 'Save provider')}
-            </Button>
-          </div>
-        </>
+      <div className="form-grid">
+        <label className="field">
+          {tr('供应商名称', 'Provider name')}
+          <Input required autoFocus value={name} onChange={event => setName(event.target.value)} placeholder="DeepSeek" />
+        </label>
+        <label className="field">
+          {tr('默认 API 格式', 'Default API format')}
+          <Select value={apiStyle} onValueChange={setApiStyle}>
+            <SelectTrigger className="field-select" aria-label={tr('默认 API 格式', 'Default API format')}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent position="popper" align="start">
+              <SelectItem value="chat">OpenAI Chat Completions</SelectItem>
+              <SelectItem value="responses">OpenAI Responses</SelectItem>
+              <SelectItem value="message">Anthropic Messages</SelectItem>
+              <SelectItem value="gemini">Google Gemini</SelectItem>
+            </SelectContent>
+          </Select>
+        </label>
+      </div>
+      <label className="field">
+        Base URL
+        <Input required type="url" value={baseUrl} onChange={event => setBaseUrl(event.target.value)} placeholder="https://api.deepseek.com/v1" />
+      </label>
+      <label className="field">
+        API Key
+        <div className="password-input">
+          <Input required={!vendor} type={showKey ? 'text' : 'password'} autoComplete="off" value={apiKey} onChange={event => setApiKey(event.target.value)} placeholder="sk-…" />
+          <IconButton label={showKey ? tr('隐藏密钥', 'Hide API key') : tr('显示密钥', 'Show API key')} onClick={() => setShowKey(!showKey)}>{showKey ? <EyeOff size={16} /> : <Eye size={16} />}</IconButton>
+        </div>
+      </label>
+      <label className="field">
+        {tr('出站代理（可选）', 'Outbound proxy (optional)')}
+        <Input value={outboundProxy} onChange={event => setOutboundProxy(event.target.value)} placeholder={tr('留空继承全局；支持 http:// / socks5:// 或 direct', 'Empty inherits global; supports http://, socks5:// or direct')} />
+      </label>
+      {!vendor && (
+        <label className="field">
+          {tr('保底模型（可选）', 'Fallback model (optional)')}
+          <Input value={starterModel} onChange={event => setStarterModel(event.target.value)} placeholder="deepseek-chat" />
+          <small>{tr('开启自动拉取后会同步全部可用模型；若上游不支持 /models，将保留此保底模型。', 'Auto-fetch syncs the full model list; if upstream has no /models endpoint, this fallback model is kept.')}</small>
+        </label>
       )}
+      <label className="checkbox-field">
+        <input type="checkbox" checked={autoFetch} onChange={event => setAutoFetch(event.target.checked)} />
+        <span>{tr('保存后自动从上游拉取可用模型列表', 'Automatically fetch models after saving')}</span>
+      </label>
+      <div className="dialog-actions">
+        <Button onClick={onClose} disabled={busy.has('save-provider')}>{tr('取消', 'Cancel')}</Button>
+        <Button type="submit" variant="primary" busy={busy.has('save-provider')}>
+          {autoFetch ? tr('保存并同步模型', 'Save & sync models') : tr('保存供应商', 'Save provider')}
+        </Button>
+      </div>
     </form>
   </Dialog>;
 }
 
-function ModelEditor({ vendor, model, onClose }: { vendor: Vendor; model?: VendorModel; onClose: () => void }) {
+function ModelEditor({ vendor, model, customAccount, onClose }: { vendor: Vendor; model?: VendorModel; customAccount?: CustomAccount; onClose: () => void }) {
   const { tr, mutate, run, busy } = useApp();
   const [label, setLabel] = useState(model?.label || '');
   const [upstream, setUpstream] = useState(model?.model || '');
   const [id, setId] = useState(model?.id || '');
   const [idEdited, setIdEdited] = useState(Boolean(model));
   const [style, setStyle] = useState(model?.apiStyle || vendor.apiStyle || 'chat');
-  const [baseUrl, setBaseUrl] = useState(model?.baseUrl || vendor.baseUrl || '');
-  const [apiKey, setApiKey] = useState(model?.apiKey || vendor.apiKey || '');
+  const [baseUrl, setBaseUrl] = useState(model?.baseUrl || customAccount?.baseUrl || vendor.baseUrl || '');
+  const [apiKey, setApiKey] = useState(model?.apiKey || customAccount?.apiKey || vendor.apiKey || '');
   const [showKey, setShowKey] = useState(false);
-  const needsModelEndpoint = vendor.name === 'Custom API';
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const ok = await run('save-model', async () => {
@@ -1092,8 +1057,10 @@ function ModelEditor({ vendor, model, onClose }: { vendor: Vendor; model?: Vendo
         </SelectContent>
       </Select>
     </label>
-    <label className="field">Base URL{!needsModelEndpoint && <span className="muted"> ({tr('留空则继承供应商', 'Optional, inherits provider')})</span>}<Input required={needsModelEndpoint} type="url" value={baseUrl} onChange={event => setBaseUrl(event.target.value)} placeholder={vendor.baseUrl || 'https://api.example.com/v1'} /></label>
-    <label className="field">API Key{!needsModelEndpoint && <span className="muted"> ({tr('留空则继承供应商', 'Optional, inherits provider')})</span>}<div className="password-input"><Input required={needsModelEndpoint && !vendor.apiKey} type={showKey ? 'text' : 'password'} autoComplete="off" value={apiKey} onChange={event => setApiKey(event.target.value)} placeholder="sk-…" /><IconButton label={showKey ? tr('隐藏密钥', 'Hide API key') : tr('显示密钥', 'Show API key')} onClick={() => setShowKey(!showKey)}>{showKey ? <EyeOff size={16} /> : <Eye size={16} />}</IconButton></div></label>
+    {!customAccount && <>
+    <label className="field">Base URL<span className="muted"> ({tr('留空则继承供应商', 'Optional, inherits provider')})</span><Input type="url" value={baseUrl} onChange={event => setBaseUrl(event.target.value)} placeholder={vendor.baseUrl || 'https://api.example.com/v1'} /></label>
+    <label className="field">API Key<span className="muted"> ({tr('留空则继承供应商', 'Optional, inherits provider')})</span><div className="password-input"><Input type={showKey ? 'text' : 'password'} autoComplete="off" value={apiKey} onChange={event => setApiKey(event.target.value)} placeholder="sk-…" /><IconButton label={showKey ? tr('隐藏密钥', 'Hide API key') : tr('显示密钥', 'Show API key')} onClick={() => setShowKey(!showKey)}>{showKey ? <EyeOff size={16} /> : <Eye size={16} />}</IconButton></div></label>
+    </>}
     <div className="dialog-actions"><Button onClick={onClose} disabled={busy.has('save-model')}>{tr('取消', 'Cancel')}</Button><Button type="submit" variant="primary" busy={busy.has('save-model')}>{tr('保存模型', 'Save model')}</Button></div>
   </form></Dialog>;
 }

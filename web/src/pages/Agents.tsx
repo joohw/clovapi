@@ -1,13 +1,17 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { checked, useApp } from '../context';
-import { partitionAgents } from '../domain';
+import { agentStatusKind, partitionAgents } from '../domain';
 import type { AgentStatus } from '../types';
 import { IconButton, PageHeading, ProviderIcon } from '../components/common';
 
 const preferredGroupKey = 'clovapi-agent-preferred-groups';
 const AUTO_GROUP_SENTINEL = '__auto__';
+
+function AgentIcon({ id, grayscale }: { id: string; grayscale?: boolean }) {
+  return <ProviderIcon id={id === 'claude-code' ? 'claude' : id} grayscale={grayscale} />;
+}
 
 function loadPreferredGroups(): Record<string, string> {
   try {
@@ -19,7 +23,31 @@ function loadPreferredGroups(): Record<string, string> {
 
 export function Agents() {
   const { config, api, busy, run, refresh, tr } = useApp();
-  const [agents, setAgents] = useState<AgentStatus[]>([]);
+  const [agents, updateAgents] = useState<AgentStatus[]>([]);
+  const panel = useRef<HTMLElement>(null);
+  const previousTops = useRef(new Map<Element, number>());
+  const setAgents = useCallback((next: AgentStatus[]) => {
+    const tops = previousTops.current;
+    tops.clear();
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      panel.current?.querySelectorAll('.agent-row').forEach(row => {
+        tops.set(row, row.getBoundingClientRect().top);
+      });
+    }
+    updateAgents(next);
+  }, []);
+
+  useLayoutEffect(() => {
+    const moves = Array.from(previousTops.current, ([row, top]) => ({
+      row, delta: top - row.getBoundingClientRect().top,
+    }));
+    previousTops.current.clear();
+    const animations = moves.filter(({ row, delta }) => row.isConnected && delta).map(({ row, delta }) =>
+      row.animate([{ transform: `translateY(${delta}px)` }, { transform: 'translateY(0)' }],
+        { duration: 300, easing: 'cubic-bezier(.2,.8,.2,1)' }),
+    );
+    return () => animations.forEach(animation => animation.cancel());
+  }, [agents]);
   const [preferredGroups, setPreferredGroups] = useState<Record<string, string>>(loadPreferredGroups);
 
   const enabledGroups = useMemo(
@@ -27,9 +55,12 @@ export function Agents() {
     [config.routingGroups],
   );
 
-  const loadAgents = useCallback(async () => {
+  const requestId = useRef(0);
+  const loadAgents = useCallback(async (refreshPath = false) => {
+    const id = ++requestId.current;
     try {
-      const res = checked(await api.agentsList());
+      const res = checked(await api.agentsList(refreshPath));
+      if (id !== requestId.current) return;
       const list = res.agents || [];
       setAgents(list);
       setPreferredGroups(current => {
@@ -49,7 +80,7 @@ export function Agents() {
     } catch {
       /* ignore */
     }
-  }, [api]);
+  }, [api, setAgents]);
 
   useEffect(() => {
     void loadAgents();
@@ -84,12 +115,19 @@ export function Agents() {
     }
   };
 
-  const { installed: installedAgents, uninstalled: uninstalledAgents } = useMemo(
+  const { rows, iconsOnly } = useMemo(
     () => partitionAgents(agents),
     [agents],
   );
 
   const renderAgentRow = (agent: AgentStatus) => {
+    const launch = () => void run(`launch:${agent.id}`, async () => {
+      checked(await api.agentsLaunch(agent.id));
+    });
+    const hint = agent.launchKind === 'terminal'
+      ? tr(`双击在终端启动 ${agent.name}`, `Double-click to launch ${agent.name} in a terminal`)
+      : tr(`双击打开 ${agent.name}`, `Double-click to open ${agent.name}`);
+    const status = agentStatusKind(agent);
     const savedPref = preferredGroups[agent.id];
     const prefExists = Boolean(savedPref && enabledGroups.some(g => g.id === savedPref));
     const selectedGroup = (agent.groupId && enabledGroups.some(g => g.id === agent.groupId) ? agent.groupId : '')
@@ -102,16 +140,23 @@ export function Agents() {
     return (
       <div className="agent-row" key={agent.id}>
         <div className="agent-identity">
-          <ProviderIcon id={agent.id} />
+          {agent.launchKind ? (
+            <button type="button" className="agent-launch" title={hint} aria-label={hint}
+              disabled={busy.has(`launch:${agent.id}`)}
+              onDoubleClick={launch} onClick={event => { if (event.detail === 0) launch(); }}>
+              <AgentIcon id={agent.id} grayscale={false} />
+            </button>
+          ) : <AgentIcon id={agent.id} grayscale={!agent.installed} />}
           <div className="agent-meta">
             <div className="agent-title-line">
               <strong>{agent.name}</strong>
             </div>
             <div className="agent-status-line">
-              <span className={`status-dot ${agent.connected ? 'running' : ''}`} />
+              <span className={`status-dot ${agent.installed && agent.connected ? 'running' : ''}`} />
               <span className="muted">
-                {agent.connected
-                  ? tr(
+                {status === 'connected-missing' ? tr('已接入 · 未检测到程序', 'Connected · App not detected')
+                  : status === 'config-only' ? tr('仅发现配置', 'Config only')
+                  : status === 'connected' ? tr(
                       `已接入 · ${groupObj ? groupObj.name : `group/${agent.groupId || selectedGroup}`}`,
                       `Connected · group/${agent.groupId || selectedGroup}`,
                     )
@@ -163,25 +208,25 @@ export function Agents() {
       title="Agent"
       description={tr('开启即自动创建路由组并把 Agent 临时配置指向它；关闭即恢复原配置并移除该路由组。', 'Toggle on to create a routing group and bind the agent; toggle off to restore defaults and remove it.')}
     >
-      <IconButton label={tr('刷新检测', 'Refresh')} onClick={() => void loadAgents()}>
+      <IconButton label={tr('刷新检测', 'Refresh')} onClick={() => void loadAgents(true)}>
         <RefreshCw size={15} />
       </IconButton>
     </PageHeading>
 
-    <section className="panel agents-panel">
-      {installedAgents.map(renderAgentRow)}
+    <section ref={panel} className="panel agents-panel">
+      {rows.map(renderAgentRow)}
 
-      {uninstalledAgents.length > 0 && (
+      {iconsOnly.length > 0 && (
         <div className="agents-uninstalled">
           <div className="agents-uninstalled-icons">
-            {uninstalledAgents.map(agent => (
+            {iconsOnly.map(agent => (
               <span
                 className="agent-uninstalled-item"
                 key={agent.id}
                 title={agent.name}
                 aria-label={`${agent.name} · ${tr('未安装', 'Not installed')}`}
               >
-                <ProviderIcon id={agent.id} grayscale />
+                <AgentIcon id={agent.id} grayscale />
               </span>
             ))}
           </div>

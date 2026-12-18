@@ -26,6 +26,7 @@ type ProxySnapshot struct {
 
 type Options struct {
 	ManageURL      string
+	Changes        <-chan struct{}
 	QueryProxy     func() ProxySnapshot
 	OnStartProxy   func() error
 	OnStopProxy    func() error
@@ -66,7 +67,9 @@ func Run(ctx context.Context, opts Options) error {
 	var quitOnce sync.Once
 	triggerQuit := func() {
 		quitOnce.Do(func() {
-			t.Remove()
+			if opts.Changes == nil {
+				t.Remove()
+			}
 			if opts.OnQuit != nil {
 				opts.OnQuit()
 			}
@@ -74,6 +77,19 @@ func Run(ctx context.Context, opts Options) error {
 	}
 
 	var rebuildMenu func()
+	proxyAction := func(action func() error) func() {
+		return func() {
+			if action == nil {
+				return
+			}
+			go func() {
+				_ = action()
+				if opts.Changes == nil {
+					rebuildMenu()
+				}
+			}()
+		}
+	}
 	rebuildMenu = func() {
 		mu.Lock()
 		defer mu.Unlock()
@@ -81,6 +97,14 @@ func Run(ctx context.Context, opts Options) error {
 		snap := ProxySnapshot{}
 		if opts.QueryProxy != nil {
 			snap = opts.QueryProxy()
+		}
+
+		if opts.Changes != nil {
+			if !snap.Running {
+				t.Hide()
+				return
+			}
+			t.Show()
 		}
 
 		statusLabel := "代理状态：已停止"
@@ -104,31 +128,10 @@ func Run(ctx context.Context, opts Options) error {
 			OpenBrowser(opts.ManageURL)
 		})
 		if snap.Running {
-			menu.Add("重启代理", func() {
-				if opts.OnRestartProxy != nil {
-					go func() {
-						_ = opts.OnRestartProxy()
-						rebuildMenu()
-					}()
-				}
-			})
-			menu.Add("停止代理", func() {
-				if opts.OnStopProxy != nil {
-					go func() {
-						_ = opts.OnStopProxy()
-						rebuildMenu()
-					}()
-				}
-			})
+			menu.Add("重启代理", proxyAction(opts.OnRestartProxy))
+			menu.Add("停止代理", proxyAction(opts.OnStopProxy))
 		} else {
-			menu.Add("启动代理", func() {
-				if opts.OnStartProxy != nil {
-					go func() {
-						_ = opts.OnStartProxy()
-						rebuildMenu()
-					}()
-				}
-			})
+			menu.Add("启动代理", proxyAction(opts.OnStartProxy))
 		}
 		menu.AddSeparator()
 		menu.Add("退出 clovapi", triggerQuit)
@@ -143,6 +146,9 @@ func Run(ctx context.Context, opts Options) error {
 	})
 
 	rebuildMenu()
+	if opts.Changes != nil {
+		return runDesktopLoop(ctx, t, opts.Changes, rebuildMenu)
+	}
 	t.Show()
 
 	go func() {

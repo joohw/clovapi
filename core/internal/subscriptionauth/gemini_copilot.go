@@ -41,11 +41,16 @@ func resolveGeminiOAuthClient() (clientID, clientSecret string, err error) {
 
 func discoverLocalGeminiCLIClient() (string, string) {
 	var candidates []string
+	var bundles []string
 	if binPath, err := exec.LookPath("gemini"); err == nil {
 		if resolved, err := filepath.EvalSymlinks(binPath); err == nil {
 			binPath = resolved
 		}
 		dir := filepath.Dir(binPath)
+		bundles = append(bundles, filepath.Join(dir, "node_modules", "@google", "gemini-cli", "bundle"))
+		if filepath.Base(dir) == "bundle" {
+			bundles = append(bundles, dir)
+		}
 		candidates = append(candidates,
 			filepath.Join(dir, "node_modules", "@google", "gemini-cli-core", "dist", "src", "code_assist", "oauth2.js"),
 			filepath.Join(dir, "..", "node_modules", "@google", "gemini-cli-core", "dist", "src", "code_assist", "oauth2.js"),
@@ -53,13 +58,19 @@ func discoverLocalGeminiCLIClient() (string, string) {
 		)
 	}
 	if appData := strings.TrimSpace(os.Getenv("APPDATA")); appData != "" {
+		bundles = append(bundles, filepath.Join(appData, "npm", "node_modules", "@google", "gemini-cli", "bundle"))
 		candidates = append(candidates,
 			filepath.Join(appData, "npm", "node_modules", "@google", "gemini-cli", "node_modules", "@google", "gemini-cli-core", "dist", "src", "code_assist", "oauth2.js"),
 			filepath.Join(appData, "npm", "node_modules", "@google", "gemini-cli-core", "dist", "src", "code_assist", "oauth2.js"),
 		)
 	}
-	idRe := regexp.MustCompile(`OAUTH_CLIENT_ID\s*=\s*['"]([^'"]+)['"]`)
-	secRe := regexp.MustCompile(`OAUTH_CLIENT_SECRET\s*=\s*['"]([^'"]+)['"]`)
+	for _, dir := range bundles {
+		files, _ := filepath.Glob(filepath.Join(dir, "chunk-*.js"))
+		candidates = append(candidates, files...)
+		candidates = append(candidates, filepath.Join(dir, "gemini.js"))
+	}
+	idRe := regexp.MustCompile(`\bOAUTH_CLIENT_ID\s*=\s*['"]([^'"]+)['"]`)
+	secRe := regexp.MustCompile(`\bOAUTH_CLIENT_SECRET\s*=\s*['"]([^'"]+)['"]`)
 	for _, p := range candidates {
 		data, err := os.ReadFile(p)
 		if err != nil {

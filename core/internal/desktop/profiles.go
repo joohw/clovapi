@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/clovapi/switcher/internal/apistyle"
@@ -120,6 +121,7 @@ type LoadResult struct {
 }
 
 type SaveInput struct {
+	DeleteLocalSources   []string                `json:"deleteLocalSources,omitempty"`
 	Profiles             []UIVendor              `json:"profiles"`
 	Proxy                *UIProxyConfig          `json:"proxy"`
 	SubscriptionAccounts []UISubscriptionAccount `json:"subscriptionAccounts,omitempty"`
@@ -485,6 +487,23 @@ func SaveProfiles(input SaveInput) SaveResult {
 		if err != nil {
 			return false, err
 		}
+		var localSources []discovery.Source
+		if len(input.DeleteLocalSources) > 0 {
+			scanned := discovery.Scan(current, discovery.Options{DisableLocalHTTP: true})
+			for _, id := range input.DeleteLocalSources {
+				found := false
+				for _, s := range scanned {
+					if s.ID == id && s.ManagedAccount != "" {
+						localSources = append(localSources, s)
+						found = true
+						break
+					}
+				}
+				if !found {
+					return false, fmt.Errorf("local configuration changed; reopen the delete dialog")
+				}
+			}
+		}
 		preserved := make([]profile.Profile, 0)
 		for _, p := range current.List {
 			name := strings.TrimSpace(p.Name)
@@ -557,6 +576,16 @@ func SaveProfiles(input SaveInput) SaveResult {
 		after, err := json.Marshal(current)
 		if err != nil {
 			return false, err
+		}
+		for _, s := range localSources {
+			if !slices.Contains(current.IgnoredDiscoveryIDs, s.ID) {
+				return false, fmt.Errorf("local configuration is still in use")
+			}
+		}
+		for _, s := range localSources {
+			if err := s.RemoveLocalEntry(); err != nil {
+				return false, err
+			}
 		}
 		return string(before) != string(after), nil
 	})

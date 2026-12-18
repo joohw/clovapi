@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -122,5 +123,39 @@ func TestUnknownAPIAndInvalidLoginAreRejected(t *testing.T) {
 		if w := adminRequest(h, tc.path, tc.body); w.Code != 400 {
 			t.Fatalf("%s accepted: %s", tc.path, w.Body.String())
 		}
+	}
+}
+
+func TestPreviewCustomModelsReadsDraftWithoutSaving(t *testing.T) {
+	config.SetDirOverride(t.TempDir())
+	defer config.SetDirOverride("")
+	path, err := config.ProfilesPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.Header.Get("Authorization") != "Bearer draft-key" {
+			t.Error("missing draft credentials")
+		}
+		switch r.URL.RequestURI() {
+		case "/v1/models":
+			http.NotFound(w, r)
+		case "/models":
+			w.Write([]byte(`{"data":[{"id":"upstream","display_name":"Friendly"}],"has_more":true,"last_id":"upstream"}`))
+		case "/models?after_id=upstream":
+			w.Write([]byte(`{"data":[{"id":"upstream"},{"id":"new"}]}`))
+		default:
+			http.Error(w, "unexpected request", 400)
+		}
+	}))
+	defer upstream.Close()
+	payload := `{"baseUrl":"` + upstream.URL + `","apiKey":"draft-key","apiStyle":"chat"}`
+	resp := adminRequest(testServer().Handler(), "profiles/preview-models", payload)
+	var result desktop.ListModelsResult
+	if err := json.Unmarshal(resp.Body.Bytes(), &result); err != nil || !result.OK || len(result.Models) != 2 || result.Models[0].Label != "Friendly" || result.Models[1].Model != "new" || strings.Contains(resp.Body.String(), "draft-key") {
+		t.Fatal(resp.Body.String())
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("preview wrote a profile")
 	}
 }

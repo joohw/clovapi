@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeConfiguration, saveModel, reorderAccounts, removeAccount, parseProxyAddress, proxyAddresses, providerSlug, providerId, upsertVendor, removeVendor, saveRoutingGroup, reorderGroupMember, pickGroupMember, removeRoutingGroup, partitionAgents, sliceProviderModels, effectiveAPIAccounts, upsertAPIAccount, reorderAPIAccounts, removeAPIAccount, matchVendorPreset, maskAPIKey } from '../src/domain.ts';
+import { agentStatusKind, normalizeConfiguration, saveModel, reorderAccounts, removeAccount, parseProxyAddress, proxyAddresses, providerSlug, providerId, upsertVendor, removeVendor, saveRoutingGroup, reorderGroupMember, pickGroupMember, removeRoutingGroup, partitionAgents, sliceProviderModels, effectiveAPIAccounts, upsertAPIAccount, reorderAPIAccounts, removeAPIAccount, matchVendorPreset, customModelOptions, groupCustomModels, editCustomGroup, removeCustomGroup, maskAPIKey } from '../src/domain.ts';
 
 const model = { id: 'stable', label: 'Model', model: 'upstream', apiStyle: 'chat', apiKey: 'preserved-key', baseUrl: 'https://example.com/v1' };
 function configuration() {
@@ -123,7 +123,7 @@ test('routing group CRUD, member reordering, and manual pick work cleanly', () =
   assert.equal(cfg.routingGroups.length, 0);
 });
 
-test('partitionAgents places installed agents first and keeps all uninstalled agents uncollapsed', () => {
+test('partitionAgents shows installed, configured or connected agents as rows', () => {
   const mk = (id, installed, connected = false) => ({
     id,
     name: id,
@@ -147,9 +147,13 @@ test('partitionAgents places installed agents first and keeps all uninstalled ag
     mk('u8', false),
   ];
 
+  list.unshift({ ...mk('config-only', false), hasConfig: true });
+  list.push(mk('active', true, true));
   const partitioned = partitionAgents(list);
-  assert.deepEqual(partitioned.installed.map(a => a.id), ['i1', 'i2', 'i3']);
-  assert.deepEqual(partitioned.uninstalled.map(a => a.id), ['u1', 'u2', 'u3', 'u4', 'u5', 'u6', 'u7', 'u8']);
+  assert.deepEqual(partitioned.rows.map(a => a.id), ['i3', 'active', 'i1', 'i2', 'config-only']);
+  list[0].connected = true;
+  assert.equal(partitionAgents(list).rows[0].id, 'config-only');
+  assert.deepEqual(partitioned.iconsOnly.map(a => a.id), ['u1', 'u2', 'u3', 'u4', 'u5', 'u6', 'u7', 'u8']);
 });
 
 test('sliceProviderModels caps visible models at 12 until expanded', () => {
@@ -223,3 +227,60 @@ test('API vendor supports multiple accounts, priority reordering, preset baseUrl
   assert.equal(cfg.routeBackends.length, 1);
 });
 
+
+
+test('custom models share a group only when both effective endpoint and full key match', () => {
+  const groups = groupCustomModels({
+    baseUrl: 'https://example.com/v1', apiKey: 'same-A-tail',
+    models: [
+      { id: 'one' },
+      { id: 'two', baseUrl: 'https://example.com/v1/', apiKey: 'same-A-tail' },
+      { id: 'three', apiKey: 'same-B-tail' },
+      { id: 'four', baseUrl: 'https://example.com/v2' },
+    ],
+  });
+  assert.deepEqual(groups.map(group => group.models.map(model => model.id)), [['one', 'two'], ['three'], ['four']]);
+});
+
+test('custom group removal preserves other keys and refuses stale selections', () => {
+  const vendor = { name: 'Custom API', kind: 'api', baseUrl: 'https://example.com', apiKey: 'a',
+    models: [{ id: 'one' }, { id: 'two' }, { id: 'three', apiKey: 'b' }] };
+  const config = { profiles: [vendor], routeBackends: vendor.models.map(model => ({ providerId: providerId(vendor), modelId: model.id })) };
+  const [group] = groupCustomModels(vendor);
+  const next = { baseUrl: 'https://new.example.com', apiKey: 'new' };
+  const edited = editCustomGroup(config, group.customAccount, group.models, next);
+  assert.deepEqual(edited.profiles[0].models, [{ id: 'one', ...next }, { id: 'two', ...next }, vendor.models[2]]);
+  assert.deepEqual(edited.routeBackends, config.routeBackends);
+  const draft = [{ id: 'one', label: 'Renamed' }, { id: 'new-model' }];
+  const changed = editCustomGroup(config, group.customAccount, group.models, next, draft);
+  assert.deepEqual(changed.profiles[0].models, [{ ...draft[0], ...next }, vendor.models[2], { ...draft[1], ...next }]);
+  assert.deepEqual(changed.routeBackends.map(route => route.modelId), ['one', 'three']);
+  assert.throws(() => editCustomGroup(config, group.customAccount, group.models, next, [{ id: 'THREE' }]), /duplicate/);
+  const result = removeCustomGroup(config, group.customAccount, group.models);
+  assert.deepEqual(result.profiles[0].models.map(model => model.id), ['three']);
+  assert.deepEqual(result.routeBackends.map(route => route.modelId), ['three']);
+  assert.throws(() => removeCustomGroup(config, group.customAccount, group.models.slice(1)), /changed/);
+});
+
+
+test('custom preview recognizes aliases and allocates IDs across endpoints before saving', () => {
+  const draft = [{ id: 'kept', label: 'Manual', model: 'gpt-one', apiStyle: 'responses' }];
+  const upstream = ['gpt-one', 'org/two', 'org-two'].map(model => ({ id: model, model, label: model, apiStyle: 'chat' }));
+  const options = customModelOptions(upstream, draft, [{ id: 'org-two' }]);
+  assert.deepEqual(options.map(item => item.added), [true, false, false]);
+  assert.deepEqual(options.slice(1).map(item => item.model.id), ['org-two-2', 'org-two-3']);
+  const account = { baseUrl: 'https://example.com/v1', apiKey: 'draft' };
+  const config = normalizeConfiguration({});
+  const saved = editCustomGroup(config, undefined, [], account, options.slice(1).map(item => item.model));
+  assert.equal(config.profiles.length, 0);
+  assert.deepEqual(saved.profiles[0].models.map(m => m.model), ['org/two', 'org-two']);
+  assert.deepEqual(groupCustomModels(saved.profiles[0])[0].customAccount, account);
+});
+
+test('agent status keeps connection and installation independent', () => {
+  assert.equal(agentStatusKind({ connected: true, installed: false, hasConfig: true }), 'connected-missing');
+  assert.equal(agentStatusKind({ connected: true, installed: true }), 'connected');
+  assert.equal(agentStatusKind({ hasConfig: true }), 'config-only');
+  assert.equal(agentStatusKind({ installed: true }), 'available');
+  assert.equal(agentStatusKind({}), 'missing');
+});

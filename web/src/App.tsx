@@ -1,112 +1,29 @@
 import { useEffect, useState, type MouseEvent } from 'react';
-import { ArrowUpCircle, Bot, GitFork, Layers3, LoaderCircle, Menu, RefreshCw, Rocket, ScrollText, Settings2, X, CircleAlert } from 'lucide-react';
-import { useApp } from './context';
+import { Bot, GitFork, Layers3, Menu, Network, ScrollText, SettingsIcon, X, CircleAlert } from 'lucide-react';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuRadioGroup, DropdownMenuRadioItem } from './components/ui/dropdown-menu';
+import { useApp, type Theme, type LocalePreference } from './context';
 import { Button, Empty, IconButton, Toast } from './components/common';
-import type { UpdateStatusResult } from './types';
 import { Providers } from './pages/Providers';
 import { Routing } from './pages/Routing';
 import { Agents } from './pages/Agents';
-import { QuickStart } from './pages/QuickStart';
+import { ProxyPage } from './pages/Proxy';
 import { Logs } from './pages/Logs';
 import { Settings } from './pages/Settings';
 import { pages, resolveRoute, type Page } from './navigation';
 
 export default function App() {
-  const { api, tr, info, loading, error, refresh, run, notify } = useApp();
+  const { theme, setTheme, localePreference, setLocalePreference, tr, loading, error, refresh, run } = useApp();
   const [page, setPage] = useState(() => resolveRoute(window.location).page);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [updateState, setUpdateState] = useState<UpdateStatusResult | null>(null);
-  const [checkingUpdate, setCheckingUpdate] = useState(false);
-  const [applyingUpdate, setApplyingUpdate] = useState(false);
-
-  useEffect(() => {
-    let alive = true;
-    const syncStatus = async () => {
-      try {
-        const res = await api.updateStatus(false);
-        if (alive && res.ok) setUpdateState(res);
-      } catch {}
-    };
-    void syncStatus();
-    const initialFollowup = window.setTimeout(() => void syncStatus(), 6500);
-    const interval = window.setInterval(() => void syncStatus(), 15 * 60_000);
-    return () => {
-      alive = false;
-      window.clearTimeout(initialFollowup);
-      window.clearInterval(interval);
-    };
-  }, [api]);
-
-  const checkUpdates = async () => {
-    if (checkingUpdate || applyingUpdate) return;
-    setCheckingUpdate(true);
-    try {
-      const res = await api.updateStatus(true);
-      setUpdateState(res);
-      if (!res.ok) {
-        notify(res.error || tr('检查更新失败', 'Update check failed'), true);
-      } else if (res.updateAvailable && res.latestVersion) {
-        notify(tr(`发现新版本 v${res.latestVersion}`, `New version v${res.latestVersion} available`));
-      } else {
-        notify(tr('当前已是最新版本', 'Already up to date'));
-      }
-    } finally {
-      setCheckingUpdate(false);
-    }
-  };
-
-  const applySelfUpdate = async () => {
-    if (applyingUpdate) return;
-    setApplyingUpdate(true);
-    try {
-      const res = await api.updateApply();
-      if (!res.ok) {
-        notify(res.error || tr('更新失败', 'Update failed'), true);
-        setApplyingUpdate(false);
-        return;
-      }
-      if (res.upToDate) {
-        notify(tr('当前已是最新版本', 'Already up to date'));
-        setApplyingUpdate(false);
-        setUpdateState(cur => cur ? { ...cur, updateAvailable: false } : cur);
-        return;
-      }
-      notify(tr('正在安装更新并重启服务…', 'Installing update and restarting service…'));
-      const deadline = Date.now() + 60_000;
-      await new Promise(resolve => setTimeout(resolve, 1800));
-      while (Date.now() < deadline) {
-        try {
-          const probe = await fetch('/api/admin/info', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-Clovapi-Admin': '1' },
-            body: '{}',
-            cache: 'no-store',
-          });
-          if (probe.ok) {
-            const payload = await probe.json();
-            if (payload?.ok) {
-              window.location.reload();
-              return;
-            }
-          }
-        } catch {}
-        await new Promise(resolve => setTimeout(resolve, 1200));
-      }
-      notify(tr('更新已调度，请稍后刷新页面', 'Update scheduled; refresh shortly'));
-      setApplyingUpdate(false);
-    } catch {
-      setApplyingUpdate(false);
-    }
-  };
   const names: Record<Page, string> = {
     providers: tr('供应商', 'Providers'),
     routing: tr('路由', 'Routing'),
     agents: 'Agent',
-    'quick-start': tr('快速使用', 'Quick start'),
+    proxy: 'Proxy',
     logs: tr('日志', 'Logs'),
     settings: tr('设置', 'Settings'),
   };
-  const icons = { providers: Layers3, routing: GitFork, agents: Bot, 'quick-start': Rocket, logs: ScrollText, settings: Settings2 };
+  const icons = { providers: Layers3, routing: GitFork, agents: Bot, proxy: Network, logs: ScrollText, settings: SettingsIcon };
   useEffect(() => {
     const update = () => {
       const route = resolveRoute(window.location);
@@ -141,40 +58,37 @@ export default function App() {
       <a className="brand" href="/providers" onClick={event => followLink(event, 'providers')} aria-label="clovapi"><span className="brand-full">clovapi</span></a>
       <IconButton className="mobile-close" label={tr('关闭导航', 'Close navigation')} onClick={() => setMobileOpen(false)}><X size={20} /></IconButton>
       <nav aria-label={tr('主导航', 'Main navigation')}>
-        {pages.map(item => { const Icon = icons[item]; return <a key={item} href={`/${item}`} onClick={event => followLink(event, item)} className={`nav-item ${page === item ? 'active' : ''}`} aria-current={page === item ? 'page' : undefined} title={names[item]}><Icon size={19} strokeWidth={1.7} /><span className="sidebar-label">{names[item]}</span></a>; })}
+        {pages.filter(item => item !== 'settings').map(item => { const Icon = icons[item]; return <a key={item} href={`/${item}`} onClick={event => followLink(event, item)} className={`nav-item ${page === item ? 'active' : ''}`} aria-current={page === item ? 'page' : undefined} title={names[item]}><Icon size={19} strokeWidth={1.7} /><span className="sidebar-label">{names[item]}</span></a>; })}
       </nav>
       <div className="sidebar-bottom">
-        <div className="sidebar-footer">
-          <span className="version-label">{info.version}</span>
-          <div className="sidebar-update-actions">
-            {applyingUpdate ? (
-              <span className="sidebar-update-pill busy">
-                <LoaderCircle size={12} className="spin" />
-                <span>{tr('更新中', 'Updating')}</span>
-              </span>
-            ) : updateState?.updateAvailable && updateState.latestVersion ? (
-              <button
-                type="button"
-                className="sidebar-update-pill"
-                title={tr(`一键更新到 v${updateState.latestVersion}`, `Update to v${updateState.latestVersion}`)}
-                onClick={() => void applySelfUpdate()}
-              >
-                <ArrowUpCircle size={12} />
-                <span>v{updateState.latestVersion}</span>
-              </button>
-            ) : null}
-            <button
-              type="button"
-              className="sidebar-update-check"
-              title={tr('检查更新', 'Check for updates')}
-              aria-label={tr('检查更新', 'Check for updates')}
-              disabled={checkingUpdate || applyingUpdate}
-              onClick={() => void checkUpdates()}
-            >
-              <RefreshCw size={13} className={checkingUpdate ? 'spin' : ''} />
-            </button>
-          </div>
-        </div>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button type="button" className="nav-item sidebar-settings-trigger"><SettingsIcon size={18} />{tr('设置', 'Settings')}</button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent side="top" align="start" sideOffset={8}>
+              <DropdownMenuItem onSelect={() => navigate('settings')}>{tr('打开设置页面', 'Open settings page')}</DropdownMenuItem>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger>{tr('主题', 'Theme')}</DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>
+                  <DropdownMenuRadioGroup value={theme} onValueChange={value => setTheme(value as Theme)}>
+                    <DropdownMenuRadioItem value="system">{tr('跟随系统', 'Follow system')}</DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="light">{tr('浅色', 'Light')}</DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="dark">{tr('深色', 'Dark')}</DropdownMenuRadioItem>
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger>{tr('语言', 'Language')}</DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>
+                  <DropdownMenuRadioGroup value={localePreference} onValueChange={value => setLocalePreference(value as LocalePreference)}>
+                    <DropdownMenuRadioItem value="system">{tr('跟随系统', 'Follow system')}</DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="zh">简体中文</DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="en">English</DropdownMenuRadioItem>
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+            </DropdownMenuContent>
+          </DropdownMenu>
       </div>
     </aside>
     <div className="workspace">
@@ -185,7 +99,7 @@ export default function App() {
           {page === 'providers' && <Providers />}
           {page === 'routing' && <Routing />}
           {page === 'agents' && <Agents />}
-          {page === 'quick-start' && <QuickStart />}
+          {page === 'proxy' && <ProxyPage />}
           {page === 'logs' && <Logs />}
           {page === 'settings' && <Settings />}
           {page === null && <Empty title={tr('页面不存在', 'Page not found')} action={<Button onClick={() => navigate('providers')}>{tr('返回供应商', 'Back to providers')}</Button>} />}

@@ -34,6 +34,7 @@ type Profile struct {
 	Accounts               []APIAccount   `json:"accounts,omitempty"`
 	OutboundProxy          string         `json:"outbound_proxy,omitempty"`
 	UsageQuery             *UsageQuery    `json:"usage_query,omitempty"`
+	CredentialRef          string         `json:"-"`
 	RouteBackendID         string         `json:"-"`
 	RouteSourceType        string         `json:"-"`
 	RouteSourceID          string         `json:"-"`

@@ -2,13 +2,14 @@ import type { ManagementAPI } from "./types";
 
 export type Info = { ok?: boolean; version?: string; isDev?: boolean; ollamaInstalled?: boolean; error?: string };
 
-async function request<T>(endpoint: string, payload: unknown = {}): Promise<T> {
+async function request<T>(endpoint: string, payload: unknown = {}, signal?: AbortSignal): Promise<T> {
   try {
     const response = await fetch(`/api/admin/${endpoint}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Clovapi-Admin": "1" },
       body: JSON.stringify(payload),
       cache: "no-store",
+      signal,
     });
     const result = await response.json();
     if (!response.ok && !result.error) result.error = `HTTP ${response.status}`;
@@ -117,12 +118,14 @@ export async function initializeAPI() {
     profilesModels: () => request("profiles/models"),
     profilesCatalog: () => request("profiles/catalog"),
     routingHealth: () => request("routing/health"),
-    agentsList: () => request("agents/list"),
+    agentsList: (refreshPath = false) => request("agents/list", { refreshPath }),
     agentsBind: (agentId, groupId) => request("agents/bind", { agentId, groupId }),
+    agentsLaunch: (agentId) => request("agents/launch", { agentId }),
     agentsRestore: (agentId) => request("agents/restore", { agentId }),
     discoveryScan: () => request("discovery/scan"),
     discoveryImport: (ids) => request("discovery/import", { ids }),
     profilesListModels: (vendor, credentialRef = "") => request("profiles/list-models", { vendor, credentialRef }),
+    previewModels: (draft, signal) => request("profiles/preview-models", draft, signal),
     profilesUsage: (vendor, credentialRef = "") => request("profiles/usage", { vendor, credentialRef }),
     profilesTest: (payload) => {
       if (typeof payload === "string") return Promise.resolve({ ok: false, error: "Provider and model required" });

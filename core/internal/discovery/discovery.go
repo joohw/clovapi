@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -42,7 +43,10 @@ type Source struct {
 	Ignored       bool            `json:"ignored,omitempty"`
 
 	// internal unserialized secret for server-side import only
-	apiKey string
+	apiKey         string
+	entryKey       string
+	ManagedVendor  string `json:"managedVendor,omitempty"`
+	ManagedAccount string `json:"managedAccount,omitempty"`
 }
 
 // Options customizes local discovery (primarily for sandboxed tests).
@@ -109,6 +113,35 @@ func Scan(store *profile.Store, opts Options) []Source {
 		}
 		seenIDs[src.ID] = true
 		src.AlreadyAdded = isAlreadyInStore(store, src)
+		if store != nil && src.SourcePath != "" && slices.Contains(store.AutoImportedIDs, src.ID) {
+			if src.Kind == "subscription" {
+				for _, a := range store.Subscriptions {
+					if a.ProviderID == src.ProviderID && sameLocalPath(a.CredentialRef, src.SourcePath) {
+						src.ManagedAccount = a.ID
+						break
+					}
+				}
+			} else {
+				for _, p := range store.List {
+					if p.Kind != "api" {
+						continue
+					}
+					for _, a := range p.Accounts {
+						if sameEndpointAndKey(firstNonEmpty(a.BaseURL, p.BaseURL), a.APIKey, src.BaseURL, src.apiKey) {
+							src.ManagedVendor, src.ManagedAccount = p.Name, a.ID
+							break
+						}
+					}
+					if src.ManagedVendor != "" {
+						break
+					}
+					if len(p.Accounts) == 0 && sameEndpointAndKey(p.BaseURL, p.APIKey, src.BaseURL, src.apiKey) {
+						src.ManagedVendor, src.ManagedAccount = p.Name, "acc-1"
+						break
+					}
+				}
+			}
+		}
 		src.Ignored = !src.AlreadyAdded && ignoredSet[src.ID]
 		found = append(found, src)
 	}
@@ -445,6 +478,11 @@ func apiSourceAlreadyPresent(store *profile.Store, src Source) bool {
 		}
 		if sameEndpointAndKey(p.BaseURL, p.APIKey, src.BaseURL, src.apiKey) {
 			return true
+		}
+		for _, a := range p.Accounts {
+			if sameEndpointAndKey(firstNonEmpty(a.BaseURL, p.BaseURL), a.APIKey, src.BaseURL, src.apiKey) {
+				return true
+			}
 		}
 		for _, m := range p.Models {
 			if sameEndpointAndKey(m.BaseURL, m.APIKey, src.BaseURL, src.apiKey) {
@@ -831,11 +869,11 @@ func scanOpenCode(opts Options) []Source {
 				})
 			}
 			out = append(out, Source{
-				ID:            "api:opencode:" + shortHash(abs+key),
-				Kind:          "api",
-				ProviderID:    provider.Slug(name),
-				Name:          name,
-				SourceTool:    "OpenCode",
+				ID:         "api:opencode:" + shortHash(abs+key),
+				Kind:       "api",
+				ProviderID: provider.Slug(name),
+				Name:       name,
+				entryKey:   key, SourceTool: "OpenCode",
 				SourcePath:    abs,
 				BaseURL:       strings.TrimRight(baseURL, "/"),
 				APIStyle:      style,
@@ -915,11 +953,11 @@ func scanOpenCodeAuth(opts Options) []Source {
 				continue
 			}
 			out = append(out, Source{
-				ID:            "api:opencode-auth:" + shortHash(abs+id),
-				Kind:          "api",
-				ProviderID:    preset.ID,
-				Name:          preset.Name,
-				SourceTool:    "OpenCode auth.json",
+				ID:         "api:opencode-auth:" + shortHash(abs+id),
+				Kind:       "api",
+				ProviderID: preset.ID,
+				Name:       preset.Name,
+				entryKey:   id, SourceTool: "OpenCode auth.json",
 				SourcePath:    abs,
 				BaseURL:       strings.TrimRight(preset.BaseURL, "/"),
 				APIStyle:      apistyle.Style(preset.APIStyle),

@@ -15,20 +15,20 @@ import (
 )
 
 const (
-	anthropicOAuthBaseURL  = "https://api.anthropic.com"
-	codexBackendBaseURL    = "https://chatgpt.com/backend-api"
-	geminiCodeAssistURL    = "https://cloudcode-pa.googleapis.com"
-	copilotDefaultBaseURL  = "https://api.githubcopilot.com"
+	anthropicOAuthBaseURL = "https://api.anthropic.com"
+	codexBackendBaseURL   = "https://chatgpt.com/backend-api"
+	geminiCodeAssistURL   = "https://cloudcode-pa.googleapis.com"
+	copilotDefaultBaseURL = "https://api.githubcopilot.com"
 )
 
 var (
-	claudeCredentialsPathOverride string
-	codexCredentialsPathOverride  string
-	geminiCredentialsPathOverride string
+	claudeCredentialsPathOverride  string
+	codexCredentialsPathOverride   string
+	geminiCredentialsPathOverride  string
 	copilotCredentialsPathOverride string
-	claudeRefreshMu               sync.Mutex
-	geminiRefreshMu               sync.Mutex
-	copilotRefreshMu              sync.Mutex
+	claudeRefreshMu                sync.Mutex
+	geminiRefreshMu                sync.Mutex
+	copilotRefreshMu               sync.Mutex
 )
 
 // SetClaudeCredentialsPathOverride pins Claude OAuth file path (tests only).
@@ -174,7 +174,7 @@ func loadClaudeSubscriptionCredentialsFromPath(path string) (subscriptionCredent
 		return subscriptionCredentials{}, false
 	}
 	if !claudeSubscriptionCredentialsValid(raw.ClaudeAiOauth) {
-		fresh, ok := refreshClaudeCredentials(path, raw.ClaudeAiOauth.RefreshToken)
+		fresh, ok := refreshClaudeCredentials(path, "")
 		if !ok {
 			return subscriptionCredentials{}, false
 		}
@@ -203,27 +203,27 @@ func loadClaudeCredentialsDocument() (claudeCredentialsFile, bool) {
 	}
 	// Access token expired: refresh using clovapi's own refresh token and persist
 	// back to clovapi's own store. Claude Code's credentials are never touched.
-	return refreshClaudeCredentials(path, raw.ClaudeAiOauth.RefreshToken)
+	return refreshClaudeCredentials(path, "")
 }
 
 // refreshClaudeCredentials mints a fresh access token from the stored refresh token.
 // It serializes concurrent refreshes and re-checks the store after acquiring the lock
 // so a burst of expired-token reads only triggers a single network refresh.
-func refreshClaudeCredentials(path, refreshToken string) (claudeCredentialsFile, bool) {
-	if strings.TrimSpace(refreshToken) == "" {
-		return claudeCredentialsFile{}, false
-	}
+func refreshClaudeCredentials(path, rejected string) (claudeCredentialsFile, bool) {
 	claudeRefreshMu.Lock()
 	defer claudeRefreshMu.Unlock()
 
 	var current claudeCredentialsFile
-	if readJSONFile(path, &current) && claudeSubscriptionCredentialsValid(current.ClaudeAiOauth) {
+	if !readJSONFile(path, &current) || current.ClaudeAiOauth == nil {
+		return current, false
+	}
+	if claudeSubscriptionCredentialsValid(current.ClaudeAiOauth) && strings.TrimSpace(current.ClaudeAiOauth.AccessToken) != rejected {
 		return current, true
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	if _, _, ok := subscriptionauth.RefreshClaudeToken(ctx, refreshToken, path); !ok {
+	if _, _, ok := subscriptionauth.RefreshClaudeToken(ctx, current.ClaudeAiOauth.RefreshToken, path); !ok {
 		return claudeCredentialsFile{}, false
 	}
 
@@ -309,21 +309,28 @@ func loadGeminiSubscriptionCredentials() (subscriptionCredentials, bool) {
 }
 
 func loadGeminiSubscriptionCredentialsFromPath(path string) (subscriptionCredentials, bool) {
+	return readGeminiCredentials(path, "")
+}
+func readGeminiCredentials(path, rejected string) (subscriptionCredentials, bool) {
 	var raw geminiAuthFile
 	if !readJSONFile(path, &raw) {
 		return subscriptionCredentials{}, false
 	}
-	if !geminiTokenValid(raw) {
+	if !geminiTokenValid(raw) || strings.TrimSpace(raw.AccessToken) == rejected {
 		if strings.TrimSpace(raw.RefreshToken) == "" {
 			return subscriptionCredentials{}, false
 		}
 		geminiRefreshMu.Lock()
 		var current geminiAuthFile
-		if readJSONFile(path, &current) && geminiTokenValid(current) {
+		if !readJSONFile(path, &current) {
+			geminiRefreshMu.Unlock()
+			return subscriptionCredentials{}, false
+		}
+		if geminiTokenValid(current) && strings.TrimSpace(current.AccessToken) != rejected {
 			raw = current
 		} else {
 			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-			_, _, ok := subscriptionauth.RefreshGeminiToken(ctx, raw.RefreshToken, path)
+			_, _, ok := subscriptionauth.RefreshGeminiToken(ctx, current.RefreshToken, path)
 			cancel()
 			if !ok || !readJSONFile(path, &raw) || !geminiTokenValid(raw) {
 				geminiRefreshMu.Unlock()
@@ -358,21 +365,28 @@ func loadCopilotSubscriptionCredentials() (subscriptionCredentials, bool) {
 }
 
 func loadCopilotSubscriptionCredentialsFromPath(path string) (subscriptionCredentials, bool) {
+	return readCopilotCredentials(path, "")
+}
+func readCopilotCredentials(path, rejected string) (subscriptionCredentials, bool) {
 	var raw copilotAuthFile
 	if !readJSONFile(path, &raw) {
 		return subscriptionCredentials{}, false
 	}
-	if !copilotTokenValid(raw) {
+	if !copilotTokenValid(raw) || strings.TrimSpace(raw.CopilotToken) == rejected {
 		if strings.TrimSpace(raw.GitHubToken) == "" {
 			return subscriptionCredentials{}, false
 		}
 		copilotRefreshMu.Lock()
 		var current copilotAuthFile
-		if readJSONFile(path, &current) && copilotTokenValid(current) {
+		if !readJSONFile(path, &current) {
+			copilotRefreshMu.Unlock()
+			return subscriptionCredentials{}, false
+		}
+		if copilotTokenValid(current) && strings.TrimSpace(current.CopilotToken) != rejected {
 			raw = current
 		} else {
 			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-			_, _, _, ok := subscriptionauth.RefreshCopilotToken(ctx, raw.GitHubToken, path)
+			_, _, _, ok := subscriptionauth.RefreshCopilotToken(ctx, current.GitHubToken, path)
 			cancel()
 			if !ok || !readJSONFile(path, &raw) || !copilotTokenValid(raw) {
 				copilotRefreshMu.Unlock()
@@ -448,12 +462,38 @@ func subscriptionCredentialPathFromRef(ref string, providerID string) (string, e
 	return filepath.Join(dir, value), nil
 }
 
+// RefreshRejectedSubscription returns credentials for the same account after an upstream rejection.
+func RefreshRejectedSubscription(providerID, ref, rejected string) (string, string, bool) {
+	if rejected == "" {
+		return "", "", false
+	}
+	path, err := subscriptionCredentialPathFromRef(ref, providerID)
+	if err != nil {
+		return "", "", false
+	}
+	var c subscriptionCredentials
+	var ok bool
+	switch providerID {
+	case "claude-code":
+		raw, ok := refreshClaudeCredentials(path, rejected)
+		if ok {
+			return strings.TrimSpace(raw.ClaudeAiOauth.AccessToken), "", true
+		}
+	case "gemini-cli":
+		c, ok = readGeminiCredentials(path, rejected)
+	case "copilot":
+		c, ok = readCopilotCredentials(path, rejected)
+	}
+	return c.APIKey, c.AccountID, ok
+}
+
 // HydrateSubscriptionAccountCredentials hydrates a subscription flat profile
 // from a specific account credential reference.
 func HydrateSubscriptionAccountCredentials(p *Profile, account SubscriptionAccount) {
 	if p == nil || strings.ToLower(strings.TrimSpace(p.Kind)) != "subscription" {
 		return
 	}
+	p.CredentialRef = account.CredentialRef
 	path, err := subscriptionCredentialPathFromRef(account.CredentialRef, account.ProviderID)
 	if err != nil {
 		return

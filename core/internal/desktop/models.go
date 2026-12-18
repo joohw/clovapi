@@ -3,6 +3,7 @@ package desktop
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/clovapi/switcher/internal/subscriptionauth"
 	"io"
 	"net/http"
 	"net/url"
@@ -302,10 +303,10 @@ type ModelListItem struct {
 }
 
 type ModelListResult struct {
-	OK           bool            `json:"ok"`
-	GatewayURL   string          `json:"gatewayUrl,omitempty"`
-	Models       []ModelListItem `json:"models,omitempty"`
-	Error        string          `json:"error,omitempty"`
+	OK         bool            `json:"ok"`
+	GatewayURL string          `json:"gatewayUrl,omitempty"`
+	Models     []ModelListItem `json:"models,omitempty"`
+	Error      string          `json:"error,omitempty"`
 }
 
 // ListModels returns the configured unified local gateway model surface across
@@ -529,6 +530,9 @@ func httpGetJSONWithProxy(targetURL string, headers map[string]string, outboundP
 	if err != nil {
 		return nil, err
 	}
+	if subscriptionauth.IsTokenExpired(resp.StatusCode, body) {
+		return nil, subscriptionauth.ErrExpiredKey
+	}
 	if resp.StatusCode >= 400 {
 		text := string(body)
 		if len(text) > 400 {
@@ -560,6 +564,9 @@ func httpPostJSONWithProxy(targetURL string, headers map[string]string, payload 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, err
+	}
+	if subscriptionauth.IsTokenExpired(resp.StatusCode, body) {
+		return nil, subscriptionauth.ErrExpiredKey
 	}
 	if resp.StatusCode >= 400 {
 		text := string(body)
@@ -776,6 +783,9 @@ func fetchOpenAICompatibleModels(vendor profile.Profile, defaultStyle string) ([
 	var lastErr error
 	for _, url := range modelsURLCandidates(vendor.BaseURL) {
 		body, err := httpGetJSONWithProxy(url, headers, vendor.OutboundProxy)
+		if err == subscriptionauth.ErrExpiredKey {
+			return nil, "", err
+		}
 		if err != nil && strings.EqualFold(strings.TrimSpace(defaultStyle), "message") && strings.TrimSpace(vendor.APIKey) != "" {
 			if _, hasXAPIKey := headers["x-api-key"]; !hasXAPIKey {
 				altHeaders := map[string]string{
@@ -784,6 +794,8 @@ func fetchOpenAICompatibleModels(vendor profile.Profile, defaultStyle string) ([
 				}
 				if altBody, altErr := httpGetJSONWithProxy(url, altHeaders, vendor.OutboundProxy); altErr == nil {
 					body, err = altBody, nil
+				} else if altErr == subscriptionauth.ErrExpiredKey {
+					return nil, "", altErr
 				}
 			}
 		}
@@ -1106,12 +1118,12 @@ func fetchCopilotSubscriptionModels(vendor profile.Profile, defaultStyle string)
 	}
 	modelsURL := base + "/models"
 	body, err := httpGetJSONWithProxy(modelsURL, map[string]string{
-		"Authorization":         "Bearer " + flat.APIKey,
-		"Accept":                "application/json",
+		"Authorization":          "Bearer " + flat.APIKey,
+		"Accept":                 "application/json",
 		"Copilot-Integration-Id": "vscode-chat",
-		"Editor-Version":        "vscode/1.99.3",
-		"Editor-Plugin-Version": "copilot-chat/0.26.7",
-		"User-Agent":            "GitHubCopilotChat/0.26.7",
+		"Editor-Version":         "vscode/1.99.3",
+		"Editor-Plugin-Version":  "copilot-chat/0.26.7",
+		"User-Agent":             "GitHubCopilotChat/0.26.7",
 	}, flat.OutboundProxy)
 	if err != nil {
 		return nil, "", err
@@ -1215,29 +1227,44 @@ func ListVendorModelsWithCredential(vendorName, credentialRef string) ListModels
 		}
 	}
 
+	if adapterID == "subscription" && vendor.APIKey == "" && credentialRef == "" {
+		profile.HydrateSubscriptionCredentials(&vendor)
+	}
 	var fetched []profile.Model
 	var source string
 	var fetchErr error
-	switch adapterID {
-	case "openai-compatible":
-		fetched, source, fetchErr = fetchOpenAICompatibleModels(vendor, defaultStyle)
-	case "ollama":
-		fetched, source, fetchErr = fetchOllamaModels(vendor, defaultStyle)
-	case "subscription":
-		switch strings.TrimSpace(vendor.SubscriptionProviderID) {
-		case provider.ClaudeCodeProviderID:
-			fetched, source, fetchErr = fetchClaudeSubscriptionModels(vendor, defaultStyle)
-		case provider.CodexProviderID:
-			fetched, source, fetchErr = fetchCodexSubscriptionModels(vendor, defaultStyle)
-		case provider.GeminiProviderID:
-			fetched, source, fetchErr = fetchGeminiSubscriptionModels(vendor, defaultStyle)
-		case provider.CopilotProviderID:
-			fetched, source, fetchErr = fetchCopilotSubscriptionModels(vendor, defaultStyle)
+	fetch := func() {
+		switch adapterID {
+		case "openai-compatible":
+			fetched, source, fetchErr = fetchOpenAICompatibleModels(vendor, defaultStyle)
+		case "ollama":
+			fetched, source, fetchErr = fetchOllamaModels(vendor, defaultStyle)
+		case "subscription":
+			switch strings.TrimSpace(vendor.SubscriptionProviderID) {
+			case provider.ClaudeCodeProviderID:
+				fetched, source, fetchErr = fetchClaudeSubscriptionModels(vendor, defaultStyle)
+			case provider.CodexProviderID:
+				fetched, source, fetchErr = fetchCodexSubscriptionModels(vendor, defaultStyle)
+			case provider.GeminiProviderID:
+				fetched, source, fetchErr = fetchGeminiSubscriptionModels(vendor, defaultStyle)
+			case provider.CopilotProviderID:
+				fetched, source, fetchErr = fetchCopilotSubscriptionModels(vendor, defaultStyle)
+			default:
+				fetchErr = fmt.Errorf("未知订阅类型")
+			}
 		default:
-			fetchErr = fmt.Errorf("未知订阅类型")
+			fetchErr = fmt.Errorf("未知适配器: %s", adapterID)
 		}
-	default:
-		fetchErr = fmt.Errorf("未知适配器: %s", adapterID)
+	}
+	fetch()
+	if fetchErr == subscriptionauth.ErrExpiredKey && vendor.Kind == "subscription" {
+		if key, account, ok := profile.RefreshRejectedSubscription(vendor.SubscriptionProviderID, credentialRef, vendor.APIKey); ok {
+			vendor.APIKey, vendor.AccountID = key, account
+			fetch()
+		}
+		if fetchErr == subscriptionauth.ErrExpiredKey {
+			fetchErr = subscriptionauth.ErrExpiredSubscription
+		}
 	}
 	if fetchErr != nil {
 		return ListModelsResult{OK: false, Error: fetchErr.Error()}

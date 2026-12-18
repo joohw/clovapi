@@ -23,12 +23,12 @@ type AgentActionResult struct {
 }
 
 // ListAgents returns status for supported local coding agents.
-func ListAgents() AgentsListResult {
+func ListAgents(refreshPath bool) AgentsListResult {
 	store, err := profile.LoadDesktop()
 	if err != nil {
 		return AgentsListResult{OK: false, Error: err.Error()}
 	}
-	return AgentsListResult{OK: true, Agents: agents.List(store, agents.Options{})}
+	return AgentsListResult{OK: true, Agents: agents.List(store, agents.Options{RefreshPath: refreshPath})}
 }
 
 // BindAgentRoutingGroup binds one local agent to a RoutingGroup.

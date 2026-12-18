@@ -13,6 +13,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/clovapi/switcher/internal/profile"
 	"github.com/clovapi/switcher/internal/provider"
 )
 
@@ -69,11 +70,21 @@ func smokeIsolatedEnv(t *testing.T) []string {
 	if runtime.GOOS == "windows" {
 		env = append(env, "USERPROFILE="+home)
 	}
-	t.Cleanup(func() {
-		cmd := exec.Command(smokeClovapiBinary(t), "proxy", "stop")
-		cmd.Env = env
-		_ = cmd.Run()
-	})
+	// These tests exercise configuration and status only. Never start or
+	// stop the user's live proxy on the shared default port.
+	dir := filepath.Join(root, "clovapi")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(profile.Store{Version: profile.StoreVersion, Proxy: profile.ProxyConfig{
+		Enabled: false, Host: "127.0.0.1", Port: profile.DefaultProxyPort,
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "profiles.json"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	return env
 }
 
@@ -170,7 +181,7 @@ func TestCLISmokeProfilesLoadSaveRoundtrip(t *testing.T) {
 			},
 		},
 		"proxy": map[string]any{
-			"enabled": true,
+			"enabled": false,
 			"host":    "127.0.0.1",
 			"port":    27483,
 		},

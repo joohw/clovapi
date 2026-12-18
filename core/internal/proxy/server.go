@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/clovapi/switcher/internal/subscriptionauth"
 	"io"
 	"net"
 	"net/http"
@@ -656,7 +657,7 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadGateway, map[string]string{"error": lastErr})
 			return
 		}
-		if s.tryProxyRoute(w, r, route, payload, i < len(routes)-1, &lastErr) {
+		if s.tryProxyRoute(w, r, route, payload, i < len(routes)-1, true, &lastErr) {
 			return
 		}
 	}
@@ -671,7 +672,7 @@ func (s *Server) tryProxyRoute(
 	r *http.Request,
 	route proxyresolve.ForwardRoute,
 	payload []byte,
-	canRetry bool,
+	canRetry, canRefresh bool,
 	lastErr *string,
 ) bool {
 	ingressIR, err := protocol.DecodeRequestForStyle(route.IngressStyle, payload)
@@ -774,7 +775,7 @@ func (s *Server) tryProxyRoute(
 		streamingSSE = protocol.UpstreamResponseLooksLikeSSE(ctypeLower, peek)
 	}
 
-	if streamingSSE && downstreamStream {
+	if upResp.StatusCode != http.StatusUnauthorized && streamingSSE && downstreamStream {
 		baseSan := protocol.SanitizeUpstreamResponseHeaders(upResp.Header.Clone())
 		streamHdr := protocol.MergeSSEProxyDownstreamHeaders(baseSan)
 		for k, vv := range streamHdr {
@@ -805,6 +806,20 @@ func (s *Server) tryProxyRoute(
 	}
 
 	upStatus := upResp.StatusCode
+	if subscriptionauth.IsTokenExpired(upStatus, upBody) {
+		message := subscriptionauth.ErrExpiredKey.Error()
+		if id, sub := strings.CutPrefix(route.Source, "subscription:"); sub {
+			message = subscriptionauth.ErrExpiredSubscription.Error()
+			if canRefresh && r.Context().Err() == nil {
+				if key, account, ok := profile.RefreshRejectedSubscription(id, route.CredentialRef, route.APIKey); ok {
+					route.APIKey, route.AccountID = key, account
+					return s.tryProxyRoute(w, r, route, payload, canRetry, false, lastErr)
+				}
+			}
+		}
+		writeJSON(w, upStatus, map[string]any{"error": map[string]string{"code": "token_expired", "message": message}})
+		return true
+	}
 	if !downstreamStream {
 		if isGeminiCodeAssist {
 			ev := protocol.MaterializeGeminiCodeAssistNonStream(upStatus, upBody)

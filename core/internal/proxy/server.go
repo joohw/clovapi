@@ -19,6 +19,7 @@ import (
 	"github.com/clovapi/switcher/internal/buildinfo"
 	"github.com/clovapi/switcher/internal/desktop"
 	"github.com/clovapi/switcher/internal/netproxy"
+	"github.com/clovapi/switcher/internal/opencodego"
 	"github.com/clovapi/switcher/internal/profile"
 	"github.com/clovapi/switcher/internal/protocol"
 	"github.com/clovapi/switcher/internal/provider"
@@ -27,7 +28,8 @@ import (
 )
 
 type Server struct {
-	Config profile.ProxyConfig
+	activity routeActivity
+	Config   profile.ProxyConfig
 	// ProfileLoader resolves persisted Desktop v4 profiles; defaults to profile.LoadDesktop when nil (set in ctor).
 	ProfileLoader func() (*profile.Store, error)
 	// HTTPClient performs upstream calls when serving matching ingress/egress requests; defaults in NewServer (streaming-safe, no whole-request timeout).
@@ -78,6 +80,7 @@ func NewServer(cfg profile.ProxyConfig) *Server {
 	s.Usage = NewUsagePoller(s)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/health", s.handleHealth)
+	mux.HandleFunc("/__debug/activity", s.handleActivity)
 	mux.HandleFunc("/usage", s.handleUsage)
 	mux.HandleFunc("/__debug/system-log", s.handleDebugSystemLog)
 	mux.HandleFunc("/__debug/profiles", s.handleDebugProfiles)
@@ -729,10 +732,14 @@ func (s *Server) tryProxyRoute(
 	for k, vv := range authHdr {
 		upReq.Header[k] = vv
 	}
+	opencodego.ApplySession(upReq, r.Header, ingressIR.Messages)
 	upReq.Header.Set("Content-Type", "application/json")
 	upReq.Header.Set("Content-Length", strconv.Itoa(len(upJSON)))
 	upReq.Header.Set("Accept-Encoding", "identity")
 
+	outbound, _ := netproxy.ForRequest(upReq, route.OutboundProxy, s.Config.Port)
+	finish := s.activity.begin(outbound != nil)
+	defer finish()
 	upStart := time.Now()
 	upResp, err := s.upstreamHTTPForRoute(route).Do(upReq)
 	if err != nil {
@@ -813,6 +820,7 @@ func (s *Server) tryProxyRoute(
 			if canRefresh && r.Context().Err() == nil {
 				if key, account, ok := profile.RefreshRejectedSubscription(id, route.CredentialRef, route.APIKey); ok {
 					route.APIKey, route.AccountID = key, account
+					finish()
 					return s.tryProxyRoute(w, r, route, payload, canRetry, false, lastErr)
 				}
 			}

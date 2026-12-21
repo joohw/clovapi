@@ -109,6 +109,7 @@ type UIProxyConfig struct {
 }
 
 type LoadResult struct {
+	SavedProxies         map[string]string       `json:"savedProxies"`
 	OK                   bool                    `json:"ok"`
 	Path                 string                  `json:"path,omitempty"`
 	Version              int                     `json:"version,omitempty"`
@@ -130,6 +131,7 @@ type SaveInput struct {
 }
 
 type SaveResult struct {
+	SavedProxies         map[string]string       `json:"savedProxies"`
 	OK                   bool                    `json:"ok"`
 	Path                 string                  `json:"path,omitempty"`
 	Version              int                     `json:"version,omitempty"`
@@ -437,9 +439,10 @@ func storeToUI(s *profile.Store) LoadResult {
 		groups = append(groups, routingGroupToUI(g))
 	}
 	return LoadResult{
-		OK:      true,
-		Path:    path,
-		Version: s.Version,
+		OK:           true,
+		Path:         path,
+		Version:      s.Version,
+		SavedProxies: proxyCatalog(s),
 		Proxy: UIProxyConfig{
 			Enabled:        s.Proxy.Enabled,
 			Host:           s.Proxy.Host,
@@ -485,6 +488,9 @@ func SaveProfiles(input SaveInput) SaveResult {
 	current, err := profile.WithLockedDesktopStore(func(current *profile.Store) (bool, error) {
 		before, err := json.Marshal(current)
 		if err != nil {
+			return false, err
+		}
+		if err := checkProxyChoices(current, input); err != nil {
 			return false, err
 		}
 		var localSources []discovery.Source
@@ -596,6 +602,7 @@ func SaveProfiles(input SaveInput) SaveResult {
 	return SaveResult{
 		OK:                   true,
 		Path:                 out.Path,
+		SavedProxies:         out.SavedProxies,
 		Version:              out.Version,
 		Proxy:                out.Proxy,
 		Profiles:             out.Profiles,
@@ -639,6 +646,9 @@ func SaveProxyConfig(input UIProxyConfig) ProxyConfigResult {
 		return ProxyConfigResult{OK: false, Error: perr.Error()}
 	}
 	saved, err := profile.WithLockedDesktopStore(func(current *profile.Store) (bool, error) {
+		if err := checkProxyChoices(current, SaveInput{Proxy: &input}); err != nil {
+			return false, err
+		}
 		current.Proxy = profile.ProxyConfig{
 			Enabled:        input.Enabled,
 			Host:           strings.TrimSpace(input.Host),

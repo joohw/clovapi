@@ -78,7 +78,7 @@ var presets = []Preset{
 	{ID: "stepfun", Name: "StepFun", Category: "official", BaseURL: "https://api.stepfun.com/v1", APIStyle: string(apistyle.OpenAIChat), DefaultModel: "step-2-16k", ModelAdapter: "openai-compatible"},
 
 	// Coding Plans & API Memberships
-	{ID: "opencode-go", Name: "OpenCode Go", Category: "coding-plan", BaseURL: "https://opencode.ai/inference/go/openai/v1", APIStyle: string(apistyle.OpenAIChat), DefaultModel: "glm-5", ModelAdapter: "openai-compatible", Note: "OpenCode Go · Anthropic root: https://opencode.ai/inference/go/anthropic"},
+	{ID: "opencode-go", Name: "OpenCode Go", Category: "coding-plan", BaseURL: "https://opencode.ai/inference/go/openai/v1", APIStyle: string(apistyle.OpenAIChat), DefaultModel: "glm-5.3-flash", ModelAdapter: "openai-compatible", Note: "OpenCode Go · Anthropic root: https://opencode.ai/inference/go/anthropic"},
 	{ID: "opencode-zen", Name: "OpenCode Zen", Category: "coding-plan", BaseURL: "https://opencode.ai/zen/v1", APIStyle: string(apistyle.OpenAIChat), DefaultModel: "big-pickle", ModelAdapter: "openai-compatible", Note: "OpenCode Zen"},
 	{ID: "minimax-code", Name: "MiniMax Code", Category: "coding-plan", BaseURL: "https://api.minimaxi.com/anthropic", APIStyle: string(apistyle.Claude), DefaultModel: "MiniMax-M2.5", ModelAdapter: "openai-compatible", Note: "MiniMax Coding Plan · Global: https://api.minimax.io/anthropic"},
 	{ID: "kimi-code", Name: "Kimi Code", Category: "coding-plan", BaseURL: "https://api.kimi.com/coding/v1", APIStyle: string(apistyle.OpenAIChat), DefaultModel: "kimi-for-coding", ModelAdapter: "openai-compatible", Note: "Kimi Code Membership · Global: https://api.kimi.ai/coding/v1"},

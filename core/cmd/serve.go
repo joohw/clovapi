@@ -18,6 +18,7 @@ import (
 
 	"github.com/clovapi/switcher/internal/buildinfo"
 	"github.com/clovapi/switcher/internal/desktop"
+	"github.com/clovapi/switcher/internal/netproxy"
 	"github.com/clovapi/switcher/internal/profile"
 	coreproxy "github.com/clovapi/switcher/internal/proxy"
 	"github.com/clovapi/switcher/internal/tray"
@@ -42,11 +43,20 @@ func (p *browserProxy) status() (any, error) {
 		return nil, fmt.Errorf("%s", cfg.Error)
 	}
 	status := buildProxyStatusJSON(p.active, true)
+	// Resolve the default HTTPS route locally, without dialing or exposing credentials.
+	target := &http.Request{URL: &url.URL{Scheme: "https", Host: "example.com"}}
+	outbound, routeErr := netproxy.ForRequest(target, cfg.Proxy.OutboundProxy, cfg.Proxy.Port)
+	var active *bool
+	if routeErr == nil {
+		active = new(bool)
+		*active = outbound != nil
+	}
 	return struct {
 		proxyStatusJSON
-		Config desktop.UIProxyConfig `json:"config"`
-		URL    string                `json:"url"`
-	}{status, cfg.Proxy, status.HealthURL}, nil
+		Config         desktop.UIProxyConfig `json:"config"`
+		URL            string                `json:"url"`
+		OutboundActive *bool                 `json:"outboundActive,omitempty"`
+	}{status, cfg.Proxy, status.HealthURL, active}, nil
 }
 func (p *browserProxy) Status() (any, error) {
 	p.mu.Lock()

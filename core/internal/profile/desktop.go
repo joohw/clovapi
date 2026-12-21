@@ -157,7 +157,6 @@ func NormalizeVendorProfile(p Profile, index int) Profile {
 	if len(accounts) > 0 {
 		baseURL = firstNonEmpty(accounts[0].BaseURL, baseURL)
 		apiKey = firstNonEmpty(accounts[0].APIKey, apiKey)
-		outboundProxy = firstNonEmpty(accounts[0].OutboundProxy, outboundProxy)
 	}
 	apiStyle := NormalizeAPIStyle(string(firstStyle(
 		p.APIStyle,

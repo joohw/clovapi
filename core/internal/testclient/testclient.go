@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/clovapi/switcher/internal/apistyle"
+	"github.com/clovapi/switcher/internal/opencodego"
 )
 
 // returned when POST …/v1/messages returns 404 so callers can try OpenAI chat on the same host.
@@ -144,6 +145,7 @@ func probeOpenAIChatPOST(base, apiKey, model string) error {
 	req.Header.Set("Authorization", "Bearer "+apiKey)
 	req.Header.Set("Content-Type", "application/json")
 	client := &http.Client{Timeout: 45 * time.Second}
+	opencodego.ApplySession(req, nil, nil)
 	resp, err := client.Do(req)
 	if err != nil {
 		return fmt.Errorf("request: %w", err)
@@ -293,6 +295,7 @@ func postJSONProbe(u string, headers map[string]string, payload map[string]any) 
 		req.Header.Set(k, v)
 	}
 	client := &http.Client{Timeout: 45 * time.Second}
+	opencodego.ApplySession(req, nil, nil)
 	resp, err := client.Do(req)
 	if err != nil {
 		return fmt.Errorf("request: %w", err)

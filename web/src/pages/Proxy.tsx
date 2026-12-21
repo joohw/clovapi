@@ -31,7 +31,7 @@ export function ProxyPage() {
           checked(await api.proxyStart(parsed.port, parsed.host));
         }
       } finally { await refresh(); }
-    }, tr('代理地址已更新', 'Proxy address updated'));
+    }, tr('网关地址已更新', 'Gateway address updated'));
     if (ok) { setDirty(false); setEditing(false); }
   };
 
@@ -43,15 +43,15 @@ export function ProxyPage() {
 
   return <>
     <PageHeading
-      title="Proxy"
+      title={tr('本地网关', 'Gateway')}
       description={tr('所有已添加与本机自动纳管的模型都通过同一个本地网关暴露，复制地址即可接入任意客户端。', 'Every configured and auto-discovered model is served through one local gateway endpoint.')}
     />
 
     <div className="quick-start-stack">
       <section className="panel gateway-banner">
         <div className="proxy-settings-heading">
-          <div className="proxy-settings-title"><h2>{tr('本地代理', 'Local proxy')}</h2><span className="proxy-settings-status" role="status"><span className={`status-dot ${status.running ? 'running' : ''}`} />{status.running ? tr('运行中', 'Running') : tr('已停止', 'Stopped')}</span></div>
-          <div className="actions">{status.running ? <><Button busy={proxyBusy} disabled={editing} onClick={() => void control('restart')}><RotateCw size={15} />{tr('重启', 'Restart')}</Button><Button busy={proxyBusy} disabled={editing} onClick={() => void control('stop')}><Square size={13} />{tr('停止', 'Stop')}</Button></> : <Button variant="primary" busy={proxyBusy} disabled={editing} onClick={() => void control('start')}><Play size={14} />{tr('启动代理', 'Start proxy')}</Button>}</div>
+          <div className="proxy-settings-title"><h2>{tr('本地网关', 'Local gateway')}</h2><span className="proxy-settings-status" role="status"><span className={`status-dot ${status.running ? 'running' : ''}`} />{status.running ? tr('运行中', 'Running') : tr('已停止', 'Stopped')}</span></div>
+          <div className="actions">{status.running ? <><Button busy={proxyBusy} disabled={editing} onClick={() => void control('restart')}><RotateCw size={15} />{tr('重启', 'Restart')}</Button><Button busy={proxyBusy} disabled={editing} onClick={() => void control('stop')}><Square size={13} />{tr('停止', 'Stop')}</Button></> : <Button variant="primary" busy={proxyBusy} disabled={editing} onClick={() => void control('start')}><Play size={14} />{tr('启动网关', 'Start gateway')}</Button>}</div>
         </div>
         {editing && <form className="proxy-address-editor" onSubmit={saveAddress} onKeyDown={event => { if (event.key === 'Escape' && !proxyBusy) { event.preventDefault(); cancelEdit(); } }}>
           <label htmlFor="proxy-listen-address">{tr('监听地址', 'Listen address')}</label>
@@ -59,7 +59,7 @@ export function ProxyPage() {
             <Input id="proxy-listen-address" required autoFocus disabled={proxyBusy} value={address} onChange={event => { setDirty(true); setAddress(event.target.value); }} placeholder="127.0.0.1:27483" />
             <div className="actions"><Button type="submit" variant="primary" busy={proxyBusy} disabled={!dirty}>{tr('保存', 'Save')}</Button><Button disabled={proxyBusy} onClick={cancelEdit}>{tr('取消', 'Cancel')}</Button></div>
           </div>
-          {status.running && <p className="muted">{tr('保存后会重启代理，请同步更新客户端地址。', 'Saving restarts the proxy. Update your client address to match.')}</p>}
+          {status.running && <p className="muted">{tr('保存后会重启网关，请同步更新客户端地址。', 'Saving restarts the gateway. Update your client address to match.')}</p>}
         </form>}
         <div className="gateway-banner-item">
           <span className="gateway-label">

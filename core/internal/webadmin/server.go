@@ -121,7 +121,7 @@ func isApplicationRoute(path string) bool {
 		return true
 	}
 	switch strings.TrimSuffix(path, "/") {
-	case "/models", "/providers", "/routing", "/agents", "/proxy", "/quick-start", "/logs", "/call-logs", "/system-logs", "/settings":
+	case "/get-started", "/models", "/providers", "/routing", "/agents", "/gateway", "/proxy", "/proxy/new", "/quick-start", "/logs", "/call-logs", "/system-logs", "/settings":
 		return true
 	default:
 		return false
@@ -173,6 +173,15 @@ func (s *Server) dispatch(r *http.Request, body []byte) (any, error) {
 	case "/api/admin/info":
 		_, err := exec.LookPath("ollama")
 		return map[string]any{"ok": true, "version": buildinfo.Display(), "isDev": s.Dev, "ollamaInstalled": err == nil}, nil
+	case "/api/admin/outbound/update":
+		var change desktop.ProxyChange
+		if err := json.Unmarshal(body, &change); err != nil {
+			return nil, err
+		}
+		if err := desktop.UpdateOutbound(change); err != nil {
+			return nil, err
+		}
+		return map[string]bool{"ok": true}, nil
 	case "/api/admin/profiles/load":
 		return loadProfiles(r), nil
 	case "/api/admin/profiles/save":
@@ -224,6 +233,8 @@ func (s *Server) dispatch(r *http.Request, body []byte) (any, error) {
 			return nil, fmt.Errorf("provider and model required")
 		}
 		return desktop.TestProviderModel(p.Provider, p.Model, p.Port), nil
+	case "/api/admin/proxy/activity":
+		return s.routeActivity(r, body)
 	case "/api/admin/proxy/status", "/api/admin/proxy/health":
 		return s.Proxy.Status()
 	case "/api/admin/proxy/start":

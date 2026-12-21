@@ -1,3 +1,5 @@
+import { arrayMove } from '@dnd-kit/sortable';
+import { SortableList, SortableRow } from '../components/SortableList';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
@@ -137,7 +139,7 @@ export function Routing() {
             </div>
 
             <div className="routing-members">
-              {group.members.length > 0 ? group.members.map((member, index) => {
+              {group.members.length > 0 ? <SortableList members={group.members} onMove={(from, to) => run(`order:${group.id}`, () => mutate(current => reorderGroupMember(current, group.id, from, to)))}>{(member, index) => {
                 const unifiedId = `${member.providerId}/${member.modelId}`;
                 const h = health[unifiedId.toLowerCase()];
                 const coolingSec = h?.state === 'cooling' && h.cooldownUntil
@@ -147,7 +149,7 @@ export function Routing() {
                 const testState = tests[unifiedId];
                 const isPicked = group.strategy === 'manual' && activeManualId === member.id;
                 return (
-                  <div className={`routing-member-row ${member.enabled ? '' : 'muted-row'} ${isPicked ? 'picked' : ''}`} key={member.id}>
+                  <SortableRow id={member.id} className={`${member.enabled ? '' : 'muted-row'} ${isPicked ? 'picked' : ''}`}>
                     <span className="account-order">{index + 1}</span>
                     <ProviderIcon id={member.providerId} small />
                     <div className="routing-member-info">
@@ -223,9 +225,9 @@ export function Routing() {
                         <PlugZap size={13} />
                       </IconButton>
                     </div>
-                  </div>
+                  </SortableRow>
                 );
-              }) : (
+              }}</SortableList> : (
                 <div className="subtle-empty">
                   {tr('此路由组还没有成员模型，点击右上角编辑添加。', 'No models in this group yet. Edit the group to add models.')}
                 </div>
@@ -421,8 +423,8 @@ function RoutingGroupEditor({
 
         {members.length > 0 && (
           <div className="routing-editor-members">
-            {members.map((member, index) => (
-              <div className="routing-member-row" key={member.id}>
+            <SortableList members={members} scrollable onMove={(from, to) => setMembers(arrayMove(members, from, to))}>{(member, index) => (
+              <SortableRow id={member.id}>
                 <span className="account-order">{index + 1}</span>
                 <ProviderIcon id={member.providerId} small />
                 <div className="routing-member-info">
@@ -433,8 +435,8 @@ function RoutingGroupEditor({
                   <IconButton label={tr('下移', 'Move down')} disabled={index === members.length - 1} onClick={() => moveMember(index, index + 1)}><ArrowDown size={13} /></IconButton>
                   <IconButton label={tr('移除成员', 'Remove')} onClick={() => setMembers(current => current.filter(m => m.id !== member.id))}><Trash2 size={13} /></IconButton>
                 </div>
-              </div>
-            ))}
+              </SortableRow>
+            )}</SortableList>
           </div>
         )}
 

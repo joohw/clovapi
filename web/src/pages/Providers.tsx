@@ -1,14 +1,15 @@
-import { endpointKey, proxyUsage } from '../domain';
-import { ProxyPicker, proxyLabel } from './Outbound';
+import { quotaDisplay, endpointKey, proxyUsage } from '../domain';
+import { ProxyPicker, proxyLabel, useProxyOptions } from './Outbound';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ArrowDown, ArrowUp, Check, ChevronDown, CircleAlert, Eye, EyeOff, FolderSearch, Globe, LoaderCircle, Pencil, PlugZap, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
 import { checked, useApp } from '../context';
 import { type Configuration, type CustomAccount, type CustomGroup, effectiveAPIAccounts, groupCustomModels, maskAPIKey, matchVendorPreset, modelSlug, providerId, removeAccount, removeAPIAccount, removeCustomGroup, removeVendor, reorderAccounts, reorderAPIAccounts, saveModel, sliceProviderModels, upsertAPIAccount, upsertVendor } from '../domain';
 import type { APIAccount, DiscoveredSource, Preset, PresetCategory, SubscriptionAccount, Vendor, VendorModel, VendorUsageResult } from '../types';
 import { CustomAPIEditor, CustomAPIForm, ProviderFields } from './CustomAPIEditor';
+import { SortableList, SortableRow } from '../components/SortableList';
 import { useModelTests } from '../model-tests';
 import { Button, Confirm, CopyButton, Dialog, Empty, IconButton, PageHeading, ProviderIcon, ProviderName } from '../components/common';
 
@@ -61,7 +62,6 @@ export function Providers() {
       {proxyLabel(config, address)}{count ? ' · ' + count : ''}
     </span>;
   }
-  const [accountProxyEditor, setAccountProxyEditor] = useState<SubscriptionAccount | null>(null);
   const [customEditor, setCustomEditor] = useState<{ group: CustomGroup; readOnOpen?: boolean } | null>(null);
   const [apiAccountEditor, setApiAccountEditor] = useState<{ vendor: Vendor; account?: APIAccount } | null>(null);
   const [discoveryOpen, setDiscoveryOpen] = useState(false);
@@ -469,10 +469,10 @@ export function Providers() {
           <div className="provider-content">
             {vendor.kind === 'subscription' && (
               <div className="accounts-section">
-                {shownAccounts.length > 0 ? shownAccounts.map((account, index) => {
+                {shownAccounts.length > 0 ? <SortableList members={shownAccounts} onMove={(from, to) => run(`order:${id}`, () => mutate(current => reorderAccounts(current, id, from, to)))}>{(account, index) => {
                   const accountTitle = account.accountName || account.email || account.label;
                   return (
-                    <div className="account-row" key={account.id}>
+                    <SortableRow id={account.id} className="account-row">
                       <div className="account-info">
                         <div className="account-title-line">
                           <strong>{accountTitle}</strong>
@@ -490,13 +490,13 @@ export function Providers() {
                           <IconButton label={tr('上移账号', 'Move account up')} disabled={index === 0 || busy.has(`order:${id}`) || Boolean(query)} onClick={() => void run(`order:${id}`, () => mutate(current => reorderAccounts(current, id, index, index - 1)))}><ArrowUp size={14} /></IconButton>
                           <IconButton label={tr('下移账号', 'Move account down')} disabled={index === accounts.length - 1 || busy.has(`order:${id}`) || Boolean(query)} onClick={() => void run(`order:${id}`, () => mutate(current => reorderAccounts(current, id, index, index + 1)))}><ArrowDown size={14} /></IconButton>
                         </>}
-                        <IconButton label={tr('设置账号出站代理', 'Set account proxy')} onClick={() => setAccountProxyEditor(account)}><Globe size={14} /></IconButton>
+                        <AccountProxyMenu target={{ account }} />
                         <IconButton label={tr('刷新账号模型', 'Refresh account models')} disabled={busy.has(`fetch:${account.id}`)} onClick={() => void fetchModels(vendor, account)}><RefreshCw size={14} className={busy.has(`fetch:${account.id}`) ? 'spin' : ''} /></IconButton>
                         <IconButton label={tr('移除账号', 'Remove account')} onClick={() => void chooseRemoval(tr('移除订阅账号？', 'Remove subscription account?'), `${accountTitle} — ${account.nativeCredential ? tr('仅从 clovapi 取消复用关联，不会删除你本机原生 CLI 凭据。', 'Only unlinks from clovapi; your native CLI credentials stay intact.') : tr('将移除此账号的本地凭据与路由配置。', 'Local credentials and routes for this account will be removed.')}`, current => removeAccount(current, account), undefined, account.id)}><Trash2 size={14} /></IconButton>
                       </div>
-                    </div>
+                    </SortableRow>
                   );
-                }) : !query && (
+                }}</SortableList> : !query && (
                   <div className="subtle-empty">
                     {tr('添加账号后即可同步订阅中的模型。', 'Add an account to sync your subscription models.')}
                     {loggedIn && <Button variant="ghost" onClick={() => void fetchModels(vendor)}>{tr('同步已有登录', 'Sync existing sign-in')}</Button>}
@@ -521,7 +521,7 @@ export function Providers() {
 
             {isNamedAPI && apiAccounts.length > 0 && (
               <div className="accounts-section">
-                {apiAccounts.map((acc, index) => {
+                <SortableList members={apiAccounts} onMove={(from, to) => run(`order-api:${vendor.name}`, () => mutate(current => reorderAPIAccounts(current, vendor.name, from, to)))}>{(acc, index) => {
                   const accountTitle = acc.label || tr(`账号 ${index + 1}`, `Account ${index + 1}`);
                   const keyPreview = maskAPIKey(acc.apiKey);
                   const endpoint = acc.baseUrl || vendor.baseUrl;
@@ -530,7 +530,7 @@ export function Providers() {
                     ? config.usageCache?.usages?.find(item => item.vendor === vendor.name && item.sourceId === acc.id)
                     : config.usageCache?.usages?.find(item => item.vendor === vendor.name);
                   return (
-                    <div className="account-row" key={acc.id}>
+                    <SortableRow key={acc.id} id={acc.id} className="account-row">
                       <div className="account-info">
                         <div className="account-title-line">
                           <strong>{accountTitle}</strong>
@@ -545,7 +545,7 @@ export function Providers() {
                           <IconButton label={tr('上移账号', 'Move account up')} disabled={index === 0 || busy.has(`order-api:${vendor.name}`) || Boolean(query)} onClick={() => void run(`order-api:${vendor.name}`, () => mutate(current => reorderAPIAccounts(current, vendor.name, index, index - 1)))}><ArrowUp size={14} /></IconButton>
                           <IconButton label={tr('下移账号', 'Move account down')} disabled={index === apiAccounts.length - 1 || busy.has(`order-api:${vendor.name}`) || Boolean(query)} onClick={() => void run(`order-api:${vendor.name}`, () => mutate(current => reorderAPIAccounts(current, vendor.name, index, index + 1)))}><ArrowDown size={14} /></IconButton>
                         </>}
-                        <IconButton label={tr('编辑账号与出站代理', 'Edit account & proxy')} onClick={() => setApiAccountEditor({ vendor, account: acc })}><Globe size={14} /></IconButton>
+                        <AccountProxyMenu target={{ vendor, account: acc }} />
                         {vendor.modelAdapter !== 'manual' && endpoint && (
                           <IconButton label={tr('刷新账号模型与额度', 'Refresh models & quota')} disabled={busy.has(`fetch:${vendor.name}::${acc.id}`)} onClick={() => void fetchModels(vendor, undefined, hasPersistedAPIAccounts ? acc : undefined)}><RefreshCw size={14} className={busy.has(`fetch:${vendor.name}::${acc.id}`) ? 'spin' : ''} /></IconButton>
                         )}
@@ -554,9 +554,9 @@ export function Providers() {
                           <IconButton label={tr('移除账号', 'Remove account')} onClick={() => void chooseRemoval(tr('移除 API 账号？', 'Remove API account?'), `${vendor.name} · ${accountTitle}`, current => removeAPIAccount(current, vendor.name, acc.id), vendor.name, acc.id)}><Trash2 size={14} /></IconButton>
                         )}
                       </div>
-                    </div>
+                    </SortableRow>
                   );
-                })}
+                }}</SortableList>
               </div>
             )}
 
@@ -663,7 +663,6 @@ export function Providers() {
     {customEditor && <CustomAPIEditor {...customEditor} onClose={() => setCustomEditor(null)} />}
     {providerEditor && <ProviderEditor key={`${providerEditor.vendor?.name || 'new-provider'}:${providerEditor.category || 'official'}`} vendor={providerEditor.vendor} initialCategory={providerEditor.category} presets={presets} onClose={() => setProviderEditor(null)} onNotify={notify} />}
     {modelEditor && <ModelEditor key={`${modelEditor.vendor.name}/${modelEditor.model?.id || 'new'}`} {...modelEditor} onClose={() => setModelEditor(null)} />}
-    {accountProxyEditor && <AccountProxyEditor key={accountProxyEditor.id} account={accountProxyEditor} onClose={() => setAccountProxyEditor(null)} />}
     {apiAccountEditor && <APIAccountEditor key={`${apiAccountEditor.vendor.name}/${apiAccountEditor.account?.id || 'new'}`} {...apiAccountEditor} onClose={() => setApiAccountEditor(null)} />}
     {localDelete && <Confirm
       title={localDelete.title}
@@ -764,18 +763,40 @@ function DiscoveryDialog({
 function Usage({ value }: { value?: VendorUsageResult }) {
   const { tr } = useApp();
   if (!value) return null;
+  const today = new Date().toDateString();
+  const labels: Record<string, string> = {
+    five_hour: tr('5 小时', '5 hours'),
+    weekly_limit: tr('每周', 'Weekly'),
+    seven_day: tr('每周', 'Weekly'),
+    monthly_limit: tr('每月', 'Monthly'),
+  };
   const tiers = value.usage?.tiers;
   const summary = value.text || value.usage?.data?.map(row => `${row.planName || ''} ${row.remaining ?? row.total ?? '—'} ${row.unit || ''}`.trim()).filter(Boolean).join(' · ');
   if (!tiers?.length && !summary) return null;
   return (
     <div className="usage-content">
-      {tiers?.map(tier => (
-        <div className="usage-tier" key={tier.name}>
-          <span>{tier.name}</span>
-          <meter min={0} max={100} value={tier.utilization} aria-label={tier.name} />
-          <span>{Math.round(tier.utilization)}% {tr('已用', 'used')}</span>
-        </div>
-      ))}
+      {tiers?.map(tier => {
+        const { used, state } = quotaDisplay(tier.utilization);
+        const name = labels[tier.name] || tier.name;
+        const reset = tier.resetsAt ? new Date(tier.resetsAt) : null;
+        const percent = Math.min(99.9, Math.round(used * 10) / 10);
+        return (
+          <div className="usage-tier" key={tier.name} data-state={state}>
+            <span>{name}</span>
+            <span className="quota-track" role="meter" aria-label={name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={used}>
+              <span style={{ width: `${used}%` }} />
+            </span>
+            <span className="quota-value">{state === 'exhausted' ? tr('100% 已用完', '100% exhausted') : tr(`${percent}% 已用`, `${percent}% used`)}</span>
+            {reset && Number.isFinite(reset.getTime()) && (
+              <time dateTime={tier.resetsAt} title={tr('重置时间', 'Resets at') + ' ' + reset.toLocaleString()}>
+                <RefreshCw size={11} aria-label={tr('重置时间', 'Resets at')} />
+                {reset.toDateString() !== today && `${reset.getMonth() + 1}/${reset.getDate()} `}
+                {reset.toTimeString().slice(0, 5)}
+              </time>
+            )}
+          </div>
+        );
+      })}
       {!tiers?.length && summary && <span>{summary}</span>}
     </div>
   );
@@ -1026,6 +1047,9 @@ function ModelEditor({ vendor, model, customAccount, onClose }: { vendor: Vendor
           <SelectItem value="responses">OpenAI Responses</SelectItem>
           <SelectItem value="message">Anthropic Messages</SelectItem>
           <SelectItem value="gemini">Google Gemini</SelectItem>
+          <SelectItem value="decision">OpenAI Decisions</SelectItem>
+          <SelectItem value="gemini-decision">Gemini Decisions</SelectItem>
+          <SelectItem value="systemone">TypeSafe Jev</SelectItem>
         </SelectContent>
       </Select>
     </label>
@@ -1037,42 +1061,62 @@ function ModelEditor({ vendor, model, customAccount, onClose }: { vendor: Vendor
   </form></Dialog>;
 }
 
-function AccountProxyEditor({ account, onClose }: { account: SubscriptionAccount; onClose: () => void }) {
+type ProxyTarget =
+  | { account: SubscriptionAccount }
+  | { vendor: Vendor; account: APIAccount };
+
+function AccountProxyMenu({ target }: { target: ProxyTarget }) {
   const { tr, mutate, run, busy } = useApp();
-  const [proxy, setProxy] = useState(account.outboundProxy || '');
-  const title = account.accountName || account.email || account.label;
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    const ok = await run(`proxy:${account.id}`, async () => {
-      await mutate(current => ({
-        ...current,
-        subscriptionAccounts: current.subscriptionAccounts.map(item =>
-          item.id === account.id ? { ...item, outboundProxy: proxy.trim() } : item,
-        ),
-      }));
+  const action = `proxy:${'vendor' in target ? target.vendor.name : target.account.providerId}:${target.account.id}`;
+  const { items, selected, select, openAddProxy, dialog } = useProxyOptions(target.account.outboundProxy || '', proxy => {
+    void run(action, async () => {
+      await mutate(current => {
+        if ('vendor' in target) {
+          return {
+            ...current,
+            profiles: current.profiles.map(vendor => {
+              if (vendor.name !== target.vendor.name) return vendor;
+              // Single-key profiles store their proxy directly on the provider.
+              if (!vendor.accounts?.length) return { ...vendor, outboundProxy: proxy };
+              return {
+                ...vendor,
+                accounts: vendor.accounts.map(item =>
+                  item.id === target.account.id ? { ...item, outboundProxy: proxy } : item,
+                ),
+              };
+            }),
+          };
+        }
+        return {
+          ...current,
+          subscriptionAccounts: current.subscriptionAccounts.map(item =>
+            item.id === target.account.id ? { ...item, outboundProxy: proxy } : item,
+          ),
+        };
+      });
     }, tr('账号出站代理已保存', 'Account outbound proxy saved'));
-    if (ok) onClose();
-  };
-  return (
-    <Dialog
-      title={tr('设置账号出站代理', 'Account outbound proxy')}
-      description={`${title} — ${tr('为该订阅账号单独指定代理，实现多账号网络隔离。可选择继承全局设置。', 'Bind an isolated outbound proxy for this subscription account. Choose to inherit global settings.')}`}
-      onClose={onClose}
-    >
-      <form onSubmit={submit}>
-        <label className="field">
-          {tr('出站代理', 'Outbound proxy')}
-          <ProxyPicker endpoint={account.providerId} value={proxy} onChange={setProxy} />
-
-        </label>
-        <div className="dialog-actions">
-
-          <Button onClick={onClose} disabled={busy.has(`proxy:${account.id}`)}>{tr('取消', 'Cancel')}</Button>
-          <Button type="submit" variant="primary" busy={busy.has(`proxy:${account.id}`)}>{tr('保存', 'Save')}</Button>
-        </div>
-      </form>
-    </Dialog>
-  );
+  });
+  return <>
+    {dialog}
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <IconButton label={tr('代理选择', 'Select proxy')} disabled={busy.has(action)}>
+          {busy.has(action) ? <LoaderCircle size={14} className="spin" /> : <Globe size={14} />}
+        </IconButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuRadioGroup value={selected} onValueChange={select}>
+          {items.map(({ key, label, disabled }) => (
+            <DropdownMenuRadioItem key={key} value={key} disabled={disabled}>{label}</DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={openAddProxy}>
+          <Plus size={14} />{tr('添加代理', 'Add proxy')}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  </>;
 }
 
 function APIAccountEditor({ vendor, account, onClose }: { vendor: Vendor; account?: APIAccount; onClose: () => void }) {

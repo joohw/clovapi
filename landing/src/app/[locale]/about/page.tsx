@@ -103,8 +103,8 @@ export default async function AboutPage({ params }: AboutPageProps) {
           <h2>{english ? "Open development & local privacy" : "开放开发与本地隐私"}</h2>
           <p>
             {english
-              ? "Source code and releases are public on GitHub. All profiles, API keys, OAuth tokens, and SQLite logs remain strictly on your device."
-              : "clovapi 的源代码和版本发布均公开在 GitHub。所有配置、API Key、OAuth 凭据与 SQLite 调用日志都只保存在你自己的设备上。"}
+              ? "The source code is public on GitHub. Download the latest release from clovapi.com. All profiles, API keys, OAuth tokens, and SQLite logs remain strictly on your device."
+              : "clovapi 在 GitHub 公开源代码，最新版本可从 clovapi.com 下载。所有配置、API Key、OAuth 凭据与 SQLite 调用日志都只保存在你自己的设备上。"}
           </p>
           <p>
             <a href={GITHUB_REPO_URL} target="_blank" rel="noopener noreferrer">

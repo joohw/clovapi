@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowDownToLine, ChevronDown } from "lucide-react";
 import { FaApple, FaLinux, FaWindows } from "react-icons/fa";
 import { useTranslation } from "react-i18next";
-import { getDesktopDownloadUrls } from "@/lib/downloads";
+import { desktopDownloads } from "@/lib/downloads";
 import { cn } from "@/lib/utils";
 
 type OsKey = "macos" | "windows" | "linux";
@@ -31,7 +31,7 @@ export function ClientDownloadButtons({
   const { i18n } = useTranslation();
   const english = i18n.language.startsWith("en");
   const { macArm64, macAmd64, windowsAmd64, windowsArm64, installScript } =
-    getDesktopDownloadUrls();
+    desktopDownloads;
   const [open, setOpen] = useState(false);
   const [osKey, setOsKey] = useState<OsKey>("macos");
   const containerRef = useRef<HTMLDivElement>(null);
@@ -68,28 +68,28 @@ export function ClientDownloadButtons({
       id: "macos-arm64" as const,
       label: "macOS (Apple Silicon)",
       href: macArm64,
-      download: true as const,
+      download: false as const,
       Icon: FaApple,
     },
     {
       id: "macos-amd64" as const,
       label: "macOS (Intel)",
       href: macAmd64,
-      download: true as const,
+      download: false as const,
       Icon: FaApple,
     },
     {
       id: "windows-amd64" as const,
       label: "Windows (x64)",
       href: windowsAmd64,
-      download: true as const,
+      download: false as const,
       Icon: FaWindows,
     },
     {
       id: "windows-arm64" as const,
       label: "Windows (ARM64)",
       href: windowsArm64,
-      download: true as const,
+      download: false as const,
       Icon: FaWindows,
     },
     {

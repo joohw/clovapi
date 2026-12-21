@@ -1,10 +1,7 @@
 #!/usr/bin/env sh
 set -eu
 
-REPO_SLUG="joohw/clovapi"
-GITHUB_DOWNLOAD_ROOT="https://github.com/$REPO_SLUG/releases/download"
 DEFAULT_R2_BASE_ROOT="https://downloads.clovapi.com/clovapi"
-FALLBACK_VERSION_TAG="v0.2.24"
 
 log() {
   printf '%s\n' "[clovapi install] $*" >&2
@@ -24,12 +21,10 @@ trim_trailing_slash() {
 }
 
 normalize_tag() {
-  cleaned="$(printf '%s' "$1" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
-  case "$cleaned" in
-    "") return 1 ;;
-    v*) printf '%s' "$cleaned" ;;
-    *) printf 'v%s' "$cleaned" ;;
-  esac
+  raw="$(printf '%s' "$1" | tr -d '\r')"
+  version="${raw#v}"
+  printf '%s\n' "$version" | awk 'NR != 1 || !/^[0-9]+\.[0-9]+\.[0-9]+$/ {exit 1}' || fail "invalid release version"
+  printf 'v%s' "$version"
 }
 
 detect_os() {
@@ -66,50 +61,6 @@ sha256_of_file() {
   fail "no sha256 tool found (need sha256sum/shasum/openssl)"
 }
 
-resolve_github_latest_tag() {
-  effective_url="$(curl -fsSL -o /dev/null -w '%{url_effective}' "https://github.com/$REPO_SLUG/releases/latest" 2>/dev/null || true)"
-  case "$effective_url" in
-    */releases/tag/*)
-      redirect_tag="${effective_url##*/releases/tag/}"
-      if normalize_tag "$redirect_tag"; then
-        return 0
-      fi
-      ;;
-  esac
-
-  api_tag="$(curl -fsSL "https://api.github.com/repos/$REPO_SLUG/releases/latest" 2>/dev/null | sed -n 's/.*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1 || true)"
-  if [ -n "$api_tag" ] && normalize_tag "$api_tag"; then
-    return 0
-  fi
-
-  return 1
-}
-
-resolve_version_tag() {
-  if [ -n "${CLOVAPI_VERSION:-}" ]; then
-    normalize_tag "$CLOVAPI_VERSION" || fail "invalid CLOVAPI_VERSION: $CLOVAPI_VERSION"
-    return
-  fi
-
-  if [ -n "${1:-}" ]; then
-    latest_url="$1/latest.txt"
-    log "resolving latest version from $latest_url"
-    latest_value="$(curl -fsSL "$latest_url" 2>/dev/null || true)"
-    if [ -n "$latest_value" ] && normalize_tag "$latest_value"; then
-      return
-    fi
-  fi
-
-  log "resolving latest release from GitHub ($REPO_SLUG)"
-  if gh_tag="$(resolve_github_latest_tag)"; then
-    printf '%s' "$gh_tag"
-    return
-  fi
-
-  log "falling back to release $FALLBACK_VERSION_TAG"
-  printf '%s' "$FALLBACK_VERSION_TAG"
-}
-
 main() {
   need_cmd curl
   need_cmd awk
@@ -117,23 +68,12 @@ main() {
 
   os_name="$(detect_os)"
   arch_name="$(detect_arch)"
-
-  custom_base="${CLOVAPI_CLI_BASE_URL:-}"
-  custom_r2_root="${CLOVAPI_R2_BASE_ROOT:-}"
-
-  if [ -n "$custom_base" ]; then
-    trimmed_custom="$(trim_trailing_slash "$custom_base")"
-    version_tag="$(resolve_version_tag "$trimmed_custom")"
-    source_bases="$trimmed_custom"
-  else
-    version_tag="$(resolve_version_tag "")"
-    if [ -n "$custom_r2_root" ]; then
-      source_bases="$(trim_trailing_slash "$custom_r2_root") $GITHUB_DOWNLOAD_ROOT"
-    else
-      source_bases="$GITHUB_DOWNLOAD_ROOT $DEFAULT_R2_BASE_ROOT"
-    fi
+  root="$(trim_trailing_slash "${CLOVAPI_CLI_BASE_URL:-${CLOVAPI_R2_BASE_ROOT:-$DEFAULT_R2_BASE_ROOT}}")"
+  version="${CLOVAPI_VERSION:-}"
+  if [ -z "$version" ]; then
+    version="$(curl -fsSL "${CLOVAPI_CLI_LATEST_URL:-$root/latest.txt}")" || fail "cannot read latest release"
   fi
-
+  version_tag="$(normalize_tag "$version")"
   artifact_version="${version_tag#v}"
   archive_name="clovapi_${artifact_version}_${os_name}_${arch_name}.tar.gz"
 
@@ -143,31 +83,12 @@ main() {
   checksum_file="$temp_dir/checksums.txt"
   archive_file="$temp_dir/$archive_name"
 
-  downloaded=""
-  for base_root in $source_bases; do
-    selected_base="$base_root/$version_tag"
-    checksum_url="$selected_base/checksums.txt"
-    archive_url="$selected_base/$archive_name"
+  base="$root/$version_tag"
+  log "downloading $archive_name from $base"
+  curl -fsSL "$base/checksums.txt" -o "$checksum_file"
+  curl -fsSL "$base/$archive_name" -o "$archive_file"
 
-    log "downloading checksums from $checksum_url"
-    if ! curl -fsSL "$checksum_url" -o "$checksum_file"; then
-      log "source failed for $checksum_url, trying next source"
-      continue
-    fi
-
-    log "downloading archive from $archive_url"
-    if ! curl -fsSL "$archive_url" -o "$archive_file"; then
-      log "source failed for $archive_url, trying next source"
-      continue
-    fi
-
-    downloaded="$selected_base"
-    break
-  done
-
-  [ -n "$downloaded" ] || fail "failed to download $archive_name for $version_tag from configured sources"
-
-  expected_sha="$(awk -v n="$archive_name" '$2==n {print $1}' "$checksum_file")"
+  expected_sha="$(awk -v n="$archive_name" '$2==n || $2=="*"n {print $1}' "$checksum_file")"
   [ -n "$expected_sha" ] || fail "checksum entry not found for $archive_name"
 
   actual_sha="$(sha256_of_file "$archive_file")"

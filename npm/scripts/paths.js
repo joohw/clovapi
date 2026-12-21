@@ -31,8 +31,11 @@ function cliInstallLockPath() {
   return path.join(cliBinDir(), ".install.lock");
 }
 
-function vendorBinPath() {
-  return path.join(__dirname, "..", "vendor", exeName());
+function vendorBinPath(platform = process.platform, arch = process.arch) {
+  const osName = { win32: "windows", darwin: "darwin", linux: "linux" }[platform];
+  const cpu = { x64: "amd64", arm64: "arm64" }[arch];
+  if (!osName || !cpu) throw new Error(`unsupported platform: ${platform}/${arch}`);
+  return path.join(__dirname, "..", "vendor", `${osName}-${cpu}`, platform === "win32" ? "clovapi.exe" : "clovapi");
 }
 
 module.exports = {

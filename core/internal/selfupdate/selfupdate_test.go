@@ -2,7 +2,6 @@ package selfupdate
 
 import (
 	"archive/tar"
-	"archive/zip"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -34,8 +33,17 @@ func TestUpdateInstallsIntoConfigBin(t *testing.T) {
 	archiveName := fmt.Sprintf("clovapi_0.1.99_%s_%s.tar.gz", osName, archName)
 	archiveBytes := tarGzWithFile(t, "clovapi", binary)
 	if runtime.GOOS == "windows" {
-		archiveName = fmt.Sprintf("clovapi_0.1.99_%s_%s.exe", osName, archName)
-		archiveBytes = binary
+		archiveName = fmt.Sprintf("clovapi_0.1.99_%s_%s_setup.exe", osName, archName)
+		// Reuse the test program as a small, isolated NSIS protocol fixture.
+		exe, err := os.Executable()
+		if err != nil {
+			t.Fatal(err)
+		}
+		archiveBytes, err = os.ReadFile(exe)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("CLOVAPI_TEST_PAYLOAD", string(binary))
 	}
 	sum := sha256.Sum256(archiveBytes)
 	checksums := hex.EncodeToString(sum[:]) + "  " + archiveName + "\n"
@@ -85,21 +93,14 @@ func TestUpdateInstallsIntoConfigBin(t *testing.T) {
 	}
 }
 
-func zipWithFile(t *testing.T, name string, content []byte) []byte {
-	t.Helper()
-	var buf bytes.Buffer
-	w := zip.NewWriter(&buf)
-	f, err := w.Create(name)
-	if err != nil {
-		t.Fatal(err)
+func TestMain(m *testing.M) {
+	if runtime.GOOS == "windows" && len(os.Args) == 3 && os.Args[1] == "/S" && os.Args[2] == "/EXTRACT" && os.Getenv("CLOVAPI_TEST_PAYLOAD") != "" {
+		if err := os.WriteFile(filepath.Join(filepath.Dir(os.Args[0]), "clovapi.exe"), []byte(os.Getenv("CLOVAPI_TEST_PAYLOAD")), 0600); err != nil {
+			os.Exit(1)
+		}
+		os.Exit(0)
 	}
-	if _, err := f.Write(content); err != nil {
-		t.Fatal(err)
-	}
-	if err := w.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return buf.Bytes()
+	os.Exit(m.Run())
 }
 
 func TestUpdateCheckOnly(t *testing.T) {
@@ -235,32 +236,24 @@ func TestIsNewerVersion(t *testing.T) {
 	}
 }
 
-func TestFetchLatestVersionPrefersNewerGitHubRelease(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/latest.txt":
-			_, _ = w.Write([]byte("v0.2.22\n"))
-		case "/releases/latest":
-			_, _ = w.Write([]byte(`{"tag_name":"v0.2.25"}`))
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	defer srv.Close()
-
-	oldR2, oldGH := defaultLatestURL, githubLatestReleaseURL
-	defaultLatestURL = srv.URL + "/latest.txt"
-	githubLatestReleaseURL = srv.URL + "/releases/latest"
-	t.Cleanup(func() {
-		defaultLatestURL = oldR2
-		githubLatestReleaseURL = oldGH
-	})
-
-	tag, err := FetchLatestVersion(context.Background(), srv.Client())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if tag != "v0.2.25" {
-		t.Fatalf("FetchLatestVersion() = %q, want v0.2.25", tag)
+func TestPublishedVersion(t *testing.T) {
+	t.Setenv("CLOVAPI_CLI_BASE_URL", "")
+	t.Setenv("CLOVAPI_R2_BASE_URL", "")
+	for _, raw := range []string{"0.2.30\n", "v0.2.30", "", "v0.2.3/other", "<html>error</html>"} {
+		t.Run(raw, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_, _ = w.Write([]byte(raw))
+			}))
+			defer srv.Close()
+			t.Setenv("CLOVAPI_CLI_LATEST_URL", srv.URL)
+			tag, err := FetchLatestVersion(context.Background(), srv.Client())
+			if raw == "0.2.30\n" || raw == "v0.2.30" {
+				if err != nil || releaseBaseURL(tag) != "https://downloads.clovapi.com/clovapi/v0.2.30" {
+					t.Fatalf("got tag %q, err %v", tag, err)
+				}
+			} else if err == nil {
+				t.Fatalf("accepted %q", raw)
+			}
+		})
 	}
 }

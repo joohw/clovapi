@@ -15,16 +15,14 @@ if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ]]; then
 fi
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-out="$root/core/dist/macos"
+out="$root/build/release"
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 app="$stage/Clovapi.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$out"
 
-commit=$(git -C "$root" rev-parse HEAD)
-date=$(git -C "$root" show -s --format=%cI HEAD)
-ldflags="-s -w -X github.com/clovapi/switcher/internal/buildinfo.Version=$version -X github.com/clovapi/switcher/internal/buildinfo.Commit=$commit -X github.com/clovapi/switcher/internal/buildinfo.Date=$date"
-(cd "$root/core" && CGO_ENABLED=0 GOOS=darwin GOARCH="$arch" go build -ldflags "$ldflags" -o "$app/Contents/MacOS/clovapi" ./cmd)
+cp "$root/npm/vendor/darwin-$arch/clovapi" "$app/Contents/MacOS/clovapi"
+chmod +x "$app/Contents/MacOS/clovapi"
 
 # Apple bundle versions must be numeric; retain the full version for display.
 bundle_version=${version%%[+-]*}

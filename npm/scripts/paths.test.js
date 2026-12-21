@@ -36,3 +36,16 @@ test("canonical CLI paths live under the clovapi config bin dir", () => {
     delete require.cache[require.resolve("./paths")];
   }
 });
+
+test("bundled executables cover all six release targets", () => {
+  const { vendorBinPath } = require("./paths");
+  for (const platform of ["win32", "linux", "darwin"]) {
+    for (const arch of ["x64", "arm64"]) {
+      const file = vendorBinPath(platform, arch);
+      const folder = (platform === "win32" ? "windows" : platform) + "-" + (arch === "x64" ? "amd64" : arch);
+      assert.equal(path.basename(path.dirname(file)), folder);
+      assert.equal(path.basename(file), platform === "win32" ? "clovapi.exe" : "clovapi");
+    }
+  }
+  assert.throws(() => vendorBinPath("linux", "ia32"), /unsupported/);
+});

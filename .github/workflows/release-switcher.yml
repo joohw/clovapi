@@ -1,235 +1,164 @@
 name: release-switcher
 
-# Core CLI & embedded Web UI release (GoReleaser, npm) — v* tags or manual dispatch.
+# Dispatch a branch to validate all packages. Only a version tag can publish.
 on:
   push:
-    tags:
-      - "v*"
+    tags: ["v*"]
   workflow_dispatch:
-    inputs:
-      version:
-        description: "Release version without leading v (for npm only)"
-        required: false
-        type: string
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: release-switcher-${{ github.ref }}
-  cancel-in-progress: true
-
-env:
-  R2_PUBLIC_BASE_URL: https://downloads.clovapi.com
+  group: release-switcher-${{ github.ref_type == 'tag' && 'production' || github.ref }}
+  cancel-in-progress: false
 
 jobs:
   test-windows:
     runs-on: windows-latest
-    defaults:
-      run:
-        working-directory: core
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-
-      - name: Setup Go
-        uses: actions/setup-go@v6
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
         with:
           go-version-file: core/go.mod
           cache-dependency-path: core/go.sum
+      - run: go -C core test ./...
 
-      - name: Run Windows tests
-        run: go test ./...
-
-      - name: Setup Node for browser UI
-        uses: actions/setup-node@v6
-        with:
-          node-version: "22"
-
-      - name: Check browser UI
-        working-directory: web
-        run: |
-          npm ci
-          npm run check
-          npm test
-          npm run build
-
-  goreleaser:
-    if: github.ref_type == 'tag'
-    needs: test-windows
+  build:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: core
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-
-      - name: Check existing CLI release
-        id: existing_cli_release
-        working-directory: .
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          echo "complete=false" >> "$GITHUB_OUTPUT"
-          if [[ "${GITHUB_REF_NAME:-}" != v* ]]; then
-            exit 0
-          fi
-
-          version="${GITHUB_REF_NAME#v}"
-          required_assets=(
-            "checksums.txt"
-            "clovapi_${version}_darwin_amd64.tar.gz"
-            "clovapi_${version}_darwin_arm64.tar.gz"
-            "clovapi_${version}_linux_amd64.tar.gz"
-            "clovapi_${version}_linux_arm64.tar.gz"
-            "clovapi_${version}_windows_amd64.exe"
-            "clovapi_${version}_windows_arm64.exe"
-          )
-
-          if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets > /tmp/clovapi-release.json 2>/dev/null; then
-            exit 0
-          fi
-
-          for asset in "${required_assets[@]}"; do
-            if ! jq -e --arg name "$asset" '.assets | any(.name == $name)' /tmp/clovapi-release.json >/dev/null; then
-              exit 0
-            fi
-          done
-
-          echo "complete=true" >> "$GITHUB_OUTPUT"
-          echo "Release $GITHUB_REF_NAME already has all CLI assets; skipping GoReleaser publish."
-
-      - name: Setup Go
-        if: steps.existing_cli_release.outputs.complete != 'true'
-        uses: actions/setup-go@v6
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
         with:
           go-version-file: core/go.mod
           cache-dependency-path: core/go.sum
-
-      - name: Run tests
-        if: steps.existing_cli_release.outputs.complete != 'true'
-        run: go test ./...
-
-      - name: Setup GoReleaser
-        if: steps.existing_cli_release.outputs.complete != 'true'
-        uses: goreleaser/goreleaser-action@v7
-        with:
-          version: "~> v2"
-          install-only: true
-
-      - name: Setup Node for embedded browser UI
-        if: steps.existing_cli_release.outputs.complete != 'true'
-        uses: actions/setup-node@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: "22"
+      - id: version
+        run: |
+          tag="v$(node -p "require('./npm/package.json').version")"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then test "$tag" = "$GITHUB_REF_NAME"; fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - run: npm ci --prefix web
+      - run: npm run check:web
+      - run: npm run build
+      - run: go -C core test ./...
+      - run: bash scripts/build-release.sh "${{ steps.version.outputs.tag }}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native
+          path: build/vendor.tar
+          retention-days: 1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-unix
+          path: build/release/*.tar.gz
 
-      - name: GoReleaser release
-        if: steps.existing_cli_release.outputs.complete != 'true'
+  windows-setup:
+    needs: [build, test-windows]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          name: native
+      - name: Build and verify NSIS packages
+        shell: pwsh
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: goreleaser release --clean --config .goreleaser.yaml
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          tar -xf vendor.tar -C npm
+          $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (!(Test-Path -LiteralPath $nsis)) { choco install nsis -y --no-progress }
+          $dir = (New-Item -ItemType Directory -Path build/release -Force).FullName
+          $version = $env:TAG.Substring(1)
+          foreach ($arch in "amd64","arm64") {
+            $binary = (Resolve-Path "npm/vendor/windows-$arch/clovapi.exe").Path
+            $setup = "$dir\clovapi_${version}_windows_${arch}_setup.exe"
+            & $nsis /V2 "/DVERSION=$version" "/DARCH=$arch" "/DOUTPUT=$setup" "/DBINARY=$binary" scripts/windows.nsi
+            if ($LASTEXITCODE -ne 0) { throw "NSIS failed" }
+            $p = Start-Process -FilePath $setup -ArgumentList '/S','/EXTRACT' -Wait -WindowStyle Hidden -PassThru
+            if ($p.ExitCode -ne 0 -or (Get-FileHash "$dir/clovapi.exe").Hash -ne (Get-FileHash $binary).Hash) { throw "Installer verification failed" }
+            Remove-Item -LiteralPath "$dir/clovapi.exe"
+          }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-windows
+          path: build/release/*_setup.exe
 
   macos-dmg:
-    if: github.ref_type == 'tag'
-    needs: goreleaser
+    needs: build
     runs-on: macos-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-
-      - name: Setup Go
-        uses: actions/setup-go@v6
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
         with:
-          go-version-file: core/go.mod
-          cache-dependency-path: core/go.sum
-
-      - name: Setup Node
-        uses: actions/setup-node@v6
+          name: native
+      - run: |
+          tar -xf vendor.tar -C npm
+          bash scripts/package-macos.sh "${{ needs.build.outputs.tag }}" arm64
+          bash scripts/package-macos.sh "${{ needs.build.outputs.tag }}" amd64
+      - uses: actions/upload-artifact@v7
         with:
-          node-version: "22"
+          name: release-macos
+          path: build/release/*.dmg
 
-      - name: Build embedded browser UI
-        working-directory: web
-        run: |
-          npm ci
-          npm run build
-
-      - name: Package macOS disk images
-        run: |
-          bash scripts/package-macos.sh "$GITHUB_REF_NAME" arm64
-          bash scripts/package-macos.sh "$GITHUB_REF_NAME" amd64
-          cd core/dist/macos
-          shasum -a 256 ./*.dmg > macos-checksums.txt
-
-      - name: Upload disk images
+  r2:
+    if: github.ref_type == 'tag'
+    needs: [windows-setup, macos-dmg]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: build/release
+      - name: Publish verified downloads to Cloudflare R2
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "$GITHUB_REF_NAME" core/dist/macos/*.dmg core/dist/macos/macos-checksums.txt --clobber
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_ARTIFACT_PREFIX: ${{ secrets.R2_ARTIFACT_PREFIX }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ secrets.R2_SESSION_TOKEN }}
+        run: bash scripts/publish-r2.sh "$GITHUB_REF_NAME"
 
   npm:
+    needs: [build, test-windows]
     permissions:
       contents: read
       id-token: write
     runs-on: ubuntu-latest
-    needs: [test-windows, goreleaser]
-    if: >-
-      ${{ !cancelled() && needs.test-windows.result == 'success' &&
-          (needs.goreleaser.result == 'success' ||
-           (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.goreleaser.result == 'skipped')) }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-
-      - name: Setup Node
-        uses: actions/setup-node@v6
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          name: native
+      - uses: actions/setup-node@v6
         with:
           node-version: "24"
+          registry-url: https://registry.npmjs.org
           package-manager-cache: false
-          registry-url: "https://registry.npmjs.org"
-
-      - name: Sync package version from tag
-        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+      - name: Pack and smoke test the standalone npm distribution
         working-directory: npm
         run: |
-          target_version="${GITHUB_REF_NAME#v}"
-          current_version="$(node -p "require('./package.json').version")"
-          if [ "$current_version" != "$target_version" ]; then
-            npm version "$target_version" --no-git-tag-version
-          else
-            echo "package.json version already $target_version, skip npm version"
-          fi
-
-      - name: Sync package version from input
-        env:
-          INPUT_VERSION: ${{ inputs.version }}
-        if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.version != '' }}
-        working-directory: npm
-        run: |
-          target_version="$INPUT_VERSION"
-          current_version="$(node -p "require('./package.json').version")"
-          if [ "$current_version" != "$target_version" ]; then
-            npm version "$target_version" --no-git-tag-version
-          else
-            echo "package.json version already $target_version, skip npm version"
-          fi
-
-      - name: Check published npm version
-        id: npm_version
-        working-directory: npm
-        run: |
-          version="$(node -p "require('./package.json').version")"
-          if npm view "@clovapi/cli@${version}" version >/dev/null 2>&1; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-            echo "@clovapi/cli ${version} is already published; skipping npm publish."
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
-
+          tar -xf ../vendor.tar
+          npm test
+          package=$(npm pack --silent)
+          test "$(tar -tzf "$package" | grep -Ec '^package/vendor/(windows|linux|darwin)-(amd64|arm64)/clovapi(\.exe)?$')" = 6
+          export XDG_CONFIG_HOME="$RUNNER_TEMP/config"
+          npm install --prefix "$RUNNER_TEMP/smoke" --offline --no-audit --no-fund "$PWD/$package"
+          version=$(node -p "require('./package.json').version")
+          "$RUNNER_TEMP/smoke/node_modules/.bin/clovapi" version | grep -Fx "clovapi $version"
       - name: Publish npm package
-        if: ${{ steps.npm_version.outputs.exists != 'true' }}
+        if: github.ref_type == 'tag'
         working-directory: npm
-        run: npm publish --access public
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if ! npm view "@clovapi/cli@$version" version >/dev/null 2>&1; then
+            npm publish ./*.tgz --access public
+          fi

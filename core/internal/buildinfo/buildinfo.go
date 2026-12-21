@@ -2,7 +2,7 @@ package buildinfo
 
 import "strings"
 
-// Set at link time via -ldflags (see .goreleaser.yaml).
+// Set at link time via -ldflags (see scripts/build-release.sh).
 var (
 	Version = "0.2.29"
 	Commit  = "none"

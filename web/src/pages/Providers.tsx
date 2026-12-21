@@ -1,10 +1,11 @@
-import { quotaDisplay, endpointKey, proxyUsage } from '../domain';
+import { ModelStatus } from '../components/ModelStatus';
+import { quotaDisplay, defaultProxyAddress, endpointKey, proxyUsage } from '../domain';
 import { ProxyPicker, proxyLabel, useProxyOptions } from './Outbound';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { ArrowDown, ArrowUp, Check, ChevronDown, CircleAlert, Eye, EyeOff, FolderSearch, Globe, LoaderCircle, Pencil, PlugZap, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, Eye, EyeOff, FolderSearch, Globe, LoaderCircle, Pencil, PlugZap, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
 import { checked, useApp } from '../context';
 import { type Configuration, type CustomAccount, type CustomGroup, effectiveAPIAccounts, groupCustomModels, maskAPIKey, matchVendorPreset, modelSlug, providerId, removeAccount, removeAPIAccount, removeCustomGroup, removeVendor, reorderAccounts, reorderAPIAccounts, saveModel, sliceProviderModels, upsertAPIAccount, upsertVendor } from '../domain';
 import type { APIAccount, DiscoveredSource, Preset, PresetCategory, SubscriptionAccount, Vendor, VendorModel, VendorUsageResult } from '../types';
@@ -55,7 +56,7 @@ export function Providers() {
   const [modelEditor, setModelEditor] = useState<{ vendor: Vendor; model?: VendorModel; customAccount?: CustomAccount } | null>(null);
   const proxyCounts = useMemo(() => proxyUsage(config), [config]);
   function proxyBadge(choice: string | undefined, endpoint: string) {
-    const address = choice || config.proxy?.outboundProxy;
+    const address = choice || defaultProxyAddress(config);
     if (!address) return null;
     const count = proxyCounts.get(address)?.get(endpointKey(endpoint))?.length;
     return <span className="protocol-tag" title={tr('同一端点使用该代理的账号数', 'Accounts on this endpoint using this proxy')}>
@@ -574,22 +575,7 @@ export function Providers() {
                       <div className="provider-model-name" title={`${displayName} (${unifiedId}${upstreamNote})`}>
                         <strong>{unifiedId}</strong>
                       </div>
-                      <span className={`test-state ${result?.status || ''}`} title={result?.summary}>
-                        {result?.status === 'pass'
-                          ? <Check size={12} />
-                          : result?.status === 'fail'
-                            ? <CircleAlert size={12} />
-                            : result?.status === 'testing'
-                              ? <LoaderCircle size={12} className="spin" />
-                              : <span className="tiny-dash" />}
-                        {result?.status === 'pass'
-                          ? tr('正常', 'Pass')
-                          : result?.status === 'fail'
-                            ? tr('失败', 'Fail')
-                            : result?.status === 'testing'
-                              ? tr('测试中', 'Testing')
-                              : tr('未测', 'Untested')}
-                      </span>
+                      <ModelStatus testState={result} />
                       <span className="protocol-tag">{model.apiStyle}</span>
                       <div className="row-actions">
                         <CopyButton value={unifiedId} label={`${tr('复制模型 ID', 'Copy model ID')}: ${unifiedId}`} />
@@ -802,7 +788,7 @@ function Usage({ value }: { value?: VendorUsageResult }) {
   );
 }
 
-function ProviderEditor({
+export function ProviderEditor({
   vendor,
   initialCategory = 'official',
   presets,

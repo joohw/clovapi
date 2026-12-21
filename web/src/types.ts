@@ -1,7 +1,8 @@
 export {};
 
 export type ManagementAPI = {
-  updateOutbound(payload: {url: string; name?: string; remove?: boolean}): Promise<{ok: boolean; error?: string}>;
+  testOutbound(url: string): Promise<ProfileTestResult>;
+  updateOutbound(payload: {url: string; name?: string; remove?: boolean}): Promise<{ok: boolean; error?: string; tested?: boolean; passed?: boolean}>;
   which(command: string): Promise<{ ok?: boolean; exists?: boolean; path?: string; error?: string }>;
   authStatus(): Promise<{ ok?: boolean; items?: SubscriptionItem[]; error?: string }>;
   updateStatus(force?: boolean): Promise<UpdateStatusResult>;
@@ -64,13 +65,16 @@ export type ProxyConfig = {
   enabled?: boolean;
   host?: string;
   port?: number;
+  outboundDisabled?: boolean;
   outboundProxy?: string;
   debugLocalOnly?: boolean;
 };
 
-export type RouteActivity = { direct: number; proxied: number };
+export type RouteActivity = { direct: number; proxied: number; proxiedInbound?: number; directInbound?: number; agentInbound?: number; agent: number };
 
 export type ProxyStatusResult = {
+  directProviders?: number;
+  systemProxy?: string;
   outboundActive?: boolean;
   ok?: boolean;
   error?: string;
@@ -99,6 +103,10 @@ export type ProxyLogsResult = {
 
 export type ProfilesLoadResult = {
   savedProxies?: Record<string, string>;
+  proxyChecks?: Record<string, {
+    ip?: string; country?: string; latencyMs: number; testedAt: number;
+    lastSuccess?: number; detail: string; systemAddress?: string;
+  }>;
   ok?: boolean;
   error?: string;
   profiles?: Vendor[];
@@ -410,6 +418,7 @@ export type SubscriptionVendorRow = SubscriptionItem & {
 };
 
 export type ProfileTestPayload = {
+  single?: boolean;
   binding?: string;
   provider?: string;
   provider_id?: string;

@@ -101,24 +101,26 @@ type UIRoutingGroup struct {
 }
 
 type UIProxyConfig struct {
-	Enabled        bool   `json:"enabled"`
-	Host           string `json:"host"`
-	Port           int    `json:"port"`
-	OutboundProxy  string `json:"outboundProxy,omitempty"`
-	DebugLocalOnly *bool  `json:"debugLocalOnly,omitempty"`
+	Enabled          bool   `json:"enabled"`
+	Host             string `json:"host"`
+	Port             int    `json:"port"`
+	OutboundDisabled bool   `json:"outboundDisabled"`
+	OutboundProxy    string `json:"outboundProxy,omitempty"`
+	DebugLocalOnly   *bool  `json:"debugLocalOnly,omitempty"`
 }
 
 type LoadResult struct {
-	SavedProxies         map[string]string       `json:"savedProxies"`
-	OK                   bool                    `json:"ok"`
-	Path                 string                  `json:"path,omitempty"`
-	Version              int                     `json:"version,omitempty"`
-	Proxy                UIProxyConfig           `json:"proxy,omitempty"`
-	Profiles             []UIVendor              `json:"profiles,omitempty"`
-	SubscriptionAccounts []UISubscriptionAccount `json:"subscriptionAccounts,omitempty"`
-	RouteBackends        []UIRouteBackend        `json:"routeBackends,omitempty"`
-	RoutingGroups        []UIRoutingGroup        `json:"routingGroups,omitempty"`
-	Error                string                  `json:"error,omitempty"`
+	ProxyChecks          map[string]profile.ProxyCheck `json:"proxyChecks,omitempty"`
+	SavedProxies         map[string]string             `json:"savedProxies"`
+	OK                   bool                          `json:"ok"`
+	Path                 string                        `json:"path,omitempty"`
+	Version              int                           `json:"version,omitempty"`
+	Proxy                UIProxyConfig                 `json:"proxy,omitempty"`
+	Profiles             []UIVendor                    `json:"profiles,omitempty"`
+	SubscriptionAccounts []UISubscriptionAccount       `json:"subscriptionAccounts,omitempty"`
+	RouteBackends        []UIRouteBackend              `json:"routeBackends,omitempty"`
+	RoutingGroups        []UIRoutingGroup              `json:"routingGroups,omitempty"`
+	Error                string                        `json:"error,omitempty"`
 }
 
 type SaveInput struct {
@@ -131,16 +133,17 @@ type SaveInput struct {
 }
 
 type SaveResult struct {
-	SavedProxies         map[string]string       `json:"savedProxies"`
-	OK                   bool                    `json:"ok"`
-	Path                 string                  `json:"path,omitempty"`
-	Version              int                     `json:"version,omitempty"`
-	Proxy                UIProxyConfig           `json:"proxy,omitempty"`
-	Profiles             []UIVendor              `json:"profiles,omitempty"`
-	SubscriptionAccounts []UISubscriptionAccount `json:"subscriptionAccounts,omitempty"`
-	RouteBackends        []UIRouteBackend        `json:"routeBackends,omitempty"`
-	RoutingGroups        []UIRoutingGroup        `json:"routingGroups,omitempty"`
-	Error                string                  `json:"error,omitempty"`
+	ProxyChecks          map[string]profile.ProxyCheck `json:"proxyChecks,omitempty"`
+	SavedProxies         map[string]string             `json:"savedProxies"`
+	OK                   bool                          `json:"ok"`
+	Path                 string                        `json:"path,omitempty"`
+	Version              int                           `json:"version,omitempty"`
+	Proxy                UIProxyConfig                 `json:"proxy,omitempty"`
+	Profiles             []UIVendor                    `json:"profiles,omitempty"`
+	SubscriptionAccounts []UISubscriptionAccount       `json:"subscriptionAccounts,omitempty"`
+	RouteBackends        []UIRouteBackend              `json:"routeBackends,omitempty"`
+	RoutingGroups        []UIRoutingGroup              `json:"routingGroups,omitempty"`
+	Error                string                        `json:"error,omitempty"`
 }
 
 func vendorToUI(p profile.Profile) UIVendor {
@@ -443,12 +446,14 @@ func storeToUI(s *profile.Store) LoadResult {
 		Path:         path,
 		Version:      s.Version,
 		SavedProxies: proxyCatalog(s),
+		ProxyChecks:  s.ProxyChecks,
 		Proxy: UIProxyConfig{
-			Enabled:        s.Proxy.Enabled,
-			Host:           s.Proxy.Host,
-			Port:           s.Proxy.Port,
-			OutboundProxy:  s.Proxy.OutboundProxy,
-			DebugLocalOnly: boolPtr(s.Proxy.DebugLocalOnly),
+			Enabled:          s.Proxy.Enabled,
+			Host:             s.Proxy.Host,
+			Port:             s.Proxy.Port,
+			OutboundDisabled: s.Proxy.OutboundDisabled,
+			OutboundProxy:    s.Proxy.OutboundProxy,
+			DebugLocalOnly:   boolPtr(s.Proxy.DebugLocalOnly),
 		},
 		Profiles:             profiles,
 		SubscriptionAccounts: accounts,
@@ -525,12 +530,14 @@ func SaveProfiles(input SaveInput) SaveResult {
 			if _, _, perr := netproxy.ParseChoice(input.Proxy.OutboundProxy); perr != nil {
 				return false, perr
 			}
+			preserveDefaultProxy(current, input.Proxy.OutboundProxy)
 			current.Proxy = profile.ProxyConfig{
-				Enabled:        input.Proxy.Enabled,
-				Host:           strings.TrimSpace(input.Proxy.Host),
-				Port:           input.Proxy.Port,
-				OutboundProxy:  strings.TrimSpace(input.Proxy.OutboundProxy),
-				DebugLocalOnly: current.Proxy.DebugLocalOnly,
+				Enabled:          input.Proxy.Enabled,
+				Host:             strings.TrimSpace(input.Proxy.Host),
+				Port:             input.Proxy.Port,
+				OutboundDisabled: input.Proxy.OutboundDisabled,
+				OutboundProxy:    strings.TrimSpace(input.Proxy.OutboundProxy),
+				DebugLocalOnly:   current.Proxy.DebugLocalOnly,
 			}
 			if input.Proxy.DebugLocalOnly != nil {
 				current.Proxy.DebugLocalOnly = *input.Proxy.DebugLocalOnly
@@ -570,8 +577,16 @@ func SaveProfiles(input SaveInput) SaveResult {
 			}
 		}
 		if input.RoutingGroups != nil {
+			const maxModels = 6
+			existing := make(map[string]int, len(current.RoutingGroups))
+			for _, group := range current.RoutingGroups {
+				existing[group.ID] = len(group.Members)
+			}
 			current.RoutingGroups = make([]profile.RoutingGroup, 0, len(input.RoutingGroups))
 			for _, g := range input.RoutingGroups {
+				if len(g.Members) > max(maxModels, existing[g.ID]) {
+					return false, fmt.Errorf("routing group %q supports at most %d models", g.ID, maxModels)
+				}
 				current.RoutingGroups = append(current.RoutingGroups, routingGroupFromUI(g))
 			}
 		}
@@ -603,6 +618,7 @@ func SaveProfiles(input SaveInput) SaveResult {
 		OK:                   true,
 		Path:                 out.Path,
 		SavedProxies:         out.SavedProxies,
+		ProxyChecks:          out.ProxyChecks,
 		Version:              out.Version,
 		Proxy:                out.Proxy,
 		Profiles:             out.Profiles,
@@ -613,9 +629,10 @@ func SaveProfiles(input SaveInput) SaveResult {
 }
 
 type ProxyConfigResult struct {
-	OK    bool          `json:"ok"`
-	Proxy UIProxyConfig `json:"proxy,omitempty"`
-	Error string        `json:"error,omitempty"`
+	DirectProviders int           `json:"-"`
+	OK              bool          `json:"ok"`
+	Proxy           UIProxyConfig `json:"proxy,omitempty"`
+	Error           string        `json:"error,omitempty"`
 }
 
 func proxyConfigFromStore(s *profile.Store) UIProxyConfig {
@@ -623,11 +640,12 @@ func proxyConfigFromStore(s *profile.Store) UIProxyConfig {
 		return UIProxyConfig{}
 	}
 	return UIProxyConfig{
-		Enabled:        s.Proxy.Enabled,
-		Host:           s.Proxy.Host,
-		Port:           s.Proxy.Port,
-		OutboundProxy:  s.Proxy.OutboundProxy,
-		DebugLocalOnly: boolPtr(s.Proxy.DebugLocalOnly),
+		Enabled:          s.Proxy.Enabled,
+		Host:             s.Proxy.Host,
+		Port:             s.Proxy.Port,
+		OutboundDisabled: s.Proxy.OutboundDisabled,
+		OutboundProxy:    s.Proxy.OutboundProxy,
+		DebugLocalOnly:   boolPtr(s.Proxy.DebugLocalOnly),
 	}
 }
 
@@ -637,7 +655,7 @@ func LoadProxyConfig() ProxyConfigResult {
 	if err != nil {
 		return ProxyConfigResult{OK: false, Error: err.Error()}
 	}
-	return ProxyConfigResult{OK: true, Proxy: proxyConfigFromStore(s)}
+	return ProxyConfigResult{OK: true, Proxy: proxyConfigFromStore(s), DirectProviders: s.DirectProviderCount()}
 }
 
 // SaveProxyConfig merges proxy settings into profiles.json.
@@ -649,12 +667,14 @@ func SaveProxyConfig(input UIProxyConfig) ProxyConfigResult {
 		if err := checkProxyChoices(current, SaveInput{Proxy: &input}); err != nil {
 			return false, err
 		}
+		preserveDefaultProxy(current, input.OutboundProxy)
 		current.Proxy = profile.ProxyConfig{
-			Enabled:        input.Enabled,
-			Host:           strings.TrimSpace(input.Host),
-			Port:           input.Port,
-			OutboundProxy:  strings.TrimSpace(input.OutboundProxy),
-			DebugLocalOnly: current.Proxy.DebugLocalOnly,
+			Enabled:          input.Enabled,
+			Host:             strings.TrimSpace(input.Host),
+			Port:             input.Port,
+			OutboundDisabled: input.OutboundDisabled,
+			OutboundProxy:    strings.TrimSpace(input.OutboundProxy),
+			DebugLocalOnly:   current.Proxy.DebugLocalOnly,
 		}
 		if input.DebugLocalOnly != nil {
 			current.Proxy.DebugLocalOnly = *input.DebugLocalOnly

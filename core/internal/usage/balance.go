@@ -3,6 +3,7 @@ package usage
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/clovapi/switcher/internal/profile"
 	"io"
 	"net/http"
 	"strings"
@@ -87,6 +88,8 @@ func httpGetJSONWithProxy(url string, headers map[string]string, outboundProxy s
 	if strings.TrimSpace(outboundProxy) != "" {
 		base := netproxy.ClientFor(outboundProxy, 27483)
 		client = &http.Client{Transport: base.Transport, Timeout: 10 * time.Second}
+	} else {
+		client.Transport = profile.DefaultOutboundTransport()
 	}
 	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {

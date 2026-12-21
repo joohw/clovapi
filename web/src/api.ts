@@ -113,6 +113,7 @@ export async function initializeAPI() {
   const info = await request<Info>("info");
   if (!info.ok) throw new Error(info.error || "Cannot connect to the local management service");
   const api: ManagementAPI = {
+    testOutbound: url => request("outbound/test", { url }),
     updateOutbound: payload => request("outbound/update", payload),
     profilesLoad: () => request("profiles/load"),
     profilesSave: (payload) => request("profiles/save", payload),
@@ -130,7 +131,7 @@ export async function initializeAPI() {
     profilesUsage: (vendor, credentialRef = "") => request("profiles/usage", { vendor, credentialRef }),
     profilesTest: (payload) => {
       if (typeof payload === "string") return Promise.resolve({ ok: false, error: "Provider and model required" });
-      return request("profiles/test", { provider: payload.provider || payload.provider_id, model: payload.model || payload.model_id, port: payload.proxy?.port });
+      return request("profiles/test", { provider: payload.provider || payload.provider_id, model: payload.model || payload.model_id, port: payload.proxy?.port, single: payload.single });
     },
     proxyStatus: () => request("proxy/status"),
     proxyActivity: (previous, signal) => request("proxy/activity", previous ?? {}, signal),

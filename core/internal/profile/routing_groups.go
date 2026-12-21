@@ -8,7 +8,8 @@ import (
 )
 
 const (
-	GroupModelPrefix = "group/"
+	AgentIngressPrefix = "/_clovapi/agent"
+	GroupModelPrefix   = "group/"
 
 	RoutingStrategyPriority   = "priority"
 	RoutingStrategyRoundRobin = "round_robin"

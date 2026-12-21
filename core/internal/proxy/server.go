@@ -32,7 +32,7 @@ type Server struct {
 	Config   profile.ProxyConfig
 	// ProfileLoader resolves persisted Desktop v4 profiles; defaults to profile.LoadDesktop when nil (set in ctor).
 	ProfileLoader func() (*profile.Store, error)
-	// HTTPClient performs upstream calls when serving matching ingress/egress requests; defaults in NewServer (streaming-safe, no whole-request timeout).
+	// HTTPClient optionally overrides the per-route client for tests.
 	HTTPClient *http.Client
 	Server     *http.Server
 	Usage      *UsagePoller
@@ -74,7 +74,6 @@ func NewServer(cfg profile.ProxyConfig) *Server {
 	s := &Server{
 		Config:        cfg,
 		ProfileLoader: profile.LoadDesktop,
-		HTTPClient:    defaultUpstreamHTTPClient(),
 		Health:        newRouteHealthTracker(),
 	}
 	s.Usage = NewUsagePoller(s)
@@ -92,6 +91,11 @@ func NewServer(cfg profile.ProxyConfig) *Server {
 	mux.HandleFunc("/__debug/shutdown", s.handleDebugShutdown)
 	mux.HandleFunc("/v1/models", s.handleAggregateModels)
 	mux.HandleFunc("/models", s.handleAggregateModels)
+	agentMux := http.NewServeMux()
+	agentMux.HandleFunc("/v1/models", s.handleAggregateModels)
+	agentMux.HandleFunc("/models", s.handleAggregateModels)
+	agentMux.HandleFunc("/", s.handleProxy)
+	mux.Handle(profile.AgentIngressPrefix+"/", http.StripPrefix(profile.AgentIngressPrefix, agentIngress(agentMux)))
 	mux.HandleFunc("/", s.handleProxy)
 	s.Server = &http.Server{Addr: cfg.Host + ":" + strconv.Itoa(cfg.Port), Handler: mux}
 	return s
@@ -583,9 +587,14 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request) {
 	r.Body = io.NopCloser(bytes.NewReader(payload))
 
 	if !pathOK {
-		msg := "invalid path; use /v1/chat/completions, /v1/responses, /v1/messages, or /{providerId}/v1/..."
+		msg := "invalid path; use /v1/chat/completions, /v1/responses, /v1/messages, /v1/decisions, /v1beta/decisions, /v1/systemone, or /{providerId}/v1/..."
 		logProxyProbeIfNeeded(r, pathOK, http.StatusNotFound, msg)
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": msg})
+		return
+	}
+	if apistyle.Style(ingress.APIStyle).IsDecision() && r.Method != http.MethodPost {
+		w.Header().Set("Allow", "POST")
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "decisions require POST"})
 		return
 	}
 	if (r.Method == http.MethodGet || r.Method == http.MethodHead) && isModelsPath(ingress.PathSuffix) {
@@ -631,6 +640,17 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	compatible := routes[:0]
+	for _, route := range routes {
+		if route.IngressStyle.IsDecision() == route.EgressStyle.IsDecision() {
+			compatible = append(compatible, route)
+		}
+	}
+	routes = compatible
+	if len(routes) == 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "decision and generative protocols cannot be mixed"})
 		return
 	}
 	if s.Usage != nil {
@@ -737,8 +757,7 @@ func (s *Server) tryProxyRoute(
 	upReq.Header.Set("Content-Length", strconv.Itoa(len(upJSON)))
 	upReq.Header.Set("Accept-Encoding", "identity")
 
-	outbound, _ := netproxy.ForRequest(upReq, route.OutboundProxy, s.Config.Port)
-	finish := s.activity.begin(outbound != nil)
+	upReq, responseStarted, finish := s.activity.observe(upReq)
 	defer finish()
 	upStart := time.Now()
 	upResp, err := s.upstreamHTTPForRoute(route).Do(upReq)
@@ -757,6 +776,7 @@ func (s *Server) tryProxyRoute(
 		writeUpstreamRequestFailure(w, failure)
 		return true
 	}
+	responseStarted()
 	if isRetryableRouteStatus(upResp.StatusCode) {
 		s.Health.MarkFailure(route, upResp.StatusCode, fmt.Sprintf("HTTP %d", upResp.StatusCode))
 		if canRetry {
@@ -826,6 +846,19 @@ func (s *Server) tryProxyRoute(
 			}
 		}
 		writeJSON(w, upStatus, map[string]any{"error": map[string]string{"code": "token_expired", "message": message}})
+		return true
+	}
+	if route.IngressStyle.IsDecision() {
+		if upStatus >= 200 && upStatus < 300 {
+			upBody, err = protocol.DecisionResponse(ir, route.EgressStyle, upBody)
+			if err != nil {
+				writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+				return true
+			}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(upStatus)
+		_, _ = w.Write(upBody)
 		return true
 	}
 	if !downstreamStream {
@@ -930,13 +963,6 @@ func ensureProtocolMeta(r *protocol.Request) *protocol.Metadata {
 		r.Meta = &protocol.Metadata{}
 	}
 	return r.Meta
-}
-
-func (s *Server) upstreamHTTP() *http.Client {
-	if s.HTTPClient != nil {
-		return s.HTTPClient
-	}
-	return defaultUpstreamHTTPClient()
 }
 
 func (s *Server) upstreamHTTPForRoute(route proxyresolve.ForwardRoute) *http.Client {

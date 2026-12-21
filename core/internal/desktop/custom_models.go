@@ -43,7 +43,7 @@ func PreviewCustomModels(ctx context.Context, baseURL, key, style string) ListMo
 		style = "message"
 	}
 	headers := vendorModelFetchHeaders(profile.Profile{APIKey: key, BaseURL: baseURL}, style)
-	client := *netproxy.ClientFor(store.Proxy.OutboundProxy, store.Proxy.Port)
+	client := *netproxy.ClientFor(store.Proxy.ResolveOutbound("", ""), store.Proxy.Port)
 	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 		if req.URL.Scheme != u.Scheme || !strings.EqualFold(req.URL.Host, u.Host) || len(via) > 4 {
 			return http.ErrUseLastResponse

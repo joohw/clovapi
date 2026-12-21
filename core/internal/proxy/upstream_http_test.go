@@ -5,6 +5,10 @@ import (
 	"net/http/httptest"
 	"os"
 	"testing"
+
+	"github.com/clovapi/switcher/internal/netproxy"
+	"github.com/clovapi/switcher/internal/profile"
+	"github.com/clovapi/switcher/internal/proxyresolve"
 )
 
 func TestUpstreamHTTPClientIgnoresProxyEnv(t *testing.T) {
@@ -34,5 +38,27 @@ func TestUpstreamHTTPClientIgnoresProxyEnv(t *testing.T) {
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d", resp.StatusCode)
+	}
+}
+
+func TestGlobalOutboundSwitchSelectsRouteClient(t *testing.T) {
+	cfg := profile.ProxyConfig{Port: 27483, OutboundProxy: "http://global"}
+	server := NewServer(cfg)
+	for _, disabled := range []bool{false, true, false} {
+		cfg.OutboundDisabled = disabled
+		for _, account := range []string{"", "socks5://account:1080"} {
+			choice := cfg.ResolveOutbound(account, "http://vendor")
+			want := account
+			if want == "" {
+				want = "http://vendor"
+			}
+			if disabled {
+				want = "direct"
+			}
+			client := server.upstreamHTTPForRoute(proxyresolve.ForwardRoute{OutboundProxy: choice})
+			if client != netproxy.ClientFor(want, cfg.Port) {
+				t.Fatalf("disabled=%v choice=%q, want client for %q", disabled, choice, want)
+			}
+		}
 	}
 }

@@ -12,14 +12,14 @@ import (
 )
 
 func TestResolveChoicePrecedence(t *testing.T) {
-	if got := ResolveChoice("socks5://127.0.0.1:1080", "http://127.0.0.1:7890", "direct"); got != "socks5://127.0.0.1:1080" {
+	if got := ResolveChoice("socks5://127.0.0.1:1080", "http://127.0.0.1:7890"); got != "socks5://127.0.0.1:1080" {
 		t.Fatalf("account proxy should win, got %q", got)
 	}
-	if got := ResolveChoice("", "http://127.0.0.1:7890", "direct"); got != "http://127.0.0.1:7890" {
-		t.Fatalf("vendor proxy should beat global, got %q", got)
+	if got := ResolveChoice("", "http://127.0.0.1:7890"); got != "http://127.0.0.1:7890" {
+		t.Fatalf("vendor proxy should apply, got %q", got)
 	}
-	if got := ResolveChoice("", "", "direct"); got != "direct" {
-		t.Fatalf("global fallback failed, got %q", got)
+	if got := ResolveChoice("", ""); got != "" {
+		t.Fatalf("expected system default, got %q", got)
 	}
 }
 

@@ -78,7 +78,7 @@ func defaultOptions(opts Options) Options {
 		}
 	}
 	if opts.HTTPClient == nil {
-		opts.HTTPClient = &http.Client{Timeout: 800 * time.Millisecond}
+		opts.HTTPClient = &http.Client{Transport: profile.DefaultOutboundTransport(), Timeout: 800 * time.Millisecond}
 	}
 	if opts.ProxyPort <= 0 {
 		opts.ProxyPort = profile.DefaultProxyPort

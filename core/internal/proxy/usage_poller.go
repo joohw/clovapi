@@ -7,7 +7,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/clovapi/switcher/internal/netproxy"
 	"github.com/clovapi/switcher/internal/profile"
 	"github.com/clovapi/switcher/internal/provider"
 	"github.com/clovapi/switcher/internal/proxyresolve"
@@ -236,7 +235,7 @@ func queryStoreUsage(ctx context.Context, store *profile.Store) []UsageSnapshot 
 				if !ok {
 					continue
 				}
-				outboundProxy := netproxy.ResolveChoice(acc.OutboundProxy, vendor.OutboundProxy, store.Proxy.OutboundProxy)
+				outboundProxy := store.Proxy.ResolveOutbound(acc.OutboundProxy, vendor.OutboundProxy)
 				result := usage.QueryVendorUsageWithProxy(baseURL, apiKey, templateType, outboundProxy)
 				out = append(out, UsageSnapshot{
 					OK:         result.Success,

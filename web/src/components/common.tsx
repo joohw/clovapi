@@ -263,6 +263,10 @@ export function Confirm({ title, description, children, confirmLabel, onClose, o
 }
 export function Toast() {
   const { toast, setToast, tr } = useApp();
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (toast) ref.current?.showPopover?.();
+  }, [toast]);
   if (!toast) return null;
-  return <div className={`toast ${toast.error ? 'error' : ''}`} role={toast.error ? 'alert' : 'status'}><Check size={17} /><span>{toast.message}</span><IconButton label={tr('关闭提示', 'Dismiss')} onClick={() => setToast(null)}><X size={15} /></IconButton></div>;
+  return <div ref={ref} popover="manual" key={toast.id} className={`toast ${toast.error ? 'error' : ''}`} role={toast.error ? 'alert' : 'status'}><Check size={17} /><span>{toast.message}</span><IconButton label={tr('关闭提示', 'Dismiss')} onClick={() => setToast(null)}><X size={15} /></IconButton></div>;
 }

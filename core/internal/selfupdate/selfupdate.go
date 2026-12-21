@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/clovapi/switcher/internal/profile"
 	"io"
 	"net/http"
 	"os"
@@ -151,7 +152,7 @@ func fetchGitHubLatestTag(ctx context.Context, client *http.Client) (string, err
 
 // Update downloads and installs the requested release.
 func Update(ctx context.Context, execPath string, opts Options) (Result, error) {
-	client := &http.Client{Timeout: 5 * time.Minute}
+	client := &http.Client{Transport: profile.DefaultOutboundTransport(), Timeout: 5 * time.Minute}
 	current := buildinfo.VersionString()
 
 	versionTag := strings.TrimSpace(opts.VersionTag)

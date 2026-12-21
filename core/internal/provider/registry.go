@@ -64,6 +64,7 @@ var registry = []Definition{
 
 var presets = []Preset{
 	// Official vendor APIs
+	{ID: "typesafe", Name: "TypeSafe", Category: "official", BaseURL: "https://api.typesafe.ai/v1", APIStyle: string(apistyle.SystemOne), DefaultModel: "jev-latest", ModelAdapter: "openai-compatible"},
 	{ID: "openai", Name: "OpenAI", Category: "official", BaseURL: "https://api.openai.com/v1", APIStyle: string(apistyle.OpenAIResponses), DefaultModel: "gpt-4.1", ModelAdapter: "openai-compatible"},
 	{ID: "anthropic", Name: "Anthropic", Category: "official", BaseURL: "https://api.anthropic.com", APIStyle: string(apistyle.Claude), DefaultModel: "claude-sonnet-4-5", ModelAdapter: "openai-compatible"},
 	{ID: "gemini", Name: "Google Gemini", Category: "official", BaseURL: "https://generativelanguage.googleapis.com/v1beta", APIStyle: string(apistyle.Gemini), DefaultModel: "gemini-2.5-pro", ModelAdapter: "openai-compatible"},
@@ -201,7 +202,8 @@ func ParseProxyIngressPath(pathname string) (Ingress, bool) {
 	if len(parts) >= 4 && strings.ToLower(parts[3]) == "v1" {
 		return parseLegacyProxyIngressParts(parts)
 	}
-	if len(parts) < 2 || strings.ToLower(parts[1]) != "v1" {
+	betaDecision := len(parts) == 3 && parts[1] == "v1beta" && parts[2] == "decisions"
+	if len(parts) < 2 || (!betaDecision && strings.ToLower(parts[1]) != "v1") {
 		return Ingress{}, false
 	}
 	providerID, err := url.PathUnescape(parts[0])
@@ -217,6 +219,9 @@ func ParseProxyIngressPath(pathname string) (Ingress, bool) {
 		pathSuffix = "/" + strings.Join(parts[2:], "/")
 	}
 	apiStyle := apiStyleFromPathSuffix(pathSuffix)
+	if betaDecision {
+		apiStyle = apistyle.GeminiDecision.String()
+	}
 	if apiStyle == "" {
 		return Ingress{}, false
 	}
@@ -227,6 +232,9 @@ func parseUnifiedIngressPath(pathname string) (Ingress, bool) {
 	trimmed := "/" + strings.TrimLeft(strings.TrimSpace(pathname), "/")
 	lower := strings.ToLower(trimmed)
 
+	if lower == "/v1beta/decisions" {
+		return Ingress{Unified: true, APIStyle: apistyle.GeminiDecision.String(), PathSuffix: "/decisions"}, true
+	}
 	// /v1beta/models/{model}:generateContent (Gemini SDK convention)
 	if strings.HasPrefix(lower, "/v1beta/models/") {
 		pathSuffix := "/models/" + trimmed[len("/v1beta/models/"):]
@@ -327,6 +335,10 @@ func apiStyleFromPathSuffix(pathSuffix string) string {
 		return ""
 	}
 	switch {
+	case p == "/decisions":
+		return apistyle.Decision.String()
+	case p == "/systemone":
+		return apistyle.SystemOne.String()
 	case p == "/messages" || strings.HasPrefix(p, "/messages/"):
 		return apistyle.Claude.String()
 	case p == "/responses" || strings.HasPrefix(p, "/responses/"):

@@ -1,6 +1,9 @@
 package profile
 
-import "github.com/clovapi/switcher/internal/apistyle"
+import (
+	"github.com/clovapi/switcher/internal/apistyle"
+	"github.com/clovapi/switcher/internal/netproxy"
+)
 
 const StoreVersion = 7
 
@@ -96,11 +99,12 @@ type SmartRoute struct {
 
 // ProxyConfig describes the built-in local proxy/daemon endpoint.
 type ProxyConfig struct {
-	Enabled        bool   `json:"enabled"`
-	Host           string `json:"host"`
-	Port           int    `json:"port"`
-	OutboundProxy  string `json:"outbound_proxy,omitempty"`
-	DebugLocalOnly bool   `json:"debug_local_only,omitempty"`
+	Enabled          bool   `json:"enabled"`
+	Host             string `json:"host"`
+	Port             int    `json:"port"`
+	OutboundDisabled bool   `json:"outbound_disabled,omitempty"`
+	OutboundProxy    string `json:"outbound_proxy,omitempty"`
+	DebugLocalOnly   bool   `json:"debug_local_only,omitempty"`
 }
 
 type RoutingGroupMember struct {
@@ -122,8 +126,17 @@ type RoutingGroup struct {
 	Members     []RoutingGroupMember `json:"members"`
 }
 
+type ProxyCheck struct {
+	netproxy.ExitInfo
+	TestedAt      int64  `json:"testedAt"`
+	LastSuccess   int64  `json:"lastSuccess,omitempty"`
+	Detail        string `json:"detail"`
+	SystemAddress string `json:"systemAddress,omitempty"`
+}
+
 // Store is persisted JSON.
 type Store struct {
+	ProxyChecks         map[string]ProxyCheck `json:"proxy_checks,omitempty"`
 	SavedProxies        map[string]string     `json:"saved_proxies,omitempty"`
 	Version             int                   `json:"version"`
 	List                []Profile             `json:"profiles"` // all saved vendor/API profiles

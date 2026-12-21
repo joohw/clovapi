@@ -153,6 +153,23 @@ function useAppState(api: ManagementAPI, info: Info) {
     return next;
   };
 
+  // Only update outbound settings. Leave the running gateway and its streams alone.
+  const saveOutbound = (outboundDisabled: boolean, selection?: string) => {
+    const next = mutationTail.current.catch(() => {}).then(async () => {
+      await refreshing.current?.catch(() => {});
+      const current = checked(await api.proxyStatus()).config;
+      if (!current) throw new Error(tr('无法读取代理配置', 'Proxy configuration unavailable'));
+      const legacyDirect = /^(direct|none|off)$/i.test(current.outboundProxy || '');
+      const input = { ...current, outboundProxy: selection ?? (legacyDirect ? '' : current.outboundProxy), outboundDisabled };
+      const saved = checked(await api.proxyConfigSave(input)).proxy ?? input;
+      setConfig(previous => ({ ...previous, proxy: saved }));
+      setStatus(previous => ({ ...previous, config: saved, outboundActive: undefined }));
+      void api.proxyStatus().then(result => { if (result.ok) setStatus(result); });
+    });
+    mutationTail.current = next;
+    return next;
+  };
+
   const copy = async (text: string) => {
     try { await navigator.clipboard.writeText(text); notify(tr('已复制', 'Copied to clipboard')); }
     catch { notify(tr('复制失败，请手动选择复制', 'Could not copy. Select and copy the text manually.'), true); }
@@ -161,7 +178,7 @@ function useAppState(api: ManagementAPI, info: Info) {
     api, info,
     locale, localePreference, setLocale, setLocalePreference,
     theme, resolvedTheme, setTheme,
-    tr, config, models, gatewayUrl, presets, status, subscriptions, loading, error, toast, setToast, busy, run, refresh, mutate, notify, copy,
+    tr, config, models, gatewayUrl, presets, status, subscriptions, loading, error, toast, setToast, busy, run, refresh, mutate, saveOutbound, notify, copy,
   };
 }
 

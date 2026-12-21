@@ -39,12 +39,17 @@ export function SortableList<T extends { id: string }>({ members, onMove, childr
   );
 }
 
-export function SortableRow({ id, className = '', children }: { id: string; className?: string; children: ReactNode }) {
+export function SortableRow({ id, className = '', dragWholeRow = false, children }: { id: string; dragWholeRow?: boolean; className?: string; children: ReactNode }) {
   const { tr } = useApp();
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id });
   const label = tr('拖动排序，或按空格抓取后用方向键移动', 'Drag to reorder or press Space and use arrow keys');
   return (
     <div ref={setNodeRef} className={`sortable-row ${className} ${isDragging ? 'dragging' : ''}`}
+      data-drag-row={dragWholeRow && listeners ? true : undefined}
+      onPointerDown={dragWholeRow ? event => {
+        if ((event.target as Element).closest('button, a, input, select, textarea, .row-actions')) return;
+        listeners?.onPointerDown?.(event);
+      } : undefined}
       style={{ transform: CSS.Translate.toString(transform), transition }}>
       <button ref={setActivatorNodeRef} type="button" className="routing-grip" {...attributes} {...listeners}
         disabled={attributes['aria-disabled'] === true} title={label} aria-label={`${label} · ${id}`}>

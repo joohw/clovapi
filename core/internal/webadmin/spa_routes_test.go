@@ -10,7 +10,7 @@ import (
 
 func TestApplicationRoutesServeEmbeddedEntry(t *testing.T) {
 	h := testServer().Handler()
-	for _, path := range []string{"/", "/gateway", "/proxy", "/proxy/new", "/get-started", "/models", "/providers", "/logs", "/call-logs", "/system-logs", "/settings"} {
+	for _, path := range []string{"/", "/gateway", "/proxy", "/get-started", "/models", "/providers", "/logs", "/call-logs", "/system-logs", "/settings"} {
 		paths := []string{path}
 		if path != "/" {
 			paths = append(paths, path+"/")
@@ -43,7 +43,7 @@ func TestApplicationRoutesServeEmbeddedEntry(t *testing.T) {
 
 func TestApplicationRoutesDoNotReplaceMissingResources(t *testing.T) {
 	h := testServer().Handler()
-	for _, path := range []string{"/missing", "/models/missing", "/providers/settings", "/models//", "/assets/missing.js", "/providers/assets/main.js", "/apiicons/missing.svg"} {
+	for _, path := range []string{"/proxy/new", "/proxy/new/", "/missing", "/models/missing", "/providers/settings", "/models//", "/assets/missing.js", "/providers/assets/main.js", "/apiicons/missing.svg"} {
 		t.Run(path, func(t *testing.T) {
 			r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:27484"+path, nil)
 			r.RemoteAddr = "127.0.0.1:5000"

@@ -9,15 +9,25 @@ import (
 type Style string
 
 const (
+	Decision        Style = "decision"
+	GeminiDecision  Style = "gemini-decision"
+	SystemOne       Style = "systemone"
 	Claude          Style = "message"   // POST .../v1/messages (Anthropic Messages)
 	OpenAIChat      Style = "chat"      // POST .../v1/chat/completions
 	OpenAIResponses Style = "responses" // POST .../v1/responses (Codex wire_api)
 	Gemini          Style = "gemini"
 )
 
-// Parse accepts canonical styles (message, chat, responses, gemini) plus legacy aliases.
+func (s Style) IsDecision() bool {
+	return s == Decision || s == GeminiDecision || s == SystemOne
+}
+
+// Parse accepts canonical styles plus legacy aliases.
 func Parse(s string) (Style, error) {
-	switch strings.ToLower(strings.TrimSpace(s)) {
+	s = strings.ToLower(strings.TrimSpace(s))
+	switch s {
+	case string(Decision), string(GeminiDecision), string(SystemOne):
+		return Style(s), nil
 	case string(Claude):
 		return Claude, nil
 	case "claude", "anthropic", "messages":
@@ -33,7 +43,7 @@ func Parse(s string) (Style, error) {
 	case string(Gemini):
 		return Gemini, nil
 	default:
-		return "", fmt.Errorf("unknown api style %q (want chat|responses|message|gemini; legacy aliases: openai-chat|openai-responses|claude|openai)", s)
+		return "", fmt.Errorf("unknown api style %q (want chat|responses|message|gemini|decision|gemini-decision|systemone; legacy aliases: openai-chat|openai-responses|claude|openai)", s)
 	}
 }
 
@@ -41,5 +51,5 @@ func (s Style) String() string { return string(s) }
 
 // All lists styles shown in help / matrices (stable order).
 func All() []Style {
-	return []Style{OpenAIChat, OpenAIResponses, Claude, Gemini}
+	return []Style{OpenAIChat, OpenAIResponses, Claude, Gemini, Decision, GeminiDecision, SystemOne}
 }

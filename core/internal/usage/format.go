@@ -13,6 +13,8 @@ func TierDisplayName(name string) string {
 		return "5小时"
 	case tierWeeklyLimit:
 		return "一周"
+	case tierMonthlyLimit:
+		return "每月"
 	case tierSevenDay:
 		return "7天"
 	case tierSevenDayOpus:
@@ -40,7 +42,7 @@ func formatNumber(v float64) string {
 // FormatDataRow renders one usage row as plain text for CLI and desktop summaries.
 func FormatDataRow(row Data) string {
 	name := strings.TrimSpace(row.PlanName)
-	if name == tierFiveHour || name == tierWeeklyLimit || name == tierSevenDay || name == tierSevenDayOpus || name == tierSevenDaySonnet {
+	if name == tierFiveHour || name == tierWeeklyLimit || name == tierMonthlyLimit || name == tierSevenDay || name == tierSevenDayOpus || name == tierSevenDaySonnet {
 		name = TierDisplayName(name)
 	}
 	unit := strings.TrimSpace(row.Unit)

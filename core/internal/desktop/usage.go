@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/clovapi/switcher/internal/netproxy"
 	"github.com/clovapi/switcher/internal/profile"
 	"github.com/clovapi/switcher/internal/usage"
 )
@@ -150,7 +149,7 @@ func QueryVendorUsageWithCredential(vendorName, credentialRef string) VendorUsag
 	if err != nil {
 		return VendorUsageResult{OK: false, Vendor: name, Error: err.Error()}
 	}
-	outboundProxy := netproxy.ResolveChoice(accountProxy, vendor.OutboundProxy, s.Proxy.OutboundProxy)
+	outboundProxy := s.Proxy.ResolveOutbound(accountProxy, vendor.OutboundProxy)
 	result := usage.QueryVendorUsageWithProxy(baseURL, apiKey, templateType, outboundProxy)
 	return VendorUsageResult{
 		OK:       result.Success,

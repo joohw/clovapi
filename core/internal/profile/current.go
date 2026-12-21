@@ -100,7 +100,7 @@ func (s *Store) FlatProfilesForProviderModel(providerID, modelID string) []Profi
 					}
 					if p, ok := flattenRouteProfile(s, accVendor, m, providerID, accID); ok {
 						p.RouteSourceLabel = firstNonEmpty(acc.Label, vendor.Name)
-						p.OutboundProxy = firstNonEmpty(acc.OutboundProxy, vendor.OutboundProxy, s.Proxy.OutboundProxy)
+						p.OutboundProxy = s.Proxy.ResolveOutbound(acc.OutboundProxy, vendor.OutboundProxy)
 						if enabled, _, _ := routeBackendPreference(s, p.RouteBackendID); !enabled {
 							continue
 						}
@@ -116,7 +116,7 @@ func (s *Store) FlatProfilesForProviderModel(providerID, modelID string) []Profi
 				continue
 			}
 			if p, ok := flattenRouteProfile(s, vendor, m, providerID, routeSourceIDForVendor(vendor)); ok {
-				p.OutboundProxy = firstNonEmpty(vendor.OutboundProxy, s.Proxy.OutboundProxy)
+				p.OutboundProxy = s.Proxy.ResolveOutbound("", vendor.OutboundProxy)
 				if enabled, _, _ := routeBackendPreference(s, p.RouteBackendID); !enabled {
 					continue
 				}
@@ -132,7 +132,7 @@ func (s *Store) FlatProfilesForProviderModel(providerID, modelID string) []Profi
 				APIStyle: vendor.APIStyle,
 			}, 0)
 			if p, ok := flattenRouteProfile(s, vendor, m, providerID, routeSourceIDForVendor(vendor)); ok {
-				p.OutboundProxy = firstNonEmpty(vendor.OutboundProxy, s.Proxy.OutboundProxy)
+				p.OutboundProxy = s.Proxy.ResolveOutbound("", vendor.OutboundProxy)
 				if enabled, _, _ := routeBackendPreference(s, p.RouteBackendID); !enabled {
 					continue
 				}
@@ -160,7 +160,7 @@ func (s *Store) FlatProfilesForProviderModel(providerID, modelID string) []Profi
 			p := flattenRouteProfileUnchecked(vendor, m, providerID, acc.ID)
 			p.RouteSourceID = acc.ID
 			p.RouteSourceLabel = acc.Label
-			p.OutboundProxy = firstNonEmpty(acc.OutboundProxy, s.Proxy.OutboundProxy)
+			p.OutboundProxy = s.Proxy.ResolveOutbound(acc.OutboundProxy, "")
 			HydrateSubscriptionAccountCredentials(&p, acc)
 			if strings.TrimSpace(p.BaseURL) != "" && strings.TrimSpace(p.APIKey) != "" {
 				if enabled, _, _ := routeBackendPreference(s, p.RouteBackendID); !enabled {
@@ -243,7 +243,7 @@ func (s *Store) FlatProfilesForUnifiedModel(requested string) (resolvedProviderI
 					}
 					if p, ok := flattenRouteProfile(s, accVendor, m, pid, accID); ok {
 						p.RouteSourceLabel = firstNonEmpty(acc.Label, vendor.Name)
-						p.OutboundProxy = firstNonEmpty(acc.OutboundProxy, vendor.OutboundProxy, s.Proxy.OutboundProxy)
+						p.OutboundProxy = s.Proxy.ResolveOutbound(acc.OutboundProxy, vendor.OutboundProxy)
 						if enabled, _, _ := routeBackendPreference(s, p.RouteBackendID); !enabled {
 							continue
 						}
@@ -260,7 +260,7 @@ func (s *Store) FlatProfilesForUnifiedModel(requested string) (resolvedProviderI
 				continue
 			}
 			if p, ok := flattenRouteProfile(s, vendor, m, pid, routeSourceIDForVendor(vendor)); ok {
-				p.OutboundProxy = firstNonEmpty(vendor.OutboundProxy, s.Proxy.OutboundProxy)
+				p.OutboundProxy = s.Proxy.ResolveOutbound("", vendor.OutboundProxy)
 				if enabled, _, _ := routeBackendPreference(s, p.RouteBackendID); !enabled {
 					continue
 				}
@@ -276,7 +276,7 @@ func (s *Store) FlatProfilesForUnifiedModel(requested string) (resolvedProviderI
 				APIStyle: vendor.APIStyle,
 			}, 0)
 			if p, ok := flattenRouteProfile(s, vendor, m, pid, routeSourceIDForVendor(vendor)); ok {
-				p.OutboundProxy = firstNonEmpty(vendor.OutboundProxy, s.Proxy.OutboundProxy)
+				p.OutboundProxy = s.Proxy.ResolveOutbound("", vendor.OutboundProxy)
 				if enabled, _, _ := routeBackendPreference(s, p.RouteBackendID); !enabled {
 					continue
 				}
@@ -305,7 +305,7 @@ func (s *Store) FlatProfilesForUnifiedModel(requested string) (resolvedProviderI
 			p := flattenRouteProfileUnchecked(vendor, m, acc.ProviderID, acc.ID)
 			p.RouteSourceID = acc.ID
 			p.RouteSourceLabel = acc.Label
-			p.OutboundProxy = firstNonEmpty(acc.OutboundProxy, s.Proxy.OutboundProxy)
+			p.OutboundProxy = s.Proxy.ResolveOutbound(acc.OutboundProxy, "")
 			HydrateSubscriptionAccountCredentials(&p, acc)
 			if strings.TrimSpace(p.BaseURL) != "" && strings.TrimSpace(p.APIKey) != "" {
 				if enabled, _, _ := routeBackendPreference(s, p.RouteBackendID); !enabled {

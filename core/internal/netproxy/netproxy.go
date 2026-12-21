@@ -11,25 +11,19 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 )
 
-// ResolveChoice resolves the effective outbound proxy choice string across
-// account > vendor > global priority.
-// Values:
-//   - "direct" (or "none"): force direct connection without proxy
-//   - "http://...", "https://...", "socks5://...", "socks5h://...": explicit proxy
-//   - "" (auto): env proxy -> OS system proxy -> direct
-func ResolveChoice(accountProxy, vendorProxy, globalProxy string) string {
-	for _, raw := range []string{accountProxy, vendorProxy, globalProxy} {
-		if trimmed := strings.TrimSpace(raw); trimmed != "" {
-			return trimmed
-		}
+// ResolveChoice prefers the account, then its provider. Empty follows the system.
+func ResolveChoice(accountProxy, vendorProxy string) string {
+	if account := strings.TrimSpace(accountProxy); account != "" {
+		return account
 	}
-	return ""
+	return strings.TrimSpace(vendorProxy)
 }
 
 // ParseChoice parses an explicit proxy URL or returns nil for direct/empty.
@@ -61,6 +55,19 @@ func ParseChoice(choice string) (*url.URL, bool, error) {
 	return u, false, nil
 }
 
+// SystemProxyAddress reports the OS proxy independently of environment and
+// application overrides. Never expose credentials or URL paths to the UI.
+func SystemProxyAddress() *string {
+	if runtime.GOOS != "windows" && runtime.GOOS != "darwin" {
+		return nil
+	}
+	address := ""
+	if u := systemProxyForURL(&url.URL{Scheme: "https", Host: "example.com"}); u != nil {
+		address = u.Host
+	}
+	return &address
+}
+
 // ForRequest resolves the proxy URL for an outbound HTTP request given an
 // explicit choice ("", "direct", or proxy URL) and the local gateway port to
 // avoid self-loops.
@@ -84,15 +91,15 @@ func ForRequest(req *http.Request, choice string, selfProxyPort int) (*url.URL, 
 		}
 		return explicit, nil
 	}
-	// Auto mode: environment variables first, then OS system proxy.
-	if envURL, err := http.ProxyFromEnvironment(req); err == nil && envURL != nil {
-		if !isSelfLoopProxy(envURL, selfProxyPort) {
-			return envURL, nil
-		}
-	}
+	// Prefer the system proxy, then the environment.
 	if sysURL := systemProxyForURL(req.URL); sysURL != nil {
 		if !isSelfLoopProxy(sysURL, selfProxyPort) {
 			return sysURL, nil
+		}
+	}
+	if envURL, err := http.ProxyFromEnvironment(req); err == nil && envURL != nil {
+		if !isSelfLoopProxy(envURL, selfProxyPort) {
+			return envURL, nil
 		}
 	}
 	return nil, nil
@@ -148,6 +155,35 @@ func ClientFor(choice string, selfProxyPort int) *http.Client {
 	return client
 }
 
+type routeObserverKey struct{}
+
+// ObserveRoute reports the transport's actual proxy selection, including SOCKS.
+func ObserveRoute(req *http.Request, observer func(bool)) *http.Request {
+	return req.WithContext(context.WithValue(req.Context(), routeObserverKey{}, observer))
+}
+
+// HTTP/2 can reuse a connection without calling Transport.Proxy. Resolve
+// once per round trip, before that fast path, and share the decision with Proxy.
+type routeTransport struct {
+	*http.Transport
+	choice string
+	port   int
+}
+
+type selectedRoute struct{ proxy *url.URL }
+
+func (t *routeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	proxy, err := ForRequest(req, t.choice, t.port)
+	if err != nil {
+		return nil, err
+	}
+	if observe, ok := req.Context().Value(routeObserverKey{}).(func(bool)); ok {
+		observe(proxy != nil)
+	}
+	ctx := context.WithValue(req.Context(), selectedRoute{}, selectedRoute{proxy})
+	return t.Transport.RoundTrip(req.WithContext(ctx))
+}
+
 func buildClient(choice string, selfProxyPort int) *http.Client {
 	dialer := &net.Dialer{
 		Timeout:   30 * time.Second,
@@ -155,9 +191,13 @@ func buildClient(choice string, selfProxyPort int) *http.Client {
 	}
 	t := &http.Transport{
 		Proxy: func(req *http.Request) (*url.URL, error) {
-			u, err := ForRequest(req, choice, selfProxyPort)
-			if err != nil || u == nil {
-				return nil, err
+			route, ok := req.Context().Value(selectedRoute{}).(selectedRoute)
+			if !ok {
+				return nil, errors.New("missing outbound route")
+			}
+			u := route.proxy
+			if u == nil {
+				return nil, nil
 			}
 			// SOCKS5 is handled via DialContext below.
 			if strings.HasPrefix(strings.ToLower(u.Scheme), "socks5") {
@@ -177,7 +217,7 @@ func buildClient(choice string, selfProxyPort int) *http.Client {
 		ResponseHeaderTimeout: 10 * time.Minute,
 		TLSClientConfig:       &tls.Config{MinVersion: tls.VersionTLS12},
 	}
-	return &http.Client{Transport: t}
+	return &http.Client{Transport: &routeTransport{Transport: t, choice: choice, port: selfProxyPort}}
 }
 
 func resolveDialProxy(targetAddr, choice string, selfProxyPort int) *url.URL {

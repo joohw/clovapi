@@ -32,6 +32,9 @@ export function ProviderFields({ required = false, name, setName, apiStyle, setA
             <SelectItem value="responses">OpenAI Responses</SelectItem>
             <SelectItem value="message">Anthropic Messages</SelectItem>
             <SelectItem value="gemini">Google Gemini</SelectItem>
+            <SelectItem value="decision">OpenAI Decisions</SelectItem>
+            <SelectItem value="gemini-decision">Gemini Decisions</SelectItem>
+            <SelectItem value="systemone">TypeSafe Jev</SelectItem>
           </SelectContent>
         </Select>
       </label>
@@ -201,7 +204,7 @@ export function CustomAPIForm({ group, readOnOpen = false, onClose, active = tru
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent align="start">
-                    {['chat', 'responses', 'message', 'gemini'].map(style => (
+                    {['chat', 'responses', 'message', 'gemini', 'decision', 'gemini-decision', 'systemone'].map(style => (
                       <SelectItem key={style} value={style} className="py-1.5">{style}</SelectItem>
                     ))}
                   </SelectContent>

@@ -21,7 +21,7 @@ function loadPreferredGroups(): Record<string, string> {
   }
 }
 
-export function Agents() {
+export function Agents({ embedded = false }: { embedded?: boolean }) {
   const { config, api, busy, run, refresh, tr } = useApp();
   const [agents, updateAgents] = useState<AgentStatus[]>([]);
   const panel = useRef<HTMLElement>(null);
@@ -204,14 +204,14 @@ export function Agents() {
   };
 
   return <>
-    <PageHeading
+    {!embedded && <PageHeading
       title="Agent"
       description={tr('开启即自动创建路由组并把 Agent 临时配置指向它；关闭即恢复原配置并移除该路由组。', 'Toggle on to create a routing group and bind the agent; toggle off to restore defaults and remove it.')}
     >
       <IconButton label={tr('刷新检测', 'Refresh')} onClick={() => void loadAgents(true)}>
         <RefreshCw size={15} />
       </IconButton>
-    </PageHeading>
+    </PageHeading>}
 
     <section ref={panel} className="panel agents-panel">
       {rows.map(renderAgentRow)}

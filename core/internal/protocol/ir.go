@@ -73,6 +73,7 @@ type Metadata struct {
 
 // Request is normalized IR consumed by egress encoders.
 type Request struct {
+	decision    *decisionRequest
 	Model       string    `json:"model"`
 	Messages    []Message `json:"messages"`
 	Stream      bool      `json:"stream"`

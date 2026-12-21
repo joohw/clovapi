@@ -56,8 +56,11 @@ func QueryVendorUsageWithProxy(baseURL, apiKey, templateType, outboundProxy stri
 		}
 		return res
 	case TemplateAuto:
-		if _, ok := detectCodingPlanProvider(baseURL); ok {
+		if provider, ok := detectCodingPlanProvider(baseURL); ok {
 			res := queryCodingPlanWithProxy(baseURL, apiKey, outboundProxy)
+			if provider == codingPlanOpenCodeGo {
+				return res
+			}
 			if res.Success {
 				res.Data = TiersToUsageData(res.Tiers)
 				return res

@@ -184,3 +184,36 @@ func TestOutboundManagement(t *testing.T) {
 		t.Fatal("bound proxy deletion accepted")
 	}
 }
+
+func TestSaveProxyRunsExitCheckAndKeepsAddressOnFailure(t *testing.T) {
+	config.SetDirOverride(t.TempDir())
+	defer config.SetDirOverride("")
+	calls := make(chan string, 1)
+	stub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls <- r.Method + " " + r.Host
+		w.WriteHeader(http.StatusProxyAuthRequired)
+	}))
+	defer stub.Close()
+	h := testServer().Handler()
+	payload, _ := json.Marshal(desktop.ProxyChange{URL: stub.URL, Name: "Local probe"})
+	response := adminRequest(h, "outbound/update", string(payload))
+	var result struct{ OK, Tested, Passed bool }
+	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil || !result.OK || !result.Tested || result.Passed {
+		t.Fatal(response.Body.String())
+	}
+	select {
+	case request := <-calls:
+		if request != "CONNECT www.cloudflare.com:443" {
+			t.Fatal(request)
+		}
+	default:
+		t.Fatal("no probe during save")
+	}
+	var loaded desktop.LoadResult
+	if err := json.Unmarshal(adminRequest(h, "profiles/load", "{}").Body.Bytes(), &loaded); err != nil {
+		t.Fatal(err)
+	}
+	if loaded.SavedProxies[stub.URL] != "Local probe" || loaded.ProxyChecks[stub.URL].TestedAt == 0 || loaded.ProxyChecks[stub.URL].IP != "" {
+		t.Fatal("failed probe corrupted the saved proxy")
+	}
+}

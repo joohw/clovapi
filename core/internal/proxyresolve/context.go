@@ -19,6 +19,9 @@ func JoinURL(base, pathSuffix string) string {
 	} else if !strings.HasPrefix(p, "/") {
 		p = "/" + p
 	}
+	if p == "/v1beta/decisions" {
+		return strings.TrimSuffix(strings.TrimSuffix(b, "/v1beta"), "/v1") + p
+	}
 	if strings.HasSuffix(strings.ToLower(b), "/v1") {
 		if strings.HasPrefix(p, "/v1/") {
 			return b + p[3:] // strips duplicate "/v1" prefix when base already carries /v1
@@ -72,6 +75,8 @@ func LooksLikeClaudeOAuthToken(apiKey string) bool {
 
 func authScheme(style apistyle.Style, apiKey, source, accountID string) AuthSummary {
 	switch style {
+	case apistyle.GeminiDecision:
+		return AuthSummary{Scheme: "google_api_key"}
 	case apistyle.Claude:
 		if LooksLikeClaudeOAuthToken(apiKey) {
 			return AuthSummary{Scheme: "anthropic_oauth_headers"}
@@ -138,7 +143,7 @@ func ResolveIngressContext(store *profile.Store, providerID, modelID, ingressAPI
 
 	src := sourceFromProfile(&flat)
 	pathSuffix := UpstreamPathSuffix(egress, src)
-	if len(pathSuffixHints) > 0 && strings.TrimSpace(pathSuffixHints[0]) != "" {
+	if !egress.IsDecision() && len(pathSuffixHints) > 0 && strings.TrimSpace(pathSuffixHints[0]) != "" {
 		pathSuffix = pathSuffixHints[0]
 	}
 

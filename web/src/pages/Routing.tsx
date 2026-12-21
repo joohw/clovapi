@@ -1,14 +1,20 @@
+import { ModelStatus } from '../components/ModelStatus';
 import { arrayMove } from '@dnd-kit/sortable';
 import { SortableList, SortableRow } from '../components/SortableList';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { ArrowDown, ArrowUp, Check, CircleAlert, GitFork, LoaderCircle, Pencil, PlugZap, Plus, Power, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
-import { checked, useApp } from '../context';
-import { groupSlug, pickGroupMember, removeRoutingGroup, reorderGroupMember, saveRoutingGroup } from '../domain';
-import type { BackendHealth, RoutingGroup, RoutingGroupMember, RoutingStrategy } from '../types';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { ChevronRight, GitFork, Pencil, PlugZap, Plus, Power, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
+import { useApp } from '../context';
+import { defaultGroupMembers, MAX_GROUP_MODELS, groupSlug, pickGroupMember, removeRoutingGroup, reorderGroupMember, saveRoutingGroup } from '../domain';
+import type { BackendHealth, ModelListItem, RoutingGroup, RoutingGroupMember, RoutingStrategy } from '../types';
 import { useModelTests } from '../model-tests';
 import { Button, Confirm, CopyButton, Dialog, Empty, IconButton, PageHeading, ProviderIcon, ProviderName } from '../components/common';
+
+function groupDescription(raw: string, tr: ReturnType<typeof useApp>['tr']) {
+  const agent = /^Auto-managed routing group for (.+)$/.exec(raw)?.[1];
+  return agent ? tr(`${agent} 的自动管理路由组`, raw) : raw;
+}
 
 export function Routing() {
   const { config, models, api, busy, run, mutate, tr } = useApp();
@@ -56,13 +62,7 @@ export function Routing() {
   };
 
   const createQuickSampleGroup = () => run('save-group', async () => {
-    const members: RoutingGroupMember[] = availableModels.slice(0, 5).map(m => ({
-      id: `${m.providerId}/${m.modelId}`,
-      providerId: m.providerId,
-      modelId: m.modelId,
-      enabled: true,
-      weight: 1,
-    }));
+    const members = defaultGroupMembers(availableModels);
     await mutate(current => saveRoutingGroup(current, {
       id: 'coding',
       name: tr('主力编程组', 'Coding Pool'),
@@ -74,6 +74,12 @@ export function Routing() {
   }, tr('已创建主力路由组 group/coding', 'Created routing group group/coding'));
 
   const groups = config.routingGroups;
+  const updateMembers = (id: string, change: (members: RoutingGroupMember[]) => RoutingGroupMember[]) =>
+    mutate(current => {
+      const group = current.routingGroups.find(g => g.id === id);
+      if (!group) throw new Error(tr('路由组已删除', 'Group removed'));
+      return saveRoutingGroup(current, { ...group, members: change(group.members) }, id);
+    });
 
   return <>
     <PageHeading
@@ -109,7 +115,7 @@ export function Routing() {
                   <code>{groupModelId}</code>
                   <CopyButton value={groupModelId} label={`${tr('复制', 'Copy')}: ${groupModelId}`} />
                   <span className="muted">({tr('或裸名', 'or')} <code>{group.id}</code>)</span>
-                  {group.description && <span className="muted">· {group.description}</span>}
+                  {group.description && <span className="muted">· {groupDescription(group.description, tr)}</span>}
                 </div>
               </div>
               <div className="actions">
@@ -141,15 +147,10 @@ export function Routing() {
             <div className="routing-members">
               {group.members.length > 0 ? <SortableList members={group.members} onMove={(from, to) => run(`order:${group.id}`, () => mutate(current => reorderGroupMember(current, group.id, from, to)))}>{(member, index) => {
                 const unifiedId = `${member.providerId}/${member.modelId}`;
-                const h = health[unifiedId.toLowerCase()];
-                const coolingSec = h?.state === 'cooling' && h.cooldownUntil
-                  ? Math.max(0, Math.ceil((Date.parse(h.cooldownUntil) - Date.now()) / 1000))
-                  : 0;
-                const isCooling = h?.state === 'cooling' && coolingSec > 0;
                 const testState = tests[unifiedId];
                 const isPicked = group.strategy === 'manual' && activeManualId === member.id;
                 return (
-                  <SortableRow id={member.id} className={`${member.enabled ? '' : 'muted-row'} ${isPicked ? 'picked' : ''}`}>
+                  <SortableRow dragWholeRow id={member.id} className={`routing-member-row ${member.enabled ? '' : 'muted-row'} ${isPicked ? 'picked' : ''}`}>
                     <span className="account-order">{index + 1}</span>
                     <ProviderIcon id={member.providerId} small />
                     <div className="routing-member-info">
@@ -157,26 +158,7 @@ export function Routing() {
                       <span className="muted"><ProviderName id={member.providerId} /></span>
                     </div>
 
-                    {isCooling ? (
-                      <span className="protocol-tag failed" title={h?.lastError}>
-                        {tr(`冷却中 ${coolingSec}s`, `Cooling ${coolingSec}s`)}
-                      </span>
-                    ) : h?.state === 'healthy' ? (
-                      <span className="test-state pass">
-                        <Check size={12} />
-                        {h.latencyMs ? `${h.latencyMs}ms` : tr('健康', 'Healthy')}
-                      </span>
-                    ) : null}
-
-                    {testState && (
-                      <span className={`test-state ${testState.status}`} title={testState.summary}>
-                        {testState.status === 'pass'
-                          ? <Check size={12} />
-                          : testState.status === 'fail'
-                            ? <CircleAlert size={12} />
-                            : <LoaderCircle size={12} className="spin" />}
-                      </span>
-                    )}
+                    <ModelStatus testState={testState} health={health[unifiedId.toLowerCase()]} />
 
                     <div className="row-actions">
                       {group.strategy === 'manual' && member.enabled && (
@@ -186,24 +168,6 @@ export function Routing() {
                         >
                           {isPicked ? tr('当前使用', 'Active') : tr('切换至此', 'Use')}
                         </Button>
-                      )}
-                      {group.strategy !== 'manual' && (
-                        <>
-                          <IconButton
-                            label={tr('上移优先级', 'Move up')}
-                            disabled={index === 0}
-                            onClick={() => void run(`order:${group.id}`, () => mutate(current => reorderGroupMember(current, group.id, index, index - 1)))}
-                          >
-                            <ArrowUp size={13} />
-                          </IconButton>
-                          <IconButton
-                            label={tr('下移优先级', 'Move down')}
-                            disabled={index === group.members.length - 1}
-                            onClick={() => void run(`order:${group.id}`, () => mutate(current => reorderGroupMember(current, group.id, index, index + 1)))}
-                          >
-                            <ArrowDown size={13} />
-                          </IconButton>
-                        </>
                       )}
                       <IconButton
                         label={member.enabled ? tr('暂停成员', 'Disable member') : tr('启用成员', 'Enable member')}
@@ -224,15 +188,26 @@ export function Routing() {
                       >
                         <PlugZap size={13} />
                       </IconButton>
+                      <IconButton label={tr('移除模型', 'Remove model')} onClick={() => setConfirm({
+                        title: tr('从路由组移除模型？', 'Remove model from group?'),
+                        description: `${group.name} · ${unifiedId}`,
+                        action: () => updateMembers(group.id, items => items.filter(m => m.id !== member.id)),
+                      })}>
+                        <Trash2 size={13} />
+                      </IconButton>
                     </div>
                   </SortableRow>
                 );
               }}</SortableList> : (
                 <div className="subtle-empty">
-                  {tr('此路由组还没有成员模型，点击右上角编辑添加。', 'No models in this group yet. Edit the group to add models.')}
+                  {tr('此路由组还没有成员模型。', 'No models in this group yet.')}
                 </div>
               )}
             </div>
+            <MemberPicker models={availableModels} members={group.members} onAdd={member =>
+              void run(`add:${group.id}`, () => updateMembers(group.id, items =>
+                items.some(m => m.id === member.id) ? items : [...items, member]))
+            } />
           </section>
         );
       }) : (
@@ -284,40 +259,17 @@ function RoutingGroupEditor({
   onClose,
 }: {
   group?: RoutingGroup;
-  availableModels: Array<{ providerId: string; modelId: string; vendorName: string; label: string; apiStyle: string }>;
+  availableModels: ModelListItem[];
   onClose: () => void;
 }) {
   const { tr, mutate, run, busy } = useApp();
   const [name, setName] = useState(group?.name || '');
   const [id, setId] = useState(group?.id || '');
   const [idEdited, setIdEdited] = useState(Boolean(group));
-  const [description, setDescription] = useState(group?.description || '');
+  const initialDescription = groupDescription(group?.description || '', tr);
+  const [description, setDescription] = useState(initialDescription);
   const [strategy, setStrategy] = useState<RoutingStrategy>(group?.strategy || 'priority');
-  const [members, setMembers] = useState<RoutingGroupMember[]>(group?.members || []);
-  const [selectedModelKey, setSelectedModelKey] = useState('');
-
-  const addableModels = useMemo(
-    () => availableModels.filter(item => !members.some(m => m.providerId === item.providerId && m.modelId === item.modelId)),
-    [availableModels, members],
-  );
-
-  const addMember = (key: string) => {
-    const found = availableModels.find(item => `${item.providerId}/${item.modelId}` === key);
-    if (!found) return;
-    setMembers(current => [
-      ...current,
-      { id: `${found.providerId}/${found.modelId}`, providerId: found.providerId, modelId: found.modelId, enabled: true, weight: 1 },
-    ]);
-    setSelectedModelKey('');
-  };
-
-  const moveMember = (from: number, to: number) => {
-    if (to < 0 || to >= members.length) return;
-    const next = [...members];
-    const [moved] = next.splice(from, 1);
-    next.splice(to, 0, moved);
-    setMembers(next);
-  };
+  const [members, setMembers] = useState<RoutingGroupMember[]>(() => group?.members ?? defaultGroupMembers(availableModels));
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -326,7 +278,7 @@ function RoutingGroupEditor({
       await mutate(current => saveRoutingGroup(current, {
         id: id.trim(),
         name: name.trim(),
-        description: description.trim(),
+        description: description === initialDescription ? group?.description : description.trim(),
         strategy,
         pick: group?.pick,
         enabled: group?.enabled ?? true,
@@ -394,45 +346,18 @@ function RoutingGroupEditor({
           </label>
         </div>
 
-        <div className="field">
-          <span>{tr('添加成员模型', 'Add member models')}</span>
-          <div className="proxy-address-input">
-            <Select
-              value={selectedModelKey || '__pick__'}
-              onValueChange={val => {
-                if (val && val !== '__pick__') {
-                  addMember(val);
-                }
-              }}
-            >
-              <SelectTrigger className="field-select" aria-label={tr('添加成员模型', 'Add member models')}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent position="popper" align="start">
-                <SelectItem value="__pick__">
-                  {addableModels.length ? tr('选择要加入的模型…', 'Pick a model to add…') : tr('所有已配置模型均已加入或暂无模型', 'No more models available')}
-                </SelectItem>
-                {addableModels.map(m => {
-                  const key = `${m.providerId}/${m.modelId}`;
-                  return <SelectItem key={key} value={key}>{key} ({m.apiStyle})</SelectItem>;
-                })}
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
+        <MemberPicker models={availableModels} members={members} onAdd={member => setMembers([...members, member])} />
 
         {members.length > 0 && (
           <div className="routing-editor-members">
             <SortableList members={members} scrollable onMove={(from, to) => setMembers(arrayMove(members, from, to))}>{(member, index) => (
-              <SortableRow id={member.id}>
+              <SortableRow dragWholeRow id={member.id} className="routing-member-row">
                 <span className="account-order">{index + 1}</span>
                 <ProviderIcon id={member.providerId} small />
                 <div className="routing-member-info">
                   <strong>{member.providerId}/{member.modelId}</strong>
                 </div>
                 <div className="row-actions">
-                  <IconButton label={tr('上移', 'Move up')} disabled={index === 0} onClick={() => moveMember(index, index - 1)}><ArrowUp size={13} /></IconButton>
-                  <IconButton label={tr('下移', 'Move down')} disabled={index === members.length - 1} onClick={() => moveMember(index, index + 1)}><ArrowDown size={13} /></IconButton>
                   <IconButton label={tr('移除成员', 'Remove')} onClick={() => setMembers(current => current.filter(m => m.id !== member.id))}><Trash2 size={13} /></IconButton>
                 </div>
               </SortableRow>
@@ -447,4 +372,87 @@ function RoutingGroupEditor({
       </form>
     </Dialog>
   );
+}
+
+function MemberPicker({ models, members, onAdd }: {
+  models: ModelListItem[];
+  members: RoutingGroupMember[];
+  onAdd: (member: RoutingGroupMember) => void;
+}) {
+  const { tr } = useApp();
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const searchInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (open) searchInput.current?.focus();
+  }, [open]);
+  const full = members.length >= MAX_GROUP_MODELS;
+  const choices = useMemo(() => {
+    const used = new Set(members.map(m => `${m.providerId}/${m.modelId}`));
+    return models.filter(m => !used.has(`${m.providerId}/${m.modelId}`));
+  }, [models, members]);
+  const search = query.trim().toLowerCase();
+  const groups = useMemo(() => {
+    const results = new Map<string, ModelListItem[]>();
+    if (!open) return results;
+    const terms = search.split(/\s+/);
+    for (const model of choices) {
+      const { providerId, modelId, vendorName, label } = model;
+      const text = `${providerId}/${modelId} ${vendorName} ${label}`.toLowerCase();
+      if (!terms.every(term => text.includes(term))) continue;
+      const group = results.get(providerId);
+      if (group) group.push(model);
+      else results.set(providerId, [model]);
+    }
+    return results;
+  }, [choices, open, search]);
+
+  const add = ({ providerId, modelId }: ModelListItem) => {
+    if (full) return;
+    onAdd({ id: `${providerId}/${modelId}`, providerId, modelId, enabled: true, weight: 1 });
+    setOpen(false);
+  };
+  const title = tr('添加模型', 'Add model');
+  const placeholder = tr('搜索供应商、模型名称或 ID', 'Search providers, model names or IDs');
+  return <div className="routing-picker">
+    <Button disabled={full || !choices.length} onClick={() => { setQuery(''); setOpen(true); }}>
+      <Plus size={14} />
+      {full ? tr('已达模型上限', 'Model limit reached') :
+        choices.length ? title : tr('暂无可添加模型', 'No available models')}
+    </Button>
+    <span className="muted">{members.length} / {MAX_GROUP_MODELS}</span>
+    {open && <Dialog title={title} onClose={() => setOpen(false)}>
+      <Input ref={searchInput} type="search" value={query} aria-label={placeholder} placeholder={placeholder}
+        onChange={event => setQuery(event.target.value)}
+        onKeyDown={event => {
+          if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          const first = groups.values().next().value;
+          if (search && first?.length === 1 && groups.size === 1) add(first[0]);
+        }}
+      />
+      <div className="routing-results" key={search}>
+        {!groups.size && <div className="subtle-empty">{tr('没有匹配的模型', 'No matching models')}</div>}
+        {Array.from(groups, ([id, items]) => (
+          <details key={id} open={Boolean(search) || groups.size === 1}>
+            <summary>
+              <ChevronRight size={14} />
+              <ProviderIcon id={id} small />
+              <strong>{items[0].vendorName || id}</strong>
+              <span className="muted">{items.length}</span>
+            </summary>
+            {items.map(model => (
+              <button type="button" key={model.modelId} onClick={() => add(model)}>
+                <span>
+                  <strong>{model.label || model.modelId}</strong>
+                  <small className="muted">{id}/{model.modelId}</small>
+                </span>
+                <Plus size={14} />
+              </button>
+            ))}
+          </details>
+        ))}
+      </div>
+    </Dialog>}
+  </div>;
 }

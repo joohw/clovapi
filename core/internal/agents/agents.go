@@ -404,7 +404,7 @@ func Bind(store *profile.Store, agentID, groupID string, opts Options) (AgentSta
 
 	port, baseRoot := proxyPortAndURL(store)
 	groupModel := profile.GroupModelPrefix + group.ID
-	if err := writeAgentConfig(def.ID, cfgPath, baseRoot, groupModel, group.Name); err != nil {
+	if err := writeAgentConfig(def.ID, cfgPath, baseRoot+profile.AgentIngressPrefix, groupModel, group.Name); err != nil {
 		return AgentStatus{}, err
 	}
 

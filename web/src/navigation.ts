@@ -1,4 +1,4 @@
-export const pages = ['get-started', 'providers', 'routing', 'agents', 'gateway', 'proxy', 'proxy/new', 'logs', 'settings'] as const;
+export const pages = ['get-started', 'providers', 'routing', 'agents', 'gateway', 'proxy', 'logs', 'settings'] as const;
 export type Page = typeof pages[number];
 
 function knownPage(value: string): Page | null {

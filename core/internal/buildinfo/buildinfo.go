@@ -4,7 +4,7 @@ import "strings"
 
 // Set at link time via -ldflags (see scripts/build-release.sh).
 var (
-	Version = "0.2.29"
+	Version = "0.2.30"
 	Commit  = "none"
 	Date    = "unknown"
 )

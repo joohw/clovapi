@@ -1,7 +1,7 @@
 package main
 
 import (
-	"debug/buildinfo"
+	gobuild "debug/buildinfo"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	appbuild "github.com/clovapi/switcher/internal/buildinfo"
+	"github.com/clovapi/switcher/internal/buildinfo"
 	"github.com/clovapi/switcher/internal/selfupdate"
 )
 
@@ -62,7 +62,7 @@ func listenManagement(address string, port int, dev bool) (net.Listener, error) 
 	if err != nil {
 		return nil, fmt.Errorf("%w (%v)", bindErr, err)
 	}
-	if !info.olderThan(appbuild.Display()) {
+	if !info.olderThan(buildinfo.Display()) {
 		if !info.IsDev && !stableVersion.MatchString(info.Version) {
 			return nil, bindErr
 		}
@@ -76,7 +76,7 @@ func listenManagement(address string, port int, dev bool) (net.Listener, error) 
 	// Validate the actual executable and re-check ownership and version immediately
 	// before signalling. A port number, file name or an HTTP response alone is insufficient.
 	verify := func(path string) error {
-		bi, err := buildinfo.ReadFile(path)
+		bi, err := gobuild.ReadFile(path)
 		if err != nil || bi.Path != "github.com/clovapi/switcher/cmd" {
 			return fmt.Errorf("listener %d is not a clovapi executable", pid)
 		}

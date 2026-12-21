@@ -13,7 +13,7 @@ import (
 )
 
 func managementPID(port int) (int, error) {
-	cmd := exec.Command("netstat.exe", "-ano", "-p", "tcp")
+	cmd := exec.Command(os.Getenv("SystemRoot")+`\System32\netstat.exe`, "-ano", "-p", "tcp")
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	out, err := cmd.Output()
 	if err != nil {
@@ -41,6 +41,7 @@ func watchUpgrade(stop func()) func() {
 		if h != 0 {
 			windows.CloseHandle(h)
 		}
+		fmt.Fprintf(os.Stderr, "Register upgrade event: %v\n", err)
 		return func() {}
 	}
 	done := make(chan struct{})

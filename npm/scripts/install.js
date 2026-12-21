@@ -10,7 +10,6 @@ const {
   cliVersionMetaPath,
   vendorBinPath,
 } = require("./paths");
-const { installBinaryWindows } = require("./win-replace");
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -48,23 +47,29 @@ async function withInstallLock(fn) {
 }
 
 function installBinary(sourcePath, targetPath) {
-  if (process.platform === "win32") {
-    installBinaryWindows(sourcePath, targetPath);
-    return;
-  }
-  fs.mkdirSync(path.dirname(targetPath), { recursive: true });
-  const tmpPath = path.join(path.dirname(targetPath), `.clovapi-install-${process.pid}-${Date.now()}`);
-  fs.copyFileSync(sourcePath, tmpPath);
-  fs.chmodSync(tmpPath, 0o755);
+  const staged = path.join(cliBinDir(), `.clovapi-install-${process.pid}`);
+  const previous = targetPath + ".previous";
+  fs.copyFileSync(sourcePath, staged);
+  let moved = false;
   try {
-    fs.renameSync(tmpPath, targetPath);
-  } catch {
+    fs.chmodSync(staged, 0o755);
+    // A running Windows image can be renamed, but cannot be overwritten.
+    // The new clovapi process verifies and takes over the old listener on start.
+    if (process.platform === "win32" && fs.existsSync(targetPath)) {
+      fs.renameSync(targetPath, previous);
+      moved = true;
+    }
+    fs.renameSync(staged, targetPath);
+  } catch (error) {
+    if (moved) fs.renameSync(previous, targetPath);
+    fs.rmSync(staged, { force: true });
+    throw error;
+  }
+  if (moved) {
     try {
-      fs.rmSync(targetPath, { force: true });
-      fs.renameSync(tmpPath, targetPath);
-    } catch (retryError) {
-      fs.rmSync(tmpPath, { force: true });
-      throw retryError;
+      fs.rmSync(previous, { force: true });
+    } catch (error) {
+      if (error.code !== "EPERM" && error.code !== "EBUSY") throw error;
     }
   }
 }

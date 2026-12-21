@@ -116,7 +116,7 @@ func runSchtasks(args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
-func stopRunningServeProcesses(binPath string) {
+func stopRunningServeProcesses() {
 	selfPID := os.Getpid()
 	script := fmt.Sprintf(
 		`$self = %d; Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $self -and ($_.CommandLine -like '*serve*' -and ($_.Name -like 'clovapi*' -or $_.CommandLine -like '*clovapi-service.vbs*')) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`,
@@ -125,7 +125,6 @@ func stopRunningServeProcesses(binPath string) {
 	cmd := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	_ = cmd.Run()
-	_ = binPath
 }
 
 func encodeUTF16LEWithBOM(s string) []byte {
@@ -173,9 +172,9 @@ func Install(opts InstallOptions) (Status, error) {
 		return Status{}, fmt.Errorf("register scheduled task %s: %w (%s)", WindowsTaskName, err, out)
 	}
 
-	// Restart task cleanly so the registered binary is active immediately.
+	// The new process handles version-aware handoff on its management port.
+	// Do not terminate unrelated serve processes (including dev watchers).
 	_, _ = runSchtasks("/End", "/TN", WindowsTaskName)
-	stopRunningServeProcesses(binPath)
 	time.Sleep(250 * time.Millisecond)
 
 	if out, err := runSchtasks("/Run", "/TN", WindowsTaskName); err != nil {
@@ -190,7 +189,7 @@ func Uninstall(port int) (Status, error) {
 		port = DefaultManagePort
 	}
 	_, _ = runSchtasks("/End", "/TN", WindowsTaskName)
-	stopRunningServeProcesses("")
+	stopRunningServeProcesses()
 	if out, err := runSchtasks("/Delete", "/TN", WindowsTaskName, "/F"); err != nil {
 		if !strings.Contains(strings.ToLower(out), "cannot find") && !strings.Contains(out, "找不到") {
 			return Status{}, fmt.Errorf("delete scheduled task %s: %w (%s)", WindowsTaskName, err, out)
@@ -218,7 +217,7 @@ func Stop(port int) (Status, error) {
 		port = DefaultManagePort
 	}
 	_, _ = runSchtasks("/End", "/TN", WindowsTaskName)
-	stopRunningServeProcesses("")
+	stopRunningServeProcesses()
 	return QueryStatus(port)
 }
 

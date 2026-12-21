@@ -55,6 +55,7 @@ jobs:
           npm run build
 
   goreleaser:
+    if: github.ref_type == 'tag'
     needs: test-windows
     runs-on: ubuntu-latest
     defaults:
@@ -133,34 +134,28 @@ jobs:
         run: goreleaser release --clean --config .goreleaser.yaml
 
   npm:
+    permissions:
+      contents: read
+      id-token: write
     runs-on: ubuntu-latest
-    needs: goreleaser
-    if: ${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' }}
+    needs: [test-windows, goreleaser]
+    if: >-
+      ${{ !cancelled() && needs.test-windows.result == 'success' &&
+          (needs.goreleaser.result == 'success' ||
+           (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.goreleaser.result == 'skipped')) }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
 
-      - name: Decide npm publish
-        id: npm_gate
-        working-directory: .
-        env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          if [ -n "$NPM_TOKEN" ]; then
-            echo "publish=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "publish=false" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Setup Node
-        if: ${{ steps.npm_gate.outputs.publish == 'true' }}
         uses: actions/setup-node@v6
         with:
-          node-version: "22"
+          node-version: "24"
+          package-manager-cache: false
           registry-url: "https://registry.npmjs.org"
 
       - name: Sync package version from tag
-        if: ${{ steps.npm_gate.outputs.publish == 'true' && startsWith(github.ref, 'refs/tags/v') }}
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
         working-directory: npm
         run: |
           target_version="${GITHUB_REF_NAME#v}"
@@ -172,10 +167,12 @@ jobs:
           fi
 
       - name: Sync package version from input
-        if: ${{ steps.npm_gate.outputs.publish == 'true' && github.event_name == 'workflow_dispatch' && github.event.inputs.version != '' }}
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.version != '' }}
         working-directory: npm
         run: |
-          target_version="${{ github.event.inputs.version }}"
+          target_version="$INPUT_VERSION"
           current_version="$(node -p "require('./package.json').version")"
           if [ "$current_version" != "$target_version" ]; then
             npm version "$target_version" --no-git-tag-version
@@ -185,7 +182,6 @@ jobs:
 
       - name: Check published npm version
         id: npm_version
-        if: ${{ steps.npm_gate.outputs.publish == 'true' }}
         working-directory: npm
         run: |
           version="$(node -p "require('./package.json').version")"
@@ -197,8 +193,6 @@ jobs:
           fi
 
       - name: Publish npm package
-        if: ${{ steps.npm_gate.outputs.publish == 'true' && steps.npm_version.outputs.exists != 'true' }}
+        if: ${{ steps.npm_version.outputs.exists != 'true' }}
         working-directory: npm
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: npm publish --access public

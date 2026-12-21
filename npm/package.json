@@ -1,6 +1,6 @@
 {
   "name": "@clovapi/cli",
-  "version": "0.2.28",
+  "version": "0.2.29",
   "description": "Global npm launcher for the clovapi CLI",
   "repository": {
     "type": "git",

@@ -4,31 +4,23 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
-	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/clovapi/switcher/internal/apistyle"
 	"github.com/clovapi/switcher/internal/buildinfo"
 	"github.com/clovapi/switcher/internal/profile"
-	"github.com/clovapi/switcher/internal/service"
 	"github.com/clovapi/switcher/internal/syslog"
 	"github.com/clovapi/switcher/internal/testclient"
-	"github.com/clovapi/switcher/internal/tray"
 )
 
 func main() {
 	if len(os.Args) == 1 && (runtime.GOOS == "windows" || runtime.GOOS == "darwin" || strings.HasPrefix(strings.ToLower(filepath.Base(os.Args[0])), "clovapi-tray")) {
-		if manageRunning(service.DefaultManagePort) {
-			tray.OpenBrowser(fmt.Sprintf("http://127.0.0.1:%d", service.DefaultManagePort))
-			return
-		}
-		os.Args = []string{os.Args[0], "serve", "--tray"}
+		os.Args = []string{os.Args[0], "serve", "--tray", "--open"}
 	} else {
 		attachParentConsoleIfNeeded()
 	}
@@ -36,22 +28,6 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-}
-
-func manageRunning(port int) bool {
-	client := &http.Client{Timeout: 600 * time.Millisecond}
-	req, err := http.NewRequest(http.MethodPost, fmt.Sprintf("http://127.0.0.1:%d/api/admin/info", port), strings.NewReader("{}"))
-	if err != nil {
-		return false
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Clovapi-Admin", "1")
-	resp, err := client.Do(req)
-	if err != nil {
-		return false
-	}
-	_ = resp.Body.Close()
-	return resp.StatusCode == http.StatusOK
 }
 
 func newRoot() *cobra.Command {

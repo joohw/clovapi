@@ -135,7 +135,7 @@ func (p *browserProxy) ActiveConfig() profile.ProxyConfig {
 
 func cmdServe() *cobra.Command {
 	var port int
-	var dev, noProxy, withTray, watchStdin bool
+	var dev, noProxy, withTray, watchStdin, openBrowser bool
 	c := &cobra.Command{
 		Use:   "serve",
 		Short: "Serve the browser management UI on localhost",
@@ -143,17 +143,23 @@ func cmdServe() *cobra.Command {
 			if port < 1 || port > 65535 {
 				return fmt.Errorf("invalid management port")
 			}
-			desktop.SyncLocalSources()
 			cfg, err := resolveProxyConfig("", 0)
 			if err != nil {
 				return err
 			}
 			address := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
-			listener, err := net.Listen("tcp", address)
+			listener, err := listenManagement(address, port, dev)
 			if err != nil {
 				return fmt.Errorf("management address %s: %w", address, err)
 			}
+			if listener == nil {
+				if openBrowser {
+					tray.OpenBrowser("http://" + address)
+				}
+				return nil
+			}
 			defer listener.Close()
+			desktop.SyncLocalSources()
 			controller := &browserProxy{active: cfg}
 			if withTray && (runtime.GOOS == "windows" || runtime.GOOS == "darwin") {
 				unregister, err := registerTray(port)
@@ -176,6 +182,9 @@ func cmdServe() *cobra.Command {
 			defer admin.Close()
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
+			if !dev {
+				defer watchUpgrade(stop)()
+			}
 			if dev && watchStdin {
 				// The dev supervisor owns this pipe and closes it on reload or exit.
 				go func() {
@@ -204,6 +213,9 @@ func cmdServe() *cobra.Command {
 				done <- server.Serve(listener)
 				stop()
 			}()
+			if openBrowser {
+				tray.OpenBrowser("http://" + address)
+			}
 			desktop.StartBackgroundUpdateChecker(ctx)
 
 			if withTray {
@@ -274,6 +286,7 @@ func cmdServe() *cobra.Command {
 	}
 	c.Flags().IntVar(&port, "port", 27484, "Local management port (independent of proxy port)")
 	c.Flags().BoolVar(&dev, "dev", false, "Serve the Vite development UI with hot reload")
+	c.Flags().BoolVar(&openBrowser, "open", false, "Open the management page in a browser")
 	c.Flags().BoolVar(&watchStdin, "watch-stdin", false, "Exit when the development supervisor closes stdin")
 	_ = c.Flags().MarkHidden("watch-stdin")
 	c.Flags().BoolVar(&noProxy, "no-proxy", false, "Do not automatically start the proxy")

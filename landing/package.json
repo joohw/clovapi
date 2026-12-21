@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev --webpack",
     "build": "next build --webpack",
-    "build:cloudflare": "npm run lint && npm run build",
+    "build:cloudflare": "node --test worker.test.mjs && npm run lint && npm run build",
     "preview": "wrangler dev",
     "deploy": "wrangler deploy --strict",
     "release:manual": "npm run build:cloudflare && npm run deploy",

@@ -1,7 +1,7 @@
 # CLOVAPI Web App
 
 Next.js presentation layer for the clovapi shared model API network. It is a
-fully static export deployed through Cloudflare Workers Static Assets. Platform
+static export deployed through Cloudflare Workers Static Assets. The download Worker resolves the published Cloudflare R2 tag at request time. Platform
 state and business APIs live in the independent Platform Worker; this package
 does not own accounts, credentials, admission, node connections, or the `/v1`
 consumer API.
@@ -21,6 +21,10 @@ consumer API.
 The browser calls `NEXT_PUBLIC_CLOVAPI_API_URL` directly with credentialed CORS.
 Production should use `https://api.clovapi.com`; local development typically
 uses `http://127.0.0.1:8787`.
+
+## Downloads
+
+The Worker handles `/download/{windows,darwin,linux}-{amd64,arm64}` and `/download/checksums`. It redirects to the current version under `https://downloads.clovapi.com/clovapi`. The root marker `latest.txt` is written after verifying all eight artifacts. A missing or malformed marker returns HTTP 503. Use `npm run preview` to test Worker routes locally.
 
 ## Development
 

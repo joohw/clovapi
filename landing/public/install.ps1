@@ -1,21 +1,10 @@
 $ErrorActionPreference = "Stop"
 
-$RepoSlug = "joohw/clovapi"
-$GitHubDownloadRoot = "https://github.com/$RepoSlug/releases/download"
-$DefaultR2BaseRoot = "https://downloads.clovapi.com/clovapi"
-$FallbackVersionTag = "v0.2.24"
+$Root = "https://downloads.clovapi.com/clovapi"
 
 function Write-Log {
   param([string]$Message)
   Write-Host "[clovapi install] $Message"
-}
-
-function Normalize-Tag {
-  param([string]$Raw)
-  $cleaned = ($Raw | Out-String).Trim()
-  if ([string]::IsNullOrWhiteSpace($cleaned)) { return $null }
-  if ($cleaned.StartsWith("v")) { return $cleaned }
-  return "v$cleaned"
 }
 
 function Get-TargetArch {
@@ -33,37 +22,14 @@ function Get-TargetArch {
 }
 
 function Resolve-VersionTag {
-  if ($env:CLOVAPI_VERSION) {
-    $tag = Normalize-Tag $env:CLOVAPI_VERSION
-    if ($tag) { return $tag }
+  $version = $env:CLOVAPI_VERSION
+  if (-not $version) {
+    $url = $env:CLOVAPI_CLI_LATEST_URL
+    if (-not $url) { $url = "$Root/latest.txt" }
+    $version = (Invoke-RestMethod -Uri $url -TimeoutSec 15).Trim()
   }
-
-  $latestUrls = @()
-  if ($env:CLOVAPI_CLI_LATEST_URL) {
-    $latestUrls += $env:CLOVAPI_CLI_LATEST_URL
-  } else {
-    $latestUrls += "$DefaultR2BaseRoot/latest.txt"
-  }
-
-  foreach ($url in $latestUrls) {
-    try {
-      $resp = Invoke-RestMethod -Uri $url -TimeoutSec 10
-      $tag = Normalize-Tag $resp
-      if ($tag) { return $tag }
-    } catch {
-      # Try next source
-    }
-  }
-
-  try {
-    $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$RepoSlug/releases/latest" -Headers @{ "User-Agent" = "clovapi-install" } -TimeoutSec 10
-    $tag = Normalize-Tag $release.tag_name
-    if ($tag) { return $tag }
-  } catch {
-    # Fallback below
-  }
-
-  return $FallbackVersionTag
+  if ($version -cnotmatch '^v?([0-9]+\.[0-9]+\.[0-9]+)$') { throw "Invalid release version" }
+  return "v$($Matches[1])"
 }
 
 function Ensure-UserPath {
@@ -87,66 +53,29 @@ function Ensure-UserPath {
 $archName = Get-TargetArch
 $versionTag = Resolve-VersionTag
 $artifactVersion = $versionTag.TrimStart("v")
-$assetName = "clovapi_${artifactVersion}_windows_${archName}.exe"
-
-$baseUrls = @()
-if ($env:CLOVAPI_CLI_BASE_URL) {
-  $baseUrls += $env:CLOVAPI_CLI_BASE_URL.TrimEnd("/")
-} else {
-  if ($env:CLOVAPI_R2_BASE_URL) {
-    $baseUrls += $env:CLOVAPI_R2_BASE_URL.TrimEnd("/")
-  } else {
-    $baseUrls += "$DefaultR2BaseRoot/$versionTag"
-  }
-  $baseUrls += "$GitHubDownloadRoot/$versionTag"
-}
-
-$tmpDir = Join-Path ([System.IO.Path]::GetTempPath()) ("clovapi-install-" + [System.Guid]::NewGuid().ToString("N"))
-New-Item -ItemType Directory -Path $tmpDir -Force | Out-Null
-
+$assetName = "clovapi_${artifactVersion}_windows_${archName}_setup.exe"
+$base = "$Root/$versionTag"
+if ($env:CLOVAPI_R2_BASE_URL) { $base = $env:CLOVAPI_R2_BASE_URL.TrimEnd("/") }
+if ($env:CLOVAPI_CLI_BASE_URL) { $base = $env:CLOVAPI_CLI_BASE_URL.TrimEnd("/") }
+$tmpDir = Join-Path ([IO.Path]::GetTempPath()) ("clovapi-install-" + [Guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Path $tmpDir | Out-Null
 try {
-  $downloadedPath = Join-Path $tmpDir $assetName
-  $checksumPath = Join-Path $tmpDir "checksums.txt"
-  $downloaded = $false
-
-  foreach ($base in $baseUrls) {
-    try {
-      Write-Log "Trying $base"
-      Invoke-WebRequest -Uri "$base/checksums.txt" -OutFile $checksumPath -UseBasicParsing -TimeoutSec 20
-      Invoke-WebRequest -Uri "$base/$assetName" -OutFile $downloadedPath -UseBasicParsing -TimeoutSec 120
-
-      $checksumLines = Get-Content -Path $checksumPath
-      $matchLine = $checksumLines | Where-Object { $_.Trim().EndsWith(" $assetName") } | Select-Object -First 1
-      if (-not $matchLine) {
-        throw "Checksum not found for $assetName"
-      }
-      $expectedHash = ($matchLine.Trim() -split "\s+")[0].ToLowerInvariant()
-      $actualHash = (Get-FileHash -Path $downloadedPath -Algorithm SHA256).Hash.ToLowerInvariant()
-      if ($expectedHash -ne $actualHash) {
-        throw "SHA256 mismatch for $assetName (expected $expectedHash, got $actualHash)"
-      }
-      $downloaded = $true
-      break
-    } catch {
-      Write-Log "Source failed ($base): $($_.Exception.Message)"
-    }
+  $setup = Join-Path $tmpDir $assetName
+  $sums = Join-Path $tmpDir "checksums.txt"
+  Write-Log "Downloading $assetName from $base"
+  Invoke-WebRequest -Uri "$base/checksums.txt" -OutFile $sums -UseBasicParsing -TimeoutSec 20
+  $pattern = '^([a-fA-F0-9]{64})\s+\*?' + [regex]::Escape($assetName) + '$'
+  $entry = Select-String -LiteralPath $sums -Pattern $pattern
+  if (@($entry).Count -ne 1) { throw "Missing or duplicate checksum for $assetName" }
+  Invoke-WebRequest -Uri "$base/$assetName" -OutFile $setup -UseBasicParsing -TimeoutSec 120
+  if ((Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash -ne $entry.Matches[0].Groups[1].Value) {
+    throw "SHA256 mismatch for $assetName"
   }
-
-  if (-not $downloaded) {
-    throw "Failed to download $assetName from all sources."
-  }
-
+  $process = Start-Process -FilePath $setup -ArgumentList "/S" -WindowStyle Hidden -Wait -PassThru
+  if ($process.ExitCode -ne 0) { throw "clovapi setup failed ($($process.ExitCode))" }
   $binDir = Join-Path $env:APPDATA "clovapi\bin"
-  New-Item -ItemType Directory -Path $binDir -Force | Out-Null
-  $targetPath = Join-Path $binDir "clovapi.exe"
-
-  Get-Process -Name "clovapi" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-  Copy-Item -Path $downloadedPath -Destination $targetPath -Force
-  Set-Content -Path (Join-Path (Split-Path $binDir -Parent) "cli-version") -Value $artifactVersion -NoNewline
-
   Ensure-UserPath -BinDir $binDir
-  Write-Log "Installed $targetPath ($versionTag)"
-  Write-Log "Run 'clovapi --help' in a new terminal, or double-click clovapi.exe to start the tray."
+  Write-Log "Installed clovapi $versionTag. Run clovapi or open it from the Start menu."
 } finally {
-  Remove-Item -Path $tmpDir -Recurse -Force -ErrorAction SilentlyContinue
+  Remove-Item -LiteralPath $tmpDir -Recurse -Force
 }

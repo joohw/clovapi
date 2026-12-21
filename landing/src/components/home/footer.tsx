@@ -75,7 +75,7 @@ export function HomeFooter() {
   const developerLinks = [
     { label: "GitHub", href: GITHUB_REPO_URL },
     { label: "@clovapi/cli", href: NPM_PACKAGE_URL },
-    { label: english ? "Releases" : "版本发布", href: `${GITHUB_REPO_URL}/releases` },
+    { label: english ? "Release checksums" : "下载校验值", href: "/download/checksums" },
     { label: english ? "Issues" : "问题反馈", href: `${GITHUB_REPO_URL}/issues` },
   ];
 

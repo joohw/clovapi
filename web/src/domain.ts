@@ -123,7 +123,7 @@ function syncVendorFromAPIAccounts(vendor: Vendor, accounts: APIAccount[]): Vend
     accounts,
     baseUrl: first?.baseUrl?.trim() || vendor.baseUrl,
     apiKey: first ? first.apiKey : '',
-    outboundProxy: first?.outboundProxy ?? (accounts.length === 0 ? '' : vendor.outboundProxy),
+    outboundProxy: vendor.outboundProxy,
   };
 }
 
@@ -445,4 +445,38 @@ export function pickGroupMember(config: Configuration, groupId: string, memberId
       group.id === groupId ? { ...group, pick: memberId } : group,
     ),
   };
+}
+
+export function endpointKey(raw: string) {
+  try {
+    const u = new URL(raw.trim());
+    return u.origin + u.pathname.replace(/\/+$/, '');
+  } catch { return raw.trim().replace(/\/+$/, ''); }
+}
+
+// Match the gateway's account → provider → global precedence. The provider
+// mirrors its first API account, so never count that mirror a second time.
+export function proxyUsage(config: Configuration) {
+  const usage = new Map<string, Map<string, string[]>>();
+  const record = (choice: string | undefined, endpoint: string, label: string) => {
+    const address = choice?.trim() || config.proxy?.outboundProxy?.trim();
+    if (!address || /^(direct|none|off)$/i.test(address)) return;
+    const groups = usage.get(address) ?? new Map<string, string[]>();
+    const key = endpointKey(endpoint);
+    groups.set(key, [...(groups.get(key) ?? []), label]);
+    usage.set(address, groups);
+  };
+  for (const vendor of config.profiles) {
+    if (vendor.kind !== 'api') continue;
+    const accounts = effectiveAPIAccounts(vendor);
+    if (!accounts.length && vendor.baseUrl) record(vendor.outboundProxy, vendor.baseUrl, vendor.name);
+    for (const account of accounts) {
+      record(account.outboundProxy || vendor.outboundProxy, account.baseUrl || vendor.baseUrl || vendor.name,
+        vendor.name + ' · ' + (account.label || account.id));
+    }
+  }
+  for (const a of config.subscriptionAccounts) {
+    record(a.outboundProxy, a.providerId, a.accountName || a.label || a.email || a.id);
+  }
+  return usage;
 }

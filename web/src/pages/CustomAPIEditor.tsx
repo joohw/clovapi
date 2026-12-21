@@ -4,22 +4,74 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Button, Dialog, IconButton } from '../components/common';
 import { useApp } from '../context';
-import { customModelOptions, editCustomGroup, groupCustomModels, maskAPIKey, modelSlug, type CustomAccount, type CustomGroup } from '../domain';
+import { customModelOptions, editCustomGroup, upsertVendor, groupCustomModels, maskAPIKey, modelSlug, type CustomAccount, type CustomGroup } from '../domain';
 import type { VendorModel } from '../types';
+
+export function ProviderFields({ required = false, name, setName, apiStyle, setApiStyle }: {
+  required?: boolean;
+  name: string;
+  setName: (value: string) => void;
+  apiStyle: string;
+  setApiStyle: (value: string) => void;
+}) {
+  const { tr } = useApp();
+  return (
+    <div className="form-grid">
+      <label className="field">
+        {tr('供应商名称', 'Provider name')}
+        <Input required={required} autoFocus={required} value={name} onChange={event => setName(event.target.value)} placeholder={required ? 'DeepSeek' : tr('留空使用自定义 API 分组', 'Leave empty to group under Custom API')} />
+      </label>
+      <label className="field">
+        {tr('默认 API 格式', 'Default API format')}
+        <Select value={apiStyle} onValueChange={setApiStyle}>
+          <SelectTrigger className="field-select" aria-label={tr('默认 API 格式', 'Default API format')}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent position="popper" align="start">
+            <SelectItem value="chat">OpenAI Chat Completions</SelectItem>
+            <SelectItem value="responses">OpenAI Responses</SelectItem>
+            <SelectItem value="message">Anthropic Messages</SelectItem>
+            <SelectItem value="gemini">Google Gemini</SelectItem>
+          </SelectContent>
+        </Select>
+      </label>
+    </div>
+  );
+}
 
 type ModelRow = { key: string; existing: boolean; model: VendorModel };
 
-export function CustomAPIEditor({ group, readOnOpen = false, onClose }: {
+type CustomAPIProps = {
   group?: CustomGroup;
   readOnOpen?: boolean;
   onClose: () => void;
+};
+
+export function CustomAPIEditor(props: CustomAPIProps) {
+  const { tr } = useApp();
+  const [saving, setSaving] = useState(false);
+  return (
+    <Dialog wide title={tr('编辑整组配置', 'Edit entire group')}
+      description={tr('组内模型共用以下 Base URL 和 API Key。', 'All models in this group share the Base URL and API key.')}
+      onClose={() => { if (!saving) props.onClose(); }}>
+      <CustomAPIForm {...props} saving={saving} setSaving={setSaving} />
+    </Dialog>
+  );
+}
+
+export function CustomAPIForm({ group, readOnOpen = false, onClose, active = true, saving, setSaving }: CustomAPIProps & {
+  active?: boolean;
+  saving: boolean;
+  setSaving: (saving: boolean) => void;
 }) {
   const { config, tr, mutate, notify } = useApp();
+  const [name, setName] = useState('');
+  const [apiStyle, setApiStyle] = useState('chat');
+  const providerName = name.trim();
   const [baseUrl, setBaseUrl] = useState(group?.customAccount.baseUrl || '');
   const [apiKey, setApiKey] = useState(group?.customAccount.apiKey || '');
   const [showKey, setShowKey] = useState(false);
   const [reading, setReading] = useState(readOnOpen);
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const listRef = useRef<HTMLDivElement>(null);
   const [rows, setRows] = useState<ModelRow[]>(() => (group?.models || []).map(model => ({
@@ -63,7 +115,20 @@ export function CustomAPIEditor({ group, readOnOpen = false, onClose }: {
     }
     setSaving(true);
     try {
-      await mutate(current => editCustomGroup(current, group?.customAccount, group?.models || [], account, draft));
+      if (providerName) {
+        if (providerName.toLowerCase() === 'custom api') throw new Error(tr('请留空以使用自定义 API 分组', 'Leave the name empty to use Custom API'));
+        if (new Set(draft.map(model => model.id.toLowerCase())).size !== draft.length) {
+          throw new Error(tr('模型 ID 不能重复', 'Duplicate model ID'));
+        }
+        await mutate(current => upsertVendor(current, {
+          name: providerName, kind: 'api', localProvider: '', subscriptionProviderId: '',
+          modelAdapter: 'openai-compatible', apiStyle, ...account,
+          accounts: [{ id: 'acc-1', label: tr('默认账号', 'Default account'), ...account }],
+          models: draft.map(({ id, label, model, apiStyle }) => ({ id, label, model, apiStyle })),
+        }));
+      } else {
+        await mutate(current => editCustomGroup(current, group?.customAccount, group?.models || [], account, draft));
+      }
       notify(tr('自定义 API 已保存', 'Custom API saved'));
       onClose();
     } catch (err) {
@@ -72,22 +137,23 @@ export function CustomAPIEditor({ group, readOnOpen = false, onClose }: {
     }
   };
 
+  if (!active) return null;
   if (reading) {
-    const vendor = config.profiles.find(item => item.name === 'Custom API');
+    const vendor = providerName ? undefined : config.profiles.find(item => item.name === 'Custom API');
     const originalIds = new Set(group?.models.map(model => model.id));
     const otherModels = (vendor?.models || []).filter(model => !originalIds.has(model.id));
     const sameAccount = vendor && groupCustomModels({ ...vendor, models: otherModels }).find(({ customAccount }) =>
       customAccount.apiKey === account.apiKey && customAccount.baseUrl.replace(/\/+$/, '') === account.baseUrl.replace(/\/+$/, '')
     );
-    return <ModelPicker account={account} draft={[...rows.map(row => row.model), ...(sameAccount?.models || [])]}
+    return <ModelPicker defaultStyle={group ? undefined : apiStyle} account={account} draft={[...rows.map(row => row.model), ...(sameAccount?.models || [])]}
       otherModels={otherModels} onBack={() => setReading(false)} onAdd={append} />;
   }
 
   return (
-    <Dialog wide title={group ? tr('编辑整组配置', 'Edit entire group') : tr('添加自定义 API', 'Add custom API')}
-      description={tr('组内模型共用以下 Base URL 和 API Key。', 'All models in this group share the Base URL and API key.')}
-      onClose={() => { if (!saving) onClose(); }}>
       <form onSubmit={submit}>
+        {!group && <div className="mb-4">
+          <ProviderFields name={name} setName={setName} apiStyle={apiStyle} setApiStyle={setApiStyle} />
+        </div>}
         <label className="field">
           Base URL
           <Input required type="url" value={baseUrl} onChange={event => setBaseUrl(event.target.value)} placeholder="https://api.deepseek.com/v1" />
@@ -105,7 +171,7 @@ export function CustomAPIEditor({ group, readOnOpen = false, onClose }: {
             <Button disabled={saving} onClick={() => { if (validateAccount()) setReading(true); }}>
               <RefreshCw />{tr('自动读取', 'Fetch models')}
             </Button>
-            <Button disabled={saving} variant="ghost" onClick={() => append([{ id: '', model: '', label: '', apiStyle: 'chat' }])}>
+            <Button disabled={saving} variant="ghost" onClick={() => append([{ id: '', model: '', label: '', apiStyle }])}>
               <Plus />{tr('添加模型', 'Add model')}
             </Button>
           </div>
@@ -155,11 +221,11 @@ export function CustomAPIEditor({ group, readOnOpen = false, onClose }: {
           </Button>
         </div>
       </form>
-    </Dialog>
   );
 }
 
-function ModelPicker({ account, draft, otherModels, onBack, onAdd }: {
+function ModelPicker({ defaultStyle, account, draft, otherModels, onBack, onAdd }: {
+  defaultStyle?: string;
   account: CustomAccount;
   draft: VendorModel[];
   otherModels: VendorModel[];
@@ -175,7 +241,7 @@ function ModelPicker({ account, draft, otherModels, onBack, onAdd }: {
   const [error, setError] = useState('');
   const { baseUrl, apiKey } = account;
   const styles = new Set(draft.map(model => model.apiStyle));
-  const apiStyle = styles.size === 1 ? draft[0].apiStyle : 'chat';
+  const apiStyle = defaultStyle ?? (styles.size === 1 ? draft[0].apiStyle : 'chat');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -250,7 +316,7 @@ function ModelPicker({ account, draft, otherModels, onBack, onAdd }: {
       </div>
       <div className="dialog-actions">
         <Button onClick={onBack}>{tr('取消', 'Cancel')}</Button>
-        <Button variant="primary" disabled={loading || !chosen.length} onClick={() => onAdd(chosen.map(item => item.model))}>
+        <Button variant="primary" disabled={loading || !chosen.length} onClick={() => onAdd(chosen.map(item => defaultStyle ? { ...item.model, apiStyle: defaultStyle } : item.model))}>
           {tr('保存所选', 'Save selection')}
         </Button>
       </div>

@@ -1,8 +1,8 @@
-export const pages = ['providers', 'routing', 'agents', 'proxy', 'logs', 'settings'] as const;
+export const pages = ['get-started', 'providers', 'routing', 'agents', 'gateway', 'proxy', 'proxy/new', 'logs', 'settings'] as const;
 export type Page = typeof pages[number];
 
 function knownPage(value: string): Page | null {
-  if (value === 'quick-start') return 'proxy';
+  if (value === 'quick-start') return 'gateway';
   if (value === 'models') return 'providers';
   if (value === 'call-logs' || value === 'system-logs') return 'logs';
   return pages.find(page => page === value) ?? null;

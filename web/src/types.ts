@@ -1,6 +1,7 @@
 export {};
 
 export type ManagementAPI = {
+  updateOutbound(payload: {url: string; name?: string; remove?: boolean}): Promise<{ok: boolean; error?: string}>;
   which(command: string): Promise<{ ok?: boolean; exists?: boolean; path?: string; error?: string }>;
   authStatus(): Promise<{ ok?: boolean; items?: SubscriptionItem[]; error?: string }>;
   updateStatus(force?: boolean): Promise<UpdateStatusResult>;
@@ -11,6 +12,7 @@ export type ManagementAPI = {
   cancelAuthLogin(provider: string): Promise<{ ok?: boolean; error?: string }>;
   authLogout(provider: string): Promise<ProfilesLoadResult>;
   proxyStatus(): Promise<ProxyStatusResult>;
+  proxyActivity(previous: RouteActivity | null, signal: AbortSignal): Promise<RouteActivity & {ok?: boolean}>;
   proxyHealth(): Promise<ProxyHealthResult>;
   proxyStart(port?: number, host?: string): Promise<ProxyStatusResult>;
   proxyConfigSave(payload: ProxyConfig): Promise<{ ok?: boolean; proxy?: ProxyConfig; error?: string }>;
@@ -66,7 +68,10 @@ export type ProxyConfig = {
   debugLocalOnly?: boolean;
 };
 
+export type RouteActivity = { direct: number; proxied: number };
+
 export type ProxyStatusResult = {
+  outboundActive?: boolean;
   ok?: boolean;
   error?: string;
   running?: boolean;
@@ -93,6 +98,7 @@ export type ProxyLogsResult = {
 };
 
 export type ProfilesLoadResult = {
+  savedProxies?: Record<string, string>;
   ok?: boolean;
   error?: string;
   profiles?: Vendor[];

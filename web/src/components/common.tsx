@@ -154,7 +154,8 @@ const fullBleedIcons = new Set([
 
 export function ProviderIcon({ id, small = false, grayscale = false }: { id: string; small?: boolean; grayscale?: boolean }) {
   const src = resolveVendorIcon(id);
-  const isColor = src.endsWith('-color.svg');
+  // StepFun's logo is monochrome despite the asset name.
+  const isColor = src.endsWith('-color.svg') && src !== '/apiicons/stepfun-color.svg';
   const fullBleed = fullBleedIcons.has(src);
   return (
     <span className={`provider-icon ${small ? 'small' : ''} ${fullBleed ? 'full-bleed' : ''} ${grayscale ? 'grayscale' : ''} ${id}`}>
@@ -235,7 +236,15 @@ export function Dialog({ title, description, children, onClose, wide = false }: 
   }, []);
   return <dialog ref={ref} className={`dialog ${wide ? 'wide' : ''}`} aria-labelledby={id} onCancel={event => { event.preventDefault(); onClose(); }}>
     <DialogContainerContext.Provider value={container}>
-      <div className="dialog-heading"><div><h2 id={id}>{title}</h2>{description && <p>{description}</p>}</div><IconButton label={tr('关闭', 'Close')} onClick={onClose}><X size={19} /></IconButton></div>{children}
+      <div className="dialog-close-anchor">
+        <IconButton className="rounded-full border bg-card hover:bg-accent" label={tr('关闭', 'Close')} onClick={onClose}>
+          <X size={19} />
+        </IconButton>
+      </div>
+      <div className="dialog-heading">
+        <div><h2 id={id}>{title}</h2>{description && <p>{description}</p>}</div>
+      </div>
+      {children}
     </DialogContainerContext.Provider>
   </dialog>;
 }

@@ -124,6 +124,7 @@ type RoutingGroup struct {
 
 // Store is persisted JSON.
 type Store struct {
+	SavedProxies        map[string]string     `json:"saved_proxies,omitempty"`
 	Version             int                   `json:"version"`
 	List                []Profile             `json:"profiles"` // all saved vendor/API profiles
 	Subscriptions       []SubscriptionAccount `json:"subscriptions,omitempty"`

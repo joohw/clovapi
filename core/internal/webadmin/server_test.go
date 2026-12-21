@@ -159,3 +159,28 @@ func TestPreviewCustomModelsReadsDraftWithoutSaving(t *testing.T) {
 		t.Fatal("preview wrote a profile")
 	}
 }
+
+func TestOutboundManagement(t *testing.T) {
+	config.SetDirOverride(t.TempDir())
+	defer config.SetDirOverride("")
+	h := testServer().Handler()
+	const address = "socks5://127.0.0.1:8901"
+	const payload = `{"profiles":[{"name":"Sample","kind":"api","baseUrl":"https://example.invalid/v1","apiKey":"test","accounts":[{"id":"a","apiKey":"test","outboundProxy":"socks5://127.0.0.1:8901"}]}]}`
+	if w := adminRequest(h, "profiles/save", payload); !strings.Contains(w.Body.String(), `"ok":false`) {
+		t.Fatal("unregistered address accepted")
+	}
+	if w := adminRequest(h, "outbound/update", `{"name":"Test","url":"socks5://127.0.0.1:8901"}`); w.Code != 200 {
+		t.Fatal(w.Code)
+	}
+	if w := adminRequest(h, "profiles/save", payload); !strings.Contains(w.Body.String(), `"ok":true`) {
+		t.Fatal("switch failed")
+	}
+	var result desktop.LoadResult
+	w := adminRequest(h, "profiles/load", "{}")
+	if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil || result.SavedProxies[address] != "Test" {
+		t.Fatal("proxy list missing")
+	}
+	if w := adminRequest(h, "outbound/update", `{"url":"socks5://127.0.0.1:8901","remove":true}`); w.Code != 400 {
+		t.Fatal("bound proxy deletion accepted")
+	}
+}

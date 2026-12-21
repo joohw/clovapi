@@ -1,5 +1,7 @@
 import { useEffect, useState, type MouseEvent } from 'react';
-import { Bot, GitFork, Layers3, Menu, Network, ScrollText, SettingsIcon, X, CircleAlert } from 'lucide-react';
+import { Outbound } from './pages/Outbound';
+import { GetStarted } from './pages/GetStarted';
+import { Compass, Globe, Bot, GitFork, Layers3, Menu, Network, ScrollText, SettingsIcon, X, CircleAlert } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuRadioGroup, DropdownMenuRadioItem } from './components/ui/dropdown-menu';
 import { useApp, type Theme, type LocalePreference } from './context';
 import { Button, Empty, IconButton, Toast } from './components/common';
@@ -16,14 +18,15 @@ export default function App() {
   const [page, setPage] = useState(() => resolveRoute(window.location).page);
   const [mobileOpen, setMobileOpen] = useState(false);
   const names: Record<Page, string> = {
+    'get-started': tr('快速入门', 'Get Started'),
     providers: tr('供应商', 'Providers'),
     routing: tr('路由', 'Routing'),
     agents: 'Agent',
-    proxy: 'Proxy',
+    gateway: tr('本地网关', 'Gateway'), proxy: tr('出站代理', 'Proxy'), 'proxy/new': tr('添加代理', 'Add proxy'),
     logs: tr('日志', 'Logs'),
     settings: tr('设置', 'Settings'),
   };
-  const icons = { providers: Layers3, routing: GitFork, agents: Bot, proxy: Network, logs: ScrollText, settings: SettingsIcon };
+  const icons = { 'get-started': Compass, providers: Layers3, routing: GitFork, agents: Bot, gateway: Network, proxy: Globe, 'proxy/new': Globe, logs: ScrollText, settings: SettingsIcon };
   useEffect(() => {
     const update = () => {
       const route = resolveRoute(window.location);
@@ -58,7 +61,7 @@ export default function App() {
       <a className="brand" href="/providers" onClick={event => followLink(event, 'providers')} aria-label="clovapi"><span className="brand-full">clovapi</span></a>
       <IconButton className="mobile-close" label={tr('关闭导航', 'Close navigation')} onClick={() => setMobileOpen(false)}><X size={20} /></IconButton>
       <nav aria-label={tr('主导航', 'Main navigation')}>
-        {pages.filter(item => item !== 'settings').map(item => { const Icon = icons[item]; return <a key={item} href={`/${item}`} onClick={event => followLink(event, item)} className={`nav-item ${page === item ? 'active' : ''}`} aria-current={page === item ? 'page' : undefined} title={names[item]}><Icon size={19} strokeWidth={1.7} /><span className="sidebar-label">{names[item]}</span></a>; })}
+        {pages.filter(item => item !== 'settings' && item !== 'proxy/new').map(item => { const Icon = icons[item]; return <a key={item} href={`/${item}`} onClick={event => followLink(event, item)} className={`nav-item ${(page === 'proxy/new' ? 'proxy' : page) === item ? 'active' : ''}`} aria-current={(page === 'proxy/new' ? 'proxy' : page) === item ? 'page' : undefined} title={names[item]}><Icon size={19} strokeWidth={1.7} /><span className="sidebar-label">{names[item]}</span></a>; })}
       </nav>
       <div className="sidebar-bottom">
           <DropdownMenu>
@@ -93,13 +96,15 @@ export default function App() {
     </aside>
     <div className="workspace">
       <header className="mobile-topbar"><IconButton label={tr('打开导航', 'Open navigation')} onClick={() => setMobileOpen(true)}><Menu size={20} /></IconButton></header>
-      <main id="main-content" className={`main-content ${page ?? 'not-found'}-page`}>
+      <main id="main-content" className={`main-content ${page === 'proxy/new' ? 'proxy' : page ?? 'not-found'}-page`}>
         {error && <div className="error-banner" role="alert"><CircleAlert size={18} /><span>{error}</span><Button onClick={() => void run('refresh', refresh)}>{tr('重试', 'Retry')}</Button></div>}
         {loading ? <div className="loading-skeleton" aria-label={tr('加载中', 'Loading')}><div /><div /><div /></div> : <>
+          {page === 'get-started' && <GetStarted followLink={followLink} />}
           {page === 'providers' && <Providers />}
           {page === 'routing' && <Routing />}
           {page === 'agents' && <Agents />}
-          {page === 'proxy' && <ProxyPage />}
+          {page === 'gateway' && <ProxyPage />}
+          {(page === 'proxy' || page === 'proxy/new') && <Outbound adding={page === 'proxy/new'} navigate={navigate} />}
           {page === 'logs' && <Logs />}
           {page === 'settings' && <Settings />}
           {page === null && <Empty title={tr('页面不存在', 'Page not found')} action={<Button onClick={() => navigate('providers')}>{tr('返回供应商', 'Back to providers')}</Button>} />}

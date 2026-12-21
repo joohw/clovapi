@@ -169,3 +169,55 @@ func TestAutoSyncRespectsUserRemovalAndPrunesLoggedOutNativeAccount(t *testing.T
 		t.Fatalf("expected missing native auth.json to prune account, got %+v", pruned)
 	}
 }
+
+func TestSyncLocalSourcesRetriesEmptySubscriptionModels(t *testing.T) {
+	cfgDir := t.TempDir()
+	config.SetDirOverride(cfgDir)
+	t.Cleanup(func() { config.SetDirOverride("") })
+
+	home := t.TempDir()
+	codexDir := filepath.Join(home, ".codex")
+	if err := os.MkdirAll(codexDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	codexAuth := filepath.Join(codexDir, "auth.json")
+	if err := os.WriteFile(codexAuth, []byte(`{
+  "tokens": {
+    "access_token": "tok-codex",
+    "refresh_token": "ref-codex",
+    "account_id": "acct-codex"
+  }
+}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	opts := discovery.Options{
+		HomeDir:          home,
+		EnvLookup:        func(string) string { return "" },
+		DisableLocalHTTP: true,
+		ProxyPort:        27483,
+	}
+
+	// Import without syncing models so the existing subscription account has 0 models.
+	initial := syncLocalSourcesWithOptions(opts, false)
+	if !initial.OK || len(initial.SubscriptionAccounts) != 1 {
+		t.Fatalf("expected 1 subscription account, got %+v", initial)
+	}
+
+	var calls []string
+	origSync := syncVendorModels
+	syncVendorModels = func(vendorName, credentialRef string) ListModelsResult {
+		calls = append(calls, vendorName+"|"+credentialRef)
+		return ListModelsResult{OK: true}
+	}
+	t.Cleanup(func() { syncVendorModels = origSync })
+
+	// Second sync has no new accounts, but must still retry syncing empty subscription models.
+	retried := syncLocalSourcesWithOptions(opts, true)
+	if !retried.OK {
+		t.Fatalf("syncLocalSourcesWithOptions failed: %+v", retried)
+	}
+	if len(calls) != 1 {
+		t.Fatalf("expected 1 model sync call for empty subscription account, got %v", calls)
+	}
+}

@@ -55,6 +55,7 @@ jobs:
           npm run build
 
   goreleaser:
+    if: github.ref_type == 'tag'
     needs: test-windows
     runs-on: ubuntu-latest
     defaults:
@@ -85,8 +86,8 @@ jobs:
             "clovapi_${version}_darwin_arm64.tar.gz"
             "clovapi_${version}_linux_amd64.tar.gz"
             "clovapi_${version}_linux_arm64.tar.gz"
-            "clovapi_${version}_windows_amd64.zip"
-            "clovapi_${version}_windows_arm64.zip"
+            "clovapi_${version}_windows_amd64.exe"
+            "clovapi_${version}_windows_arm64.exe"
           )
 
           if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets > /tmp/clovapi-release.json 2>/dev/null; then
@@ -132,35 +133,66 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: goreleaser release --clean --config .goreleaser.yaml
 
-  npm:
-    runs-on: ubuntu-latest
+  macos-dmg:
+    if: github.ref_type == 'tag'
     needs: goreleaser
-    if: ${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' }}
+    runs-on: macos-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v6
 
-      - name: Decide npm publish
-        id: npm_gate
-        working-directory: .
-        env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          if [ -n "$NPM_TOKEN" ]; then
-            echo "publish=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "publish=false" >> "$GITHUB_OUTPUT"
-          fi
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
 
       - name: Setup Node
-        if: ${{ steps.npm_gate.outputs.publish == 'true' }}
         uses: actions/setup-node@v6
         with:
           node-version: "22"
+
+      - name: Build embedded browser UI
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+
+      - name: Package macOS disk images
+        run: |
+          bash scripts/package-macos.sh "$GITHUB_REF_NAME" arm64
+          bash scripts/package-macos.sh "$GITHUB_REF_NAME" amd64
+          cd core/dist/macos
+          shasum -a 256 ./*.dmg > macos-checksums.txt
+
+      - name: Upload disk images
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$GITHUB_REF_NAME" core/dist/macos/*.dmg core/dist/macos/macos-checksums.txt --clobber
+
+  npm:
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-latest
+    needs: [test-windows, goreleaser]
+    if: >-
+      ${{ !cancelled() && needs.test-windows.result == 'success' &&
+          (needs.goreleaser.result == 'success' ||
+           (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.goreleaser.result == 'skipped')) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
           registry-url: "https://registry.npmjs.org"
 
       - name: Sync package version from tag
-        if: ${{ steps.npm_gate.outputs.publish == 'true' && startsWith(github.ref, 'refs/tags/v') }}
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
         working-directory: npm
         run: |
           target_version="${GITHUB_REF_NAME#v}"
@@ -172,10 +204,12 @@ jobs:
           fi
 
       - name: Sync package version from input
-        if: ${{ steps.npm_gate.outputs.publish == 'true' && github.event_name == 'workflow_dispatch' && github.event.inputs.version != '' }}
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.version != '' }}
         working-directory: npm
         run: |
-          target_version="${{ github.event.inputs.version }}"
+          target_version="$INPUT_VERSION"
           current_version="$(node -p "require('./package.json').version")"
           if [ "$current_version" != "$target_version" ]; then
             npm version "$target_version" --no-git-tag-version
@@ -185,7 +219,6 @@ jobs:
 
       - name: Check published npm version
         id: npm_version
-        if: ${{ steps.npm_gate.outputs.publish == 'true' }}
         working-directory: npm
         run: |
           version="$(node -p "require('./package.json').version")"
@@ -197,8 +230,6 @@ jobs:
           fi
 
       - name: Publish npm package
-        if: ${{ steps.npm_gate.outputs.publish == 'true' && steps.npm_version.outputs.exists != 'true' }}
+        if: ${{ steps.npm_version.outputs.exists != 'true' }}
         working-directory: npm
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: npm publish --access public

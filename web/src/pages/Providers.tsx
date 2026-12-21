@@ -769,7 +769,7 @@ function Usage({ value }: { value?: VendorUsageResult }) {
         return (
           <div className="usage-tier" key={tier.name} data-state={state}>
             <span>{name}</span>
-            <span className="quota-track" role="meter" aria-label={name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={used}>
+            <span className="quota-track" role="meter" title={tr(`${Number((100 - used).toFixed(2))}% 剩余`, `${Number((100 - used).toFixed(2))}% left`)} aria-label={name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={used}>
               <span style={{ width: `${used}%` }} />
             </span>
             <span className="quota-value">{state === 'exhausted' ? tr('100% 已用完', '100% exhausted') : tr(`${percent}% 已用`, `${percent}% used`)}</span>

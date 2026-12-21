@@ -1,8 +1,9 @@
 import { notFound } from "next/navigation";
-import { HomeApiStyles } from "@/components/home/api-styles";
 import { HomeArchitecture } from "@/components/home/architecture";
 import { HomeCta } from "@/components/home/cta";
+import { HomeDeveloperFirst } from "@/components/home/developer-first";
 import { HomeFaq } from "@/components/home/faq";
+import { HomeFeaturedGuides } from "@/components/home/featured-guides";
 import { HomeFeatures } from "@/components/home/features";
 import { HomeHero } from "@/components/home/hero";
 import { LandingBackdrop } from "@/components/home/landing-backdrop";
@@ -33,9 +34,10 @@ export default async function HomePage({ params }: HomePageProps) {
       <HomeHero />
       <HomeArchitecture />
       <HomeFeatures />
-      <HomeApiStyles />
-      <HomeCta />
+      <HomeDeveloperFirst />
+      <HomeFeaturedGuides language={locale} />
       <HomeFaq />
+      <HomeCta />
     </div>
   );
 }

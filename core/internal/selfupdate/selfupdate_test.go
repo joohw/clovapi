@@ -34,8 +34,8 @@ func TestUpdateInstallsIntoConfigBin(t *testing.T) {
 	archiveName := fmt.Sprintf("clovapi_0.1.99_%s_%s.tar.gz", osName, archName)
 	archiveBytes := tarGzWithFile(t, "clovapi", binary)
 	if runtime.GOOS == "windows" {
-		archiveName = fmt.Sprintf("clovapi_0.1.99_%s_%s.zip", osName, archName)
-		archiveBytes = zipWithFile(t, "clovapi.exe", binary)
+		archiveName = fmt.Sprintf("clovapi_0.1.99_%s_%s.exe", osName, archName)
+		archiveBytes = binary
 	}
 	sum := sha256.Sum256(archiveBytes)
 	checksums := hex.EncodeToString(sum[:]) + "  " + archiveName + "\n"

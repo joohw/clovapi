@@ -4,7 +4,7 @@ import "strings"
 
 // Set at link time via -ldflags (see .goreleaser.yaml).
 var (
-	Version = "dev0.2.140"
+	Version = "0.2.28"
 	Commit  = "none"
 	Date    = "unknown"
 )

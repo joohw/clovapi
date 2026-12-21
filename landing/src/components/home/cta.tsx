@@ -1,63 +1,58 @@
 "use client";
 
-import Link from "next/link";
-import { FaApple, FaWindows } from "react-icons/fa";
-import { ArrowUpRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import {
-  actionButtonPrimaryClass,
-  actionButtonSecondaryClass,
-} from "@/components/home/client-download-buttons";
-import { getDesktopDownloadUrls } from "@/lib/downloads";
-import { localizedPath } from "@/lib/seo-data";
-import { GITHUB_REPO_URL } from "@/lib/site";
+import { ClientDownloadButtons } from "@/components/home/client-download-buttons";
+import { Reveal } from "@/components/home/reveal";
 
 export function HomeCta() {
   const { t, i18n } = useTranslation();
-  const language = i18n.language.startsWith("en") ? "en" : "zh-CN";
-  const english = language === "en";
-  const { mac, windows } = getDesktopDownloadUrls();
+  const english = i18n.language.startsWith("en");
 
   return (
-    <section className="relative z-[1] border-t border-border/60 px-5 py-14 sm:px-6 md:py-20">
-      <div className="mx-auto max-w-4xl rounded-xl border border-border/80 bg-card px-6 py-10 text-center sm:px-10 sm:py-14">
-        <h2
-          className={
-            english
-              ? "text-2xl font-medium leading-[1.22] tracking-[-0.02em] text-foreground sm:text-[1.95rem]"
-              : "text-2xl font-medium leading-[1.38] tracking-[0.015em] text-foreground sm:text-[1.95rem]"
-          }
-        >
-          {t("home.ctaTitle")}
-        </h2>
-        <p
-          className={
-            english
-              ? "mx-auto mt-3 max-w-2xl text-sm leading-[1.68] tracking-[-0.005em] text-muted-foreground sm:text-base"
-              : "mx-auto mt-3 max-w-2xl text-sm leading-[1.85] tracking-[0.015em] text-muted-foreground sm:text-base"
-          }
-        >
-          {t("home.ctaSubtitle")}
-        </p>
+    <section id="download" className="relative z-20 px-5 sm:px-6">
+      <div className="mx-auto max-w-6xl border-t border-border py-20 sm:py-32">
+        <Reveal>
+          <div className="relative border border-[#262626] bg-[#0e0e0e] px-8 py-16 text-[#fafafa] sm:px-16 sm:py-22">
+            <div
+              className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent"
+              aria-hidden
+            />
+            <div
+              className="pointer-events-none absolute inset-0 overflow-hidden"
+              style={{
+                backgroundImage:
+                  "radial-gradient(ellipse 70% 55% at 50% 0%, rgba(255,255,255,0.06), transparent 65%), radial-gradient(rgba(255,255,255,0.11) 1px, transparent 1px)",
+                backgroundSize: "100% 100%, 16px 16px",
+                backgroundPosition: "0 0, 0 100%",
+              }}
+              aria-hidden
+            />
+            <div className="relative z-[1] max-w-2xl">
+              <h2
+                className={
+                  english
+                    ? "text-3xl font-bold leading-[1.12] tracking-[-0.03em] text-[#fafafa] sm:text-[2.35rem]"
+                    : "text-3xl font-bold leading-[1.24] tracking-[0.005em] text-[#fafafa] sm:text-[2.35rem]"
+                }
+              >
+                {t("home.ctaTitle")}
+              </h2>
+              <p
+                className={
+                  english
+                    ? "mt-4 text-sm leading-[1.7] text-white/65 sm:text-base"
+                    : "mt-4 text-sm leading-[1.85] tracking-[0.01em] text-white/65 sm:text-base"
+                }
+              >
+                {t("home.ctaSubtitle")}
+              </p>
 
-        <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-          <a href={mac} className={actionButtonPrimaryClass} download rel="noopener noreferrer">
-            <FaApple className="size-4 shrink-0" aria-hidden />
-            {t("home.downloadMac")}
-          </a>
-          <a href={windows} className={actionButtonSecondaryClass} download rel="noopener noreferrer">
-            <FaWindows className="size-4 shrink-0" aria-hidden />
-            {t("home.downloadWindows")}
-          </a>
-          <Link href={localizedPath("/docs/quick-start", language)} className={actionButtonSecondaryClass}>
-            {english ? "Quick Start" : "快速开始"}
-            <ArrowUpRight className="size-4 shrink-0" aria-hidden />
-          </Link>
-          <a href={GITHUB_REPO_URL} target="_blank" rel="noopener noreferrer" className={actionButtonSecondaryClass}>
-            {t("home.ctaGithub")}
-            <ArrowUpRight className="size-4 shrink-0" aria-hidden />
-          </a>
-        </div>
+              <div className="mt-8">
+                <ClientDownloadButtons align="start" variant="onDark" />
+              </div>
+            </div>
+          </div>
+        </Reveal>
       </div>
     </section>
   );

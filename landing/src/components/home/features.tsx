@@ -1,68 +1,66 @@
 "use client";
 
 import { useTranslation } from "react-i18next";
+import { Reveal } from "@/components/home/reveal";
 
-const FEATURE_KEYS = [
-  "gateway",
-  "presets",
-  "transcoding",
-  "failover",
-  "oauthOllama",
-  "privacyLogs",
-] as const;
+const FEATURE_KEYS = ["gateway", "presets", "failover", "localControl"] as const;
 
 export function HomeFeatures() {
   const { t, i18n } = useTranslation();
   const english = i18n.language.startsWith("en");
 
   return (
-    <section id="features" className="relative z-[1] border-t border-border/60 px-5 py-14 sm:px-6 md:py-20">
-      <div className="mx-auto max-w-6xl">
-        <h2
-          className={
-            english
-              ? "text-2xl font-medium leading-[1.22] tracking-[-0.02em] text-foreground sm:text-[1.95rem]"
-              : "text-2xl font-medium leading-[1.38] tracking-[0.015em] text-foreground sm:text-[1.95rem]"
-          }
-        >
-          {t("home.featuresTitle")}
-        </h2>
-        <p
-          className={
-            english
-              ? "mt-3 max-w-2xl text-sm leading-[1.68] tracking-[-0.005em] text-muted-foreground sm:text-base"
-              : "mt-3 max-w-2xl text-sm leading-[1.85] tracking-[0.015em] text-muted-foreground sm:text-base"
-          }
-        >
-          {t("home.featuresSubtitle")}
-        </p>
-
-        <div className="mt-10 grid grid-cols-1 gap-px overflow-hidden rounded-lg border border-border/70 bg-border/70 sm:grid-cols-2 lg:grid-cols-3">
-          {FEATURE_KEYS.map((key) => (
-            <div
-              key={key}
-              className="bg-background p-6 transition-colors hover:bg-muted/25 sm:p-7"
+    <section id="features" className="relative z-[1] px-5 sm:px-6">
+      <div className="mx-auto max-w-6xl border-t border-border py-20 sm:py-32">
+        <div className="grid grid-cols-1 gap-10 lg:grid-cols-[19rem_minmax(0,1fr)] lg:gap-14">
+          <Reveal>
+            <h2
+              className={
+                english
+                  ? "text-2xl font-bold leading-[1.15] tracking-[-0.025em] text-foreground sm:text-[1.75rem]"
+                  : "text-2xl font-bold leading-[1.28] tracking-[0.005em] text-foreground sm:text-[1.75rem]"
+              }
             >
-              <h3
-                className={
-                  english
-                    ? "text-base font-semibold tracking-[-0.01em] text-foreground"
-                    : "text-base font-semibold tracking-[0.01em] text-foreground"
-                }
-              >
-                {t(`home.features.${key}.title`)}
-              </h3>
+              {t("home.featuresTitle")}
+            </h2>
+          </Reveal>
+
+          <div>
+            <Reveal>
               <p
                 className={
                   english
-                    ? "mt-2.5 text-sm leading-[1.65] tracking-[0em] text-muted-foreground"
-                    : "mt-2.5 text-sm leading-[1.82] tracking-[0.01em] text-muted-foreground"
+                    ? "max-w-2xl text-base leading-[1.75] text-muted-foreground sm:text-[1.125rem]"
+                    : "max-w-2xl text-base leading-[1.9] tracking-[0.01em] text-muted-foreground sm:text-[1.125rem]"
                 }
               >
-                {t(`home.features.${key}.description`)}
+                {t("home.featuresSubtitle")}
               </p>
+            </Reveal>
+
+            <div className="mt-12 grid grid-cols-1 border-t border-l border-border sm:mt-14 sm:grid-cols-2">
+              {FEATURE_KEYS.map((key, index) => (
+                <Reveal
+                  key={key}
+                  delay={index * 60}
+                  className="border-r border-b border-border bg-gradient-to-b from-muted/25 to-background p-7 transition-colors hover:from-muted/45 sm:p-8"
+                >
+                  <h3 className="text-base font-semibold text-foreground">
+                    {t(`home.features.${key}.title`)}
+                  </h3>
+                  <p
+                    className={
+                      english
+                        ? "mt-2.5 text-sm leading-[1.72] text-muted-foreground"
+                        : "mt-2.5 text-sm leading-[1.85] tracking-[0.01em] text-muted-foreground"
+                    }
+                  >
+                    {t(`home.features.${key}.description`)}
+                  </p>
+                </Reveal>
+              ))}
             </div>
-          ))}
+          </div>
         </div>
       </div>
     </section>

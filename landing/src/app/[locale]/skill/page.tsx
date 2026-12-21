@@ -3,14 +3,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { useToast } from "@/components/ui/toast-provider";
+import { LandingBackdrop } from "@/components/home/landing-backdrop";
 import { resolveClientPublicSiteUrl } from "@/lib/site";
 import styles from "@/app/page.module.css";
 
 export default function SkillPage() {
   const { t, i18n } = useTranslation();
   const english = i18n.language.startsWith("en");
-  const { showError, showSuccess } = useToast();
   const [clientOrigin, setClientOrigin] = useState("");
   const [copied, setCopied] = useState(false);
 
@@ -29,15 +28,15 @@ export default function SkillPage() {
     try {
       await navigator.clipboard.writeText(prompt);
       setCopied(true);
-      showSuccess(t("skill.copied"));
       setTimeout(() => setCopied(false), 1800);
     } catch {
-      showError(t("skill.copyFailed"));
+      // ignore clipboard errors
     }
   }
 
   return (
     <div className="page-wrap relative">
+      <LandingBackdrop />
       <div className="site-container page-content page-content--with-bottom relative z-[1]">
         <h1
           className={

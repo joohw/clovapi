@@ -1,420 +1,137 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowUpRight, Check, Copy } from "lucide-react";
+import { ChevronDown } from "lucide-react";
+import { CliInstallButton } from "@/components/home/cli-install-button";
 import { ClientDownloadButtons } from "@/components/home/client-download-buttons";
-import { useToast } from "@/components/ui/toast-provider";
-import { localizedPath } from "@/lib/seo-data";
+import { ScanHeading } from "@/components/home/scan-heading";
+import { cn } from "@/lib/utils";
 import styles from "@/app/page.module.css";
 
-const WORKFLOW_LINES = [
-  { prompt: true, text: "npm i -g @clovapi/cli" },
-  {
-    prompt: true,
-    text: "clovapi add --name deepseek --api-style chat \\\n  --base-url https://api.deepseek.com/v1 \\\n  --api-key sk-... --model deepseek-chat",
-  },
-  { prompt: false, text: '✓ Provider "deepseek" verified & saved to profiles.json' },
-  { prompt: true, text: "clovapi proxy start" },
-  { prompt: false, text: "✓ Unified gateway listening on http://127.0.0.1:27483" },
-  { prompt: true, text: "curl -s http://127.0.0.1:27483/v1/models" },
-  { prompt: false, text: '{"object":"list","data":[{"id":"deepseek/deepseek-chat"},{"id":"codex/gpt-5.4"}]}' },
-  {
-    prompt: true,
-    text: 'curl -s http://127.0.0.1:27483/v1/chat/completions \\\n  -H "Content-Type: application/json" \\\n  -d \'{"model":"deepseek/deepseek-chat",\n    "messages":[{"role":"user","content":"Hello"}]}\'',
-  },
-  { prompt: false, text: "✓ 200 OK · routed deepseek/deepseek-chat · SSE & usage logged" },
+const SUPPORTED_AGENTS = [
+  { id: "claude-code", name: "Claude Code", icon: "/agent-icons/claudecode.svg" },
+  { id: "codex", name: "Codex", icon: "/agent-icons/codex.svg" },
+  { id: "cursor", name: "Cursor", icon: "/agent-icons/cursor.svg" },
+  { id: "opencode", name: "OpenCode", icon: "/agent-icons/opencode.svg" },
+  { id: "gemini-cli", name: "Gemini CLI", icon: "/agent-icons/gemini.svg" },
+  { id: "antigravity", name: "Antigravity", icon: "/agent-icons/antigravity.svg" },
+  { id: "copilot", name: "GitHub Copilot", icon: "/agent-icons/copilot.svg" },
+  { id: "vscode", name: "VS Code", icon: "/agent-icons/vscode.svg" },
+  { id: "zed", name: "Zed", icon: "/agent-icons/zed.svg" },
+  { id: "cline", name: "Cline", icon: "/agent-icons/cline.svg" },
+  { id: "kilocode", name: "Kilo Code", icon: "/agent-icons/kilocode.svg" },
+  { id: "roocode", name: "Roo Code", icon: "/agent-icons/roocode.svg" },
+  { id: "goose", name: "Goose", icon: "/agent-icons/goose.svg" },
+  { id: "openclaw", name: "OpenClaw", icon: "/agent-icons/openclaw.svg" },
+  { id: "hermes", name: "Hermes Agent", icon: "/agent-icons/hermes.svg" },
+  { id: "factory", name: "Factory Droid", icon: "/agent-icons/factory.svg" },
+  { id: "qoder", name: "Qoder", icon: "/agent-icons/qoder.svg" },
+  { id: "cherrystudio", name: "Cherry Studio", icon: "/agent-icons/cherrystudio.svg" },
+  { id: "kimi-code", name: "Kimi Code", icon: "/agent-icons/kimi.svg" },
+  { id: "qwen-code", name: "Qwen Code", icon: "/agent-icons/qwen.svg" },
+  { id: "deepseek", name: "DeepSeek Harness", icon: "/agent-icons/deepseek.svg" },
+  { id: "pi", name: "Pi", icon: "/agent-icons/pi.svg" },
+  { id: "claude-desktop", name: "Claude Desktop", icon: "/agent-icons/claude.svg" },
+  { id: "vercel-sdk", name: "Vercel AI SDK", icon: "/agent-icons/vercel.svg" },
 ] as const;
-
-const COPYABLE_WORKFLOW_SCRIPT = WORKFLOW_LINES.filter((line) => line.prompt)
-  .map((line) => line.text)
-  .join("\n\n");
-
-type RenderedWorkflowLine = {
-  sourceIndex: number;
-  prompt: boolean;
-  text: string;
-};
-
-const COMPLETE_WORKFLOW: RenderedWorkflowLine[] = WORKFLOW_LINES.map((line, sourceIndex) => ({
-  sourceIndex,
-  prompt: line.prompt,
-  text: line.text,
-}));
-
-function renderCommand(command: string) {
-  const lines = command.split("\n");
-  return lines.map((line, lineIdx) => {
-    const tokens = line.match(/"[^"]*"|'[^']*'|\s+|[^\s]+/g) ?? [line];
-    let wordIndex = -1;
-    let previousWord = "";
-
-    return (
-      <span key={`${lineIdx}-${line}`} className="block">
-        {tokens.map((token, index) => {
-          if (/^\s+$/.test(token)) return token;
-
-          wordIndex += 1;
-          let className = "text-foreground/80";
-
-          if (lineIdx === 0 && wordIndex === 0) {
-            className = "font-semibold text-foreground";
-          } else if (token.startsWith("-")) {
-            className = "text-muted-foreground";
-          } else if (
-            token.startsWith('"') ||
-            token.startsWith("'") ||
-            token.startsWith("http") ||
-            token.startsWith("@") ||
-            previousWord.startsWith("-")
-          ) {
-            className = "text-foreground/95";
-          } else if (lineIdx === 0 && wordIndex <= 2) {
-            className = "font-medium text-foreground";
-          }
-
-          previousWord = token;
-          return (
-            <span key={`${lineIdx}-${index}-${token}`} className={className}>
-              {token}
-            </span>
-          );
-        })}
-      </span>
-    );
-  });
-}
-
-function renderOutput(output: string) {
-  if (output.startsWith("✓")) {
-    return (
-      <>
-        <span className="font-semibold text-foreground">✓</span>
-        <span className="text-muted-foreground">{output.slice(1)}</span>
-      </>
-    );
-  }
-
-  return <span className="text-muted-foreground">{output}</span>;
-}
 
 export function HomeHero() {
   const { t, i18n } = useTranslation();
-  const { showSuccess, showError } = useToast();
   const language = i18n.language.startsWith("en") ? "en" : "zh-CN";
   const english = language === "en";
-  const [renderedLines, setRenderedLines] = useState<RenderedWorkflowLine[]>(COMPLETE_WORKFLOW);
-  const [proxyRunning, setProxyRunning] = useState(true);
-  const [routesReady, setRoutesReady] = useState(true);
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
-
-  const proxyStatusLabel = proxyRunning
-    ? english
-      ? "Listening"
-      : "运行中"
-    : english
-      ? "Starting"
-      : "启动中";
-
-  useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-
-    let cancelled = false;
-    let timeoutId: ReturnType<typeof setTimeout> | undefined;
-    const wait = (duration: number) =>
-      new Promise<void>((resolve) => {
-        timeoutId = setTimeout(resolve, duration);
-      });
-
-    async function animateWorkflow() {
-      await wait(1600);
-
-      while (!cancelled) {
-        setRenderedLines([]);
-        setProxyRunning(false);
-        setRoutesReady(false);
-        await wait(450);
-        if (cancelled) return;
-
-        for (let sourceIndex = 0; sourceIndex < WORKFLOW_LINES.length; sourceIndex += 1) {
-          const line = WORKFLOW_LINES[sourceIndex];
-
-          if (line.prompt) {
-            setRenderedLines((current) => [
-              ...current,
-              { sourceIndex, prompt: true, text: "" },
-            ]);
-
-            for (let length = 1; length <= line.text.length; length += 3) {
-              await wait(14);
-              if (cancelled) return;
-              setRenderedLines((current) =>
-                current.map((item) =>
-                  item.sourceIndex === sourceIndex
-                    ? { ...item, text: line.text.slice(0, length) }
-                    : item,
-                ),
-              );
-            }
-            setRenderedLines((current) =>
-              current.map((item) =>
-                item.sourceIndex === sourceIndex ? { ...item, text: line.text } : item,
-              ),
-            );
-            await wait(280);
-          } else {
-            await wait(220);
-            if (cancelled) return;
-            setRenderedLines((current) => [
-              ...current,
-              { sourceIndex, prompt: false, text: line.text },
-            ]);
-            if (sourceIndex === 4) setProxyRunning(true);
-            if (sourceIndex === 6) setRoutesReady(true);
-            await wait(380);
-          }
-
-          if (cancelled) return;
-        }
-
-        await wait(4500);
-      }
-    }
-
-    void animateWorkflow();
-
-    return () => {
-      cancelled = true;
-      if (timeoutId) clearTimeout(timeoutId);
-    };
-  }, []);
-
-  async function copyText(value: string, key: string) {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopiedKey(key);
-      showSuccess(t("home.copySuccess"));
-      setTimeout(() => setCopiedKey((current) => (current === key ? null : current)), 1800);
-    } catch {
-      showError(t("home.copyFailed"));
-    }
-  }
+  const [showAllAgents, setShowAllAgents] = useState(false);
 
   return (
-    <section className="relative z-[1] px-5 pb-14 pt-8 sm:px-6 sm:pb-20 sm:pt-12 md:pb-24 md:pt-14">
-      <div className="mx-auto max-w-6xl">
-        <div className="max-w-3xl">
-          <h1
+    <section className="relative z-[1] px-5 pb-20 pt-16 sm:px-6 sm:pb-28 sm:pt-24">
+      <div
+        className={`pointer-events-none absolute inset-x-0 top-0 h-[32rem] ${styles.heroDotMatrix}`}
+        aria-hidden
+      />
+      <div className="relative mx-auto max-w-6xl">
+        <div className="relative z-20 mx-auto max-w-3xl text-center">
+          <ScanHeading
+            as="h1"
+            text={t("home.title")}
             className={
               english
-                ? "text-balance text-3xl font-medium leading-[1.14] tracking-[-0.025em] text-foreground sm:text-5xl sm:leading-[1.08]"
-                : "text-balance text-[2.15rem] font-medium leading-[1.28] tracking-[0.02em] text-foreground sm:text-5xl sm:leading-[1.18]"
+                ? "text-balance text-4xl font-semibold leading-[1.06] tracking-[-0.035em] text-foreground sm:text-[3.85rem] sm:leading-[1.03]"
+                : "text-balance text-4xl font-bold leading-[1.18] tracking-[-0.015em] text-foreground sm:text-[3.6rem] sm:leading-[1.12]"
             }
-          >
-            {t("home.title")}
-          </h1>
+          />
 
           <p
             className={
               english
-                ? "mt-4 text-pretty text-base leading-[1.68] tracking-[-0.005em] text-muted-foreground sm:text-lg sm:leading-[1.68]"
-                : "mt-4 text-pretty text-base leading-[1.88] tracking-[0.015em] text-muted-foreground sm:text-lg sm:leading-[1.88]"
+                ? "mx-auto mt-6 max-w-xl text-pretty text-base font-normal leading-[1.65] text-muted-foreground sm:text-[1.125rem]"
+                : "mx-auto mt-6 max-w-xl text-pretty text-base font-normal leading-[1.8] tracking-[0.01em] text-muted-foreground sm:text-[1.125rem]"
             }
           >
             {t("home.subtitle")}
           </p>
 
-          <div className="mt-7 flex flex-wrap items-center gap-3">
-            <ClientDownloadButtons />
-            <Link
-              href={localizedPath("/models", language)}
-              className="inline-flex h-11 min-h-11 items-center justify-center gap-1.5 rounded-lg border border-border bg-transparent px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted/70 sm:px-5"
-            >
-              {english ? "Presets & Models" : "预设与模型"}
-              <ArrowUpRight className="size-4" aria-hidden />
-            </Link>
-          </div>
-
-          <div className="mt-5 flex flex-wrap items-center gap-2.5 text-xs text-muted-foreground">
-            <button
-              type="button"
-              onClick={() => void copyText("npm i -g @clovapi/cli", "cli")}
-              aria-label={english ? "Copy CLI install command" : "复制 CLI 安装命令"}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-border/80 bg-card px-3 py-1.5 font-mono text-xs text-foreground transition-colors hover:bg-muted/60"
-            >
-              <span>$ npm i -g @clovapi/cli</span>
-              {copiedKey === "cli" ? (
-                <Check className="size-3.5" aria-hidden />
-              ) : (
-                <Copy className="size-3.5 text-muted-foreground" aria-hidden />
-              )}
-            </button>
-            <span>
-              {english
-                ? "macOS · Windows · Linux · Go CLI + Embedded Web UI"
-                : "支持 macOS / Windows / Linux · Go CLI 与内置 Web UI"}
-            </span>
+          <div className="relative z-20 mt-9 flex flex-wrap items-center justify-center gap-3.5">
+            <ClientDownloadButtons align="center" />
+            <CliInstallButton />
           </div>
         </div>
 
-        <div className={`${styles.terminalCard} mt-12 sm:mt-14`}>
-          <div className={styles.terminalHeader}>
-            <div className="flex gap-1.5" aria-hidden>
-              <span className={styles.terminalDot} />
-              <span className={styles.terminalDot} />
-              <span className={styles.terminalDot} />
-            </div>
-            <span className="ml-3 text-xs font-medium text-muted-foreground">
-              clovapi / {t("home.quickStart")}
-            </span>
-            <button
-              type="button"
-              onClick={() => void copyText(COPYABLE_WORKFLOW_SCRIPT, "workflow")}
-              className="ml-auto inline-flex cursor-pointer items-center gap-1.5 rounded border border-border/70 bg-background/80 px-2.5 py-1 text-[0.7rem] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            >
-              {copiedKey === "workflow" ? (
-                <Check className="size-3" aria-hidden />
-              ) : (
-                <Copy className="size-3" aria-hidden />
-              )}
-              <span>{copiedKey === "workflow" ? (english ? "Copied" : "已复制") : t("home.copy")}</span>
-            </button>
+        <div className="relative z-10 mt-18 sm:mt-24">
+          <div className="mb-4 text-xs text-muted-foreground">
+            <span>{t("home.agentsTitle")}</span>
           </div>
 
-          <div className="grid lg:min-h-[34rem] lg:grid-cols-[minmax(0,1fr)_20rem]">
-            <div
-              className="min-w-0 space-y-3 overflow-x-auto p-5 font-mono text-[0.8rem] leading-[1.7] sm:p-6 sm:text-[0.83rem] lg:border-r lg:border-border/80"
-              aria-label={english ? "Animated clovapi gateway CLI workflow" : "clovapi 统一网关工作流示例"}
-            >
-              {renderedLines.map((line, index) => {
-                const sourceLine = WORKFLOW_LINES[line.sourceIndex];
-                const isTyping =
-                  line.prompt &&
-                  index === renderedLines.length - 1 &&
-                  line.text.length < sourceLine.text.length;
-
-                return (
-                  <div
-                    key={line.sourceIndex}
-                    className="flex gap-2.5 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-1 motion-safe:duration-300"
-                  >
-                    {line.prompt ? (
-                      <>
-                        <span className="shrink-0 select-none text-muted-foreground">$</span>
-                        <code className="min-w-0 whitespace-pre">
-                          {renderCommand(line.text)}
-                          {isTyping ? (
-                            <span
-                              className="ml-0.5 inline-block h-[1em] w-px translate-y-[0.12em] bg-foreground motion-safe:animate-pulse"
-                              aria-hidden
-                            />
-                          ) : null}
-                        </code>
-                      </>
-                    ) : (
-                      <>
-                        <span className="shrink-0 select-none text-muted-foreground/60">›</span>
-                        <code className="min-w-0 whitespace-pre-wrap break-words">
-                          {renderOutput(line.text)}
-                        </code>
-                      </>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            <aside className="border-t border-border/80 p-5 sm:p-6 lg:border-t-0">
-              <div className="flex items-center justify-between gap-4">
-                <p className="text-xs font-semibold text-foreground">
-                  {english ? "Unified Gateway" : "统一本地网关"}
-                </p>
-                <span className="inline-flex items-center gap-1.5 text-xs text-foreground">
-                  <span
-                    className={`size-1.5 rounded-full transition-colors duration-500 ${
-                      proxyRunning
-                        ? "bg-emerald-500"
-                        : "bg-muted-foreground/50 motion-safe:animate-pulse"
-                    }`}
-                  />
-                  {proxyStatusLabel}
-                </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => void copyText("http://127.0.0.1:27483/v1", "gateway-url")}
-                className="mt-3 flex w-full cursor-pointer items-center justify-between gap-2 rounded-md border border-border/70 bg-background px-2.5 py-1.5 font-mono text-xs text-foreground transition-colors hover:bg-muted/60"
-                title={english ? "Copy unified base URL" : "复制统一网关地址"}
-              >
-                <span className="truncate">http://127.0.0.1:27483/v1</span>
-                {copiedKey === "gateway-url" ? (
-                  <Check className="size-3.5 shrink-0 text-foreground" aria-hidden />
-                ) : (
-                  <Copy className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+          <ul
+            aria-label={t("home.agentsTitle")}
+            className="grid grid-cols-2 border-t border-l border-border sm:grid-cols-4 lg:grid-cols-6"
+          >
+            {SUPPORTED_AGENTS.map((agent, index) => (
+              <li
+                key={agent.id}
+                className={cn(
+                  "group flex-col items-center justify-center gap-3 border-r border-b border-border bg-background px-3 py-6 text-center transition-colors duration-150 hover:bg-muted/60 sm:py-7",
+                  index >= 8 && !showAllAgents ? "hidden sm:flex" : "flex",
                 )}
-              </button>
-
-              <div
-                className={`mt-5 space-y-3 border-t border-border/80 pt-5 text-xs transition-opacity duration-500 ${
-                  proxyRunning ? "opacity-100" : "opacity-35"
-                }`}
               >
-                <div>
-                  <p className="font-medium text-foreground">OpenAI Chat</p>
-                  <code className="mt-0.5 block break-all text-muted-foreground">/v1/chat/completions</code>
-                </div>
-                <div>
-                  <p className="font-medium text-foreground">OpenAI Responses</p>
-                  <code className="mt-0.5 block break-all text-muted-foreground">/v1/responses</code>
-                </div>
-                <div>
-                  <p className="font-medium text-foreground">Anthropic Messages</p>
-                  <code className="mt-0.5 block break-all text-muted-foreground">/v1/messages</code>
-                </div>
-                <div>
-                  <p className="font-medium text-foreground">Google Gemini</p>
-                  <code className="mt-0.5 block break-all text-muted-foreground">
-                    /v1beta/models/&#123;model&#125;:generateContent
-                  </code>
-                </div>
-              </div>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={agent.icon}
+                  alt=""
+                  aria-hidden="true"
+                  className={`${styles.providerIcon} !h-5 !w-5 opacity-75 transition-opacity duration-150 group-hover:opacity-100`}
+                  loading="lazy"
+                />
+                <span className="max-w-full truncate text-xs text-muted-foreground transition-colors duration-150 group-hover:text-foreground">
+                  {agent.name}
+                </span>
+              </li>
+            ))}
+          </ul>
 
-              <div
-                className={`mt-5 border-t border-border/80 pt-5 transition-opacity duration-500 ${
-                  routesReady ? "opacity-100" : "opacity-35"
-                }`}
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <p className="text-xs font-semibold text-foreground">
-                    {english ? "Presets & OAuth" : "预设与订阅后端"}
-                  </p>
-                  <span className="text-[0.6875rem] text-muted-foreground">
-                    {routesReady ? (english ? "Ready" : "已就绪") : english ? "Loading" : "加载中"}
-                  </span>
-                </div>
-
-                <div className="mt-3.5 space-y-2.5 text-xs">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-foreground">DeepSeek · Preset</span>
-                    <code className="text-[0.6875rem] text-muted-foreground">deepseek/deepseek-chat</code>
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-foreground">Claude · OAuth</span>
-                    <span className="text-muted-foreground">{english ? "Connected" : "已连接"}</span>
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-foreground">Codex · OAuth</span>
-                    <span className="text-muted-foreground">{english ? "Connected" : "已连接"}</span>
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-foreground">Ollama · Local</span>
-                    <code className="text-[0.6875rem] text-muted-foreground">127.0.0.1:11434</code>
-                  </div>
-                </div>
-              </div>
-            </aside>
+          <div className="mt-4 flex justify-center sm:hidden">
+            <button
+              type="button"
+              onClick={() => setShowAllAgents((current) => !current)}
+              aria-expanded={showAllAgents}
+              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card/80 px-4 py-1.5 text-xs text-muted-foreground transition-colors hover:border-foreground/35 hover:text-foreground"
+            >
+              <span>
+                {showAllAgents
+                  ? english
+                    ? "Show fewer"
+                    : "收起列表"
+                  : english
+                    ? `Show all ${SUPPORTED_AGENTS.length} tools`
+                    : `展开全部 ${SUPPORTED_AGENTS.length} 个工具`}
+              </span>
+              <ChevronDown
+                className={cn(
+                  "size-3.5 transition-transform duration-200",
+                  showAllAgents && "rotate-180",
+                )}
+                aria-hidden
+              />
+            </button>
           </div>
         </div>
       </div>

@@ -19,7 +19,6 @@ builds:
     goos:
       - darwin
       - linux
-      - windows
     goarch:
       - amd64
       - arm64
@@ -29,9 +28,9 @@ builds:
       - -X github.com/clovapi/switcher/internal/buildinfo.Commit={{.Commit}}
       - -X github.com/clovapi/switcher/internal/buildinfo.Date={{.Date}}
 
-  - id: clovapi-tray
+  - id: clovapi-windows
     main: ./cmd
-    binary: clovapi-tray
+    binary: clovapi
     env:
       - CGO_ENABLED=0
     goos:
@@ -48,13 +47,14 @@ builds:
 
 archives:
   - id: default
-    builds:
+    ids:
       - clovapi
-      - clovapi-tray
+      - clovapi-windows
     name_template: "clovapi_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     format_overrides:
       - goos: windows
-        format: zip
+        formats:
+          - binary
 
 checksum:
   name_template: checksums.txt

@@ -17,7 +17,7 @@ export function CopyButton({ value, label }: { value: string; label?: string }) 
 
 const exactVendorIcons: Record<string, string> = {
   codex: '/apiicons/codex-color.svg',
-  'claude-code': '/apiicons/claudecode-color.svg',
+  'claude-code': '/apiicons/claude-color.svg',
   'claude-desktop': '/apiicons/claude-color.svg',
   claude: '/apiicons/claude-color.svg',
   antigravity: '/apiicons/antigravity-color.svg',
@@ -73,7 +73,7 @@ const exactVendorIcons: Record<string, string> = {
 };
 
 const aliasVendorIcons: [string, string][] = [
-  ['claude-code', '/apiicons/claudecode-color.svg'],
+  ['claude-code', '/apiicons/claude-color.svg'],
   ['claude-desktop', '/apiicons/claude-color.svg'],
   ['claude', '/apiicons/claude-color.svg'],
   ['anthropic', '/apiicons/anthropic.svg'],

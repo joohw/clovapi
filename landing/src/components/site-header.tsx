@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowUpRight, Moon, Sun } from "lucide-react";
+import { Moon, Sun } from "lucide-react";
+import { FaGithub } from "react-icons/fa";
 import type { AppLanguage } from "@/i18n/config";
 import { localizedPath } from "@/lib/seo-data";
-import { applyThemeMode, persistThemeMode } from "@/lib/theme";
+import { GITHUB_REPO_URL } from "@/lib/site";
+import { applyThemeMode, persistThemeMode, type ThemeMode } from "@/lib/theme";
 import styles from "./site-header.module.css";
 
 export function SiteHeader() {
@@ -13,12 +15,10 @@ export function SiteHeader() {
   const language: AppLanguage = pathname.startsWith("/en") ? "en" : "zh-CN";
   const english = language === "en";
   const home = localizedPath("/", language);
-  const alternate = pathname.replace(/^\/(?:zh-CN|en)(?=\/|$)/, english ? "/zh-CN" : "/en");
 
-  function toggleTheme() {
-    const next = document.documentElement.classList.contains("dark") ? "light" : "dark";
-    applyThemeMode(next);
-    persistThemeMode(next);
+  function selectTheme(mode: ThemeMode) {
+    applyThemeMode(mode);
+    persistThemeMode(mode);
   }
 
   return (
@@ -26,52 +26,54 @@ export function SiteHeader() {
       <div className={styles.inner}>
         <Link href={home} className={styles.brand} aria-label={english ? "clovapi home" : "clovapi 首页"}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/clover-light.svg" alt="" width={18} height={18} />
-          <span>CLOVAPI</span>
+          <img src="/clover-light.svg" alt="" width={22} height={22} />
+          <span>clovapi</span>
         </Link>
-        <div className={styles.actions}>
-          <Link
-            href={localizedPath("/docs", language)}
-            className={styles.modelsLink}
-            aria-current={pathname.startsWith(localizedPath("/docs", language)) ? "page" : undefined}
-          >
-            {english ? "Docs" : "文档"}
-          </Link>
-          <Link
-            href={localizedPath("/models", language)}
-            className={styles.modelsLink}
-            aria-current={pathname === localizedPath("/models", language) ? "page" : undefined}
-          >
-            {english ? "Models" : "模型"}
-          </Link>
+
+        <nav className={styles.actions} aria-label={english ? "Primary navigation" : "主导航"}>
           <Link
             href={localizedPath("/blog", language)}
-            className={styles.modelsLink}
+            className={styles.navLink}
             aria-current={pathname.startsWith(localizedPath("/blog", language)) ? "page" : undefined}
           >
             {english ? "Blog" : "博客"}
           </Link>
-          <Link
-            href={alternate}
-            className={styles.language}
-            aria-label={english ? "切换到中文" : "Switch to English"}
+
+          <div
+            className={styles.themeSegmented}
+            role="group"
+            aria-label={english ? "Color theme" : "主题切换"}
           >
-            {english ? "中" : "EN"}
-          </Link>
-          <button
-            type="button"
-            onClick={toggleTheme}
-            className={styles.themeButton}
-            aria-label={english ? "Toggle color theme" : "切换明暗主题"}
+            <button
+              type="button"
+              onClick={() => selectTheme("light")}
+              className={`${styles.themeSegBtn} ${styles.themeSegLight}`}
+              aria-label={english ? "Light theme" : "浅色模式"}
+              title={english ? "Light" : "浅色"}
+            >
+              <Sun size={13} aria-hidden />
+            </button>
+            <button
+              type="button"
+              onClick={() => selectTheme("dark")}
+              className={`${styles.themeSegBtn} ${styles.themeSegDark}`}
+              aria-label={english ? "Dark theme" : "深色模式"}
+              title={english ? "Dark" : "深色"}
+            >
+              <Moon size={13} aria-hidden />
+            </button>
+          </div>
+
+          <a
+            href={GITHUB_REPO_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={styles.githubButton}
           >
-            <Sun size={16} className={styles.sun} />
-            <Moon size={15} className={styles.moon} />
-          </button>
-          <Link href={localizedPath("/console", language)} className={styles.consoleLink}>
-            {english ? "Web UI" : "本地控制台"}
-            <ArrowUpRight size={14} />
-          </Link>
-        </div>
+            <FaGithub size={14} aria-hidden />
+            <span>GitHub</span>
+          </a>
+        </nav>
       </div>
     </header>
   );

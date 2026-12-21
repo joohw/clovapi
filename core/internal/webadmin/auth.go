@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/clovapi/switcher/internal/config"
+	"github.com/clovapi/switcher/internal/desktop"
 	"github.com/clovapi/switcher/internal/subscriptionauth"
 	"github.com/google/uuid"
 	"path/filepath"
@@ -67,6 +68,9 @@ func (s *Server) startLogin(provider, ref string) (any, error) {
 			job.UserCode = prompt.UserCode
 			s.mu.Unlock()
 		})
+		if result.OK {
+			desktop.SyncSubscriptionAfterLogin(provider, ref)
+		}
 		s.mu.Lock()
 		job.Result = result
 		job.Done = true

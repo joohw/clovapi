@@ -13,84 +13,70 @@ const en = {
   },
   home: {
     title: "Local unified AI API gateway",
-    subtitle:
-      "Aggregate 12+ built-in presets, custom APIs, Claude / Codex OAuth subscriptions, and local Ollama behind http://127.0.0.1:27483/v1 with bidirectional transcoding and priority failover.",
+    subtitle: "The simplest way to manage multiple APIs and subscriptions.",
     quickStart: "Quick start",
     quickStartHint: "Start the local gateway and point your tools at http://127.0.0.1:27483/v1.",
     useCaseAlt: "clovapi desktop showing provider profiles, local unified gateway, and SQLite request logs",
     copy: "Copy",
-    copySuccess: "Commands copied to clipboard",
+    copySuccess: "Copied to clipboard",
     copyFailed: "Copy failed",
-    apiStyles: "Four protocols, translated both ways",
-    apiStylesSubtitle:
-      "Clients speak their native format while clovapi bridges streaming SSE, tool calls, reasoning, and token usage locally.",
-    featuresTitle: "Minimalist, fast, and strictly local",
+    agentsTitle: "Works with 24+ coding agents & clients",
+    featuresTitle: "Minimalist, fast, strictly local",
     featuresSubtitle:
-      "No cloud relay or account required. Manage every model backend, protocol translation, and call log on your machine.",
+      "No cloud relay or sign-in. One local gateway for aggregation, routing, and logs.",
     features: {
       gateway: {
-        title: "Unified /v1 Gateway",
+        title: "Unified /v1 endpoint",
         description:
-          "OpenAI clients use http://127.0.0.1:27483/v1; Anthropic and Gemini clients use http://127.0.0.1:27483. Supports exact provider/model routing.",
+          "Serve OpenAI, Anthropic, and Gemini clients from one 127.0.0.1:27483 address.",
       },
       presets: {
-        title: "12+ Presets & Custom APIs",
+        title: "Presets, OAuth & Ollama",
         description:
-          "Built-in presets for OpenAI, Anthropic, Gemini, DeepSeek, Kimi, Zhipu GLM, Volcengine Ark, Qwen, OpenRouter, SiliconFlow, Groq, xAI, and Custom API.",
-      },
-      transcoding: {
-        title: "Cross-Protocol Transcoding",
-        description:
-          "Bidirectional translation across OpenAI Chat, OpenAI Responses, Anthropic Messages, and Gemini—preserving SSE streaming, tool calls, reasoning, and usage.",
+          "12+ built-in presets plus Claude / Codex OAuth subscriptions and local Ollama.",
       },
       failover: {
-        title: "Priority Failover",
+        title: "Exact routing & failover",
         description:
-          "Call a bare model ID to try matching enabled backends in your configured priority order whenever an upstream hits errors or rate limits.",
+          "Pass provider/model to pin a backend, or a bare model for priority failover.",
       },
-      oauthOllama: {
-        title: "OAuth & Local Ollama",
+      localControl: {
+        title: "Local privacy & Web UI",
         description:
-          "Expose official Claude and Codex OAuth subscriptions alongside local Ollama models through the exact same localhost gateway.",
+          "Keys stay in profiles.json, with SQLite logs and the clovapi serve four-tab UI.",
       },
-      privacyLogs: {
-        title: "Local Privacy, Web UI & SQLite Logs",
+    },
+    devFirstTitle: "Developer-first",
+    devFirstSubtitle:
+      "Install via npm, embed inside agent apps, and inspect plain local state.",
+    devFirstItems: {
+      npmPackage: {
+        title: "One npm command",
         description:
-          "Profiles stay in local profiles.json and logs in local SQLite. Run clovapi serve for the four-tab Web UI (Providers, Call Logs, System Logs, Settings).",
+          "@clovapi/cli ships the native Go core across macOS, Windows, and Linux.",
+      },
+      embeddable: {
+        title: "Embed in agent apps",
+        description:
+          "Spawn the headless daemon inside desktop or CLI agents for instant multi-model /v1.",
+      },
+      plainConfig: {
+        title: "Plain profiles.json",
+        description:
+          "Providers and priorities stay in readable local JSON with locked atomic writes.",
+      },
+      scriptableCli: {
+        title: "Scriptable --json CLI",
+        description:
+          "Probes before saving; health, test, and logs emit structured JSON for scripts.",
       },
     },
     downloadMac: "Download for macOS",
     downloadWindows: "Download for Windows",
     ctaTitle: "One local gateway for every model API",
     ctaSubtitle:
-      "Download the Clov API Proxy desktop app, or run npm i -g @clovapi/cli and clovapi serve for the embedded web UI.",
+      "Download clovapi for desktop, or run @clovapi/cli and clovapi serve.",
     ctaGithub: "View on GitHub",
-    apiStyleItems: {
-      chatCompletions: {
-        title: "OpenAI Chat Completions",
-        endpoint: "POST http://127.0.0.1:27483/v1/chat/completions",
-        description:
-          "Works with editors, agents, and classic OpenAI SDKs using exact provider/model IDs or bare-model failover.",
-      },
-      openaiResponses: {
-        title: "OpenAI Responses",
-        endpoint: "POST http://127.0.0.1:27483/v1/responses",
-        description:
-          "Supports modern OpenAI clients and Codex subscription flows with full bidirectional tool-call and reasoning mapping.",
-      },
-      anthropicMessages: {
-        title: "Anthropic Messages",
-        endpoint: "POST http://127.0.0.1:27483/v1/messages",
-        description:
-          "Drop-in support for Claude Code and Anthropic SDKs, bridging seamlessly to any OpenAI or Gemini upstream.",
-      },
-      gemini: {
-        title: "Google Gemini",
-        endpoint: "POST http://127.0.0.1:27483/v1beta/models/{model}:generateContent",
-        description:
-          "Accepts native generateContent and streamGenerateContent requests and routes them across any configured backend.",
-      },
-    },
     footerTagline: "Local unified AI API gateway",
     footerCopyright: "(c) 2026 clovapi",
   },
@@ -104,11 +90,11 @@ const en = {
     copyFailed: "Copy failed",
   },
   blog: {
-    indexTitle: "Articles",
-    indexSubtitle: "Tutorials and posts on the local unified gateway, subscription access, protocol transcoding, and debugging.",
+    indexTitle: "Blog",
+    indexSubtitle: "Local unified gateway, OAuth subscriptions, and SQLite call debugging.",
     guideLabel: "Tutorial",
     blogLabel: "Blog",
-    backToBlog: "Back to articles",
+    backToBlog: "Back to blog",
     viewSkill: "View Skill",
   },
 } as const;

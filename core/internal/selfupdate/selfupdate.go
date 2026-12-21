@@ -2,20 +2,18 @@ package selfupdate
 
 import (
 	"archive/tar"
-	"archive/zip"
 	"bytes"
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
-	"github.com/clovapi/switcher/internal/profile"
 	"io"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -23,12 +21,12 @@ import (
 
 	"github.com/clovapi/switcher/internal/buildinfo"
 	"github.com/clovapi/switcher/internal/config"
+	"github.com/clovapi/switcher/internal/profile"
 )
 
-var (
-	defaultLatestURL       = "https://downloads.clovapi.com/clovapi/latest.txt"
-	githubLatestReleaseURL = "https://api.github.com/repos/joohw/clovapi/releases/latest"
-)
+const releaseRoot = "https://downloads.clovapi.com/clovapi"
+
+var releaseTag = regexp.MustCompile(`^v?[0-9]+\.[0-9]+\.[0-9]+$`)
 
 // Options controls `clovapi update`.
 type Options struct {
@@ -65,30 +63,12 @@ func ResolveTargetPath(execPath string, inPlace bool) (string, error) {
 	return config.CliBinPath()
 }
 
-// FetchLatestVersion reads the release tag from downloads.clovapi.com/latest.txt
-// and falls back to / compares against GitHub Releases when using defaults.
+// FetchLatestVersion reads the marker published after every asset is verified.
 func FetchLatestVersion(ctx context.Context, client *http.Client) (string, error) {
-	if override := strings.TrimSpace(os.Getenv("CLOVAPI_CLI_LATEST_URL")); override != "" {
-		return fetchPlainLatestTag(ctx, client, override)
+	targetURL := strings.TrimSpace(os.Getenv("CLOVAPI_CLI_LATEST_URL"))
+	if targetURL == "" {
+		targetURL = releaseRoot + "/latest.txt"
 	}
-	r2Tag, r2Err := fetchPlainLatestTag(ctx, client, defaultLatestURL)
-	ghTag, ghErr := fetchGitHubLatestTag(ctx, client)
-	switch {
-	case r2Err == nil && ghErr == nil:
-		if IsNewerVersion(r2Tag, ghTag) {
-			return ghTag, nil
-		}
-		return r2Tag, nil
-	case ghErr == nil:
-		return ghTag, nil
-	case r2Err == nil:
-		return r2Tag, nil
-	default:
-		return "", r2Err
-	}
-}
-
-func fetchPlainLatestTag(ctx context.Context, client *http.Client, targetURL string) (string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
 	if err != nil {
 		return "", err
@@ -106,48 +86,10 @@ func fetchPlainLatestTag(ctx context.Context, client *http.Client, targetURL str
 		return "", err
 	}
 	tag := strings.TrimSpace(string(body))
-	if tag == "" {
-		return "", fmt.Errorf("latest version response was empty")
+	if !releaseTag.MatchString(tag) {
+		return "", fmt.Errorf("invalid latest version %q", tag)
 	}
-	if !strings.HasPrefix(tag, "v") {
-		tag = "v" + tag
-	}
-	return tag, nil
-}
-
-func fetchGitHubLatestTag(ctx context.Context, client *http.Client) (string, error) {
-	target := strings.TrimSpace(githubLatestReleaseURL)
-	if target == "" {
-		return "", fmt.Errorf("github latest release URL disabled")
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "clovapi-selfupdate")
-	resp, err := client.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("github latest release: HTTP %d", resp.StatusCode)
-	}
-	var payload struct {
-		TagName string `json:"tag_name"`
-	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&payload); err != nil {
-		return "", err
-	}
-	tag := strings.TrimSpace(payload.TagName)
-	if tag == "" {
-		return "", fmt.Errorf("github latest release missing tag_name")
-	}
-	if !strings.HasPrefix(tag, "v") {
-		tag = "v" + tag
-	}
-	return tag, nil
+	return "v" + strings.TrimPrefix(tag, "v"), nil
 }
 
 // Update downloads and installs the requested release.
@@ -197,7 +139,7 @@ func Update(ctx context.Context, execPath string, opts Options) (Result, error) 
 	if err != nil {
 		return res, err
 	}
-	binary, err := extractCLIBytes(archiveBytes, archiveName)
+	binary, err := extractCLIBytes(ctx, archiveBytes, archiveName)
 	if err != nil {
 		return res, err
 	}
@@ -322,58 +264,37 @@ func downloadReleaseArchive(ctx context.Context, client *http.Client, versionTag
 	artifactVersion := strings.TrimPrefix(strings.TrimSpace(versionTag), "v")
 	ext := ".tar.gz"
 	if runtime.GOOS == "windows" {
-		ext = ".exe"
+		ext = "_setup.exe"
 	}
 	archiveName := fmt.Sprintf("clovapi_%s_%s_%s%s", artifactVersion, osName, archName, ext)
 
-	var lastErr error
-	for _, base := range releaseBaseURLs(versionTag) {
-		checksumURL := strings.TrimRight(base, "/") + "/checksums.txt"
-		archiveURL := strings.TrimRight(base, "/") + "/" + archiveName
-		checksumBody, err := fetchBytes(ctx, client, checksumURL)
-		if err != nil {
-			lastErr = err
-			continue
-		}
-		expected, err := parseChecksum(string(checksumBody), archiveName)
-		if err != nil {
-			lastErr = err
-			continue
-		}
-		archiveBody, err := fetchBytes(ctx, client, archiveURL)
-		if err != nil {
-			lastErr = err
-			continue
-		}
-		actual := sha256.Sum256(archiveBody)
-		if expected != hex.EncodeToString(actual[:]) {
-			lastErr = fmt.Errorf("checksum mismatch for %s", archiveName)
-			continue
-		}
-		return archiveName, archiveBody, nil
+	base := releaseBaseURL(versionTag)
+	checksumBody, err := fetchBytes(ctx, client, base+"/checksums.txt")
+	if err != nil {
+		return "", nil, err
 	}
-	if lastErr == nil {
-		lastErr = fmt.Errorf("no release sources succeeded")
+	expected, err := parseChecksum(string(checksumBody), archiveName)
+	if err != nil {
+		return "", nil, err
 	}
-	return "", nil, lastErr
+	archiveBody, err := fetchBytes(ctx, client, base+"/"+archiveName)
+	if err != nil {
+		return "", nil, err
+	}
+	actual := sha256.Sum256(archiveBody)
+	if expected != hex.EncodeToString(actual[:]) {
+		return "", nil, fmt.Errorf("checksum mismatch for %s", archiveName)
+	}
+	return archiveName, archiveBody, nil
 }
 
-func releaseBaseURLs(versionTag string) []string {
-	if base := strings.TrimSpace(os.Getenv("CLOVAPI_CLI_BASE_URL")); base != "" {
-		return []string{strings.TrimRight(base, "/")}
+func releaseBaseURL(tag string) string {
+	for _, key := range []string{"CLOVAPI_CLI_BASE_URL", "CLOVAPI_R2_BASE_URL"} {
+		if base := strings.TrimSpace(os.Getenv(key)); base != "" {
+			return strings.TrimRight(base, "/")
+		}
 	}
-	tag := strings.TrimSpace(versionTag)
-	if tag == "" {
-		return nil
-	}
-	r2Base := strings.TrimSpace(os.Getenv("CLOVAPI_R2_BASE_URL"))
-	if r2Base == "" {
-		r2Base = "https://downloads.clovapi.com/clovapi/" + tag
-	}
-	return []string{
-		strings.TrimRight(r2Base, "/"),
-		fmt.Sprintf("https://github.com/joohw/clovapi/releases/download/%s", tag),
-	}
+	return releaseRoot + "/" + tag
 }
 
 func fetchBytes(ctx context.Context, client *http.Client, url string) ([]byte, error) {
@@ -431,34 +352,24 @@ func platformArch() (osName, archName string, err error) {
 	return osName, archName, nil
 }
 
-func extractCLIBytes(archive []byte, archiveName string) ([]byte, error) {
-	lower := strings.ToLower(archiveName)
-	if strings.HasSuffix(lower, ".exe") {
-		return archive, nil
+func extractCLIBytes(ctx context.Context, archive []byte, name string) ([]byte, error) {
+	if !strings.HasSuffix(name, "_setup.exe") {
+		return extractFromTarGz(archive)
 	}
-	if strings.HasSuffix(lower, ".zip") {
-		return extractFromZip(archive)
-	}
-	return extractFromTarGz(archive)
-}
-
-func extractFromZip(data []byte) ([]byte, error) {
-	r, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	// The NSIS package is verified against checksums.txt before execution.
+	dir, err := os.MkdirTemp("", "clovapi-setup-*")
 	if err != nil {
 		return nil, err
 	}
-	want := "clovapi.exe"
-	for _, f := range r.File {
-		if filepath.Base(f.Name) == want {
-			rc, err := f.Open()
-			if err != nil {
-				return nil, err
-			}
-			defer rc.Close()
-			return io.ReadAll(rc)
-		}
+	defer os.RemoveAll(dir)
+	setup := filepath.Join(dir, "clovapi_setup.exe")
+	if err := os.WriteFile(setup, archive, 0700); err != nil {
+		return nil, err
 	}
-	return nil, fmt.Errorf("%s not found in zip", want)
+	if err := exec.CommandContext(ctx, setup, "/S", "/EXTRACT").Run(); err != nil {
+		return nil, fmt.Errorf("extract Windows installer: %w", err)
+	}
+	return os.ReadFile(filepath.Join(dir, "clovapi.exe"))
 }
 
 func extractFromTarGz(data []byte) ([]byte, error) {

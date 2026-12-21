@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/clovapi/switcher/internal/profile"
 	"github.com/clovapi/switcher/internal/subscriptionauth"
 	"io"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/clovapi/switcher/internal/apistyle"
 	"github.com/clovapi/switcher/internal/opencodego"
+	"github.com/clovapi/switcher/internal/proxyresolve"
 )
 
 // returned when POST …/v1/messages returns 404 so callers can try OpenAI chat on the same host.
@@ -41,6 +43,29 @@ func Probe(style apistyle.Style, baseURL, apiKey, model string) error {
 		return fmt.Errorf("model is required")
 	}
 
+	if style.IsDecision() {
+		headers := map[string]string{"Content-Type": "application/json"}
+		question := map[string]string{"type": "noul", "instructions": "Is the input red?"}
+		payload := map[string]any{"model": m}
+		path := proxyresolve.JoinURL(base, proxyresolve.UpstreamPathSuffix(style, ""))
+		for key, values := range proxyresolve.UpstreamAuthHeaders(proxyresolve.UpstreamAuth{Style: style, APIKey: apiKey, UpstreamURL: path}) {
+			headers[key] = values[0]
+		}
+		if style == apistyle.SystemOne {
+
+			payload["state"] = "red"
+		} else {
+			payload["input"] = "red"
+		}
+		if style == apistyle.Decision {
+			question["type"] = "predicate"
+			question["name"] = "test"
+			payload["questions"] = []any{question}
+		} else {
+			payload["questions"] = map[string]any{"test": question}
+		}
+		return postJSONProbe(path, headers, payload)
+	}
 	switch style {
 	case apistyle.OpenAIChat:
 		return probeOpenAIChatPOST(base, apiKey, m)
@@ -144,7 +169,7 @@ func probeOpenAIChatPOST(base, apiKey, model string) error {
 	}
 	req.Header.Set("Authorization", "Bearer "+apiKey)
 	req.Header.Set("Content-Type", "application/json")
-	client := &http.Client{Timeout: 45 * time.Second}
+	client := &http.Client{Transport: profile.DefaultOutboundTransport(), Timeout: 45 * time.Second}
 	opencodego.ApplySession(req, nil, nil)
 	resp, err := client.Do(req)
 	if err != nil {
@@ -294,7 +319,7 @@ func postJSONProbe(u string, headers map[string]string, payload map[string]any) 
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
-	client := &http.Client{Timeout: 45 * time.Second}
+	client := &http.Client{Transport: profile.DefaultOutboundTransport(), Timeout: 45 * time.Second}
 	opencodego.ApplySession(req, nil, nil)
 	resp, err := client.Do(req)
 	if err != nil {

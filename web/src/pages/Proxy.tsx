@@ -5,6 +5,16 @@ import { parseProxyAddress, proxyAddresses } from '../domain';
 import { Input } from "@/components/ui/input";
 import { Button, IconButton, CopyButton, PageHeading } from '../components/common';
 
+export function useProxyControl() {
+  const { api, run, refresh, status } = useApp();
+  return (action: 'start' | 'stop' | 'restart') => run('proxy', async () => {
+    try {
+      if (action !== 'start') checked(await api.proxyStop());
+      if (action !== 'stop') checked(await api.proxyStart(status.config?.port, status.config?.host));
+    } finally { await refresh(); }
+  });
+}
+
 export function ProxyPage() {
   const { models, gatewayUrl, status, tr, api, run, busy, refresh } = useApp();
   const [address, setAddress] = useState('');
@@ -14,12 +24,7 @@ export function ProxyPage() {
   const proxyBusy = busy.has('proxy');
   const editAddress = () => { setAddress(configured); setDirty(false); setEditing(true); };
   const cancelEdit = () => { setAddress(configured); setDirty(false); setEditing(false); };
-  const control = (action: 'start' | 'stop' | 'restart') => run('proxy', async () => {
-    try {
-      if (action !== 'start') checked(await api.proxyStop());
-      if (action !== 'stop') checked(await api.proxyStart(status.config?.port, status.config?.host));
-    } finally { await refresh(); }
-  });
+  const control = useProxyControl();
   const saveAddress = async (event: FormEvent) => {
     event.preventDefault();
     const ok = await run('proxy', async () => {
@@ -107,6 +112,15 @@ export function ProxyPage() {
           <code>{`${rootUrl}/v1beta/models/{model}:generateContent`}</code>
           <CopyButton value={`${rootUrl}/v1beta/models/`} />
         </div>
+        {[
+          ['OpenAI Decisions', `${unifiedBaseUrl}/decisions`],
+          ['Gemini Decisions', `${rootUrl}/v1beta/decisions`],
+          ['TypeSafe Jev', `${unifiedBaseUrl}/systemone`],
+        ].map(([name, url]) => <div className="endpoint-row" key={name}>
+          <strong>{name}</strong>
+          <code>{url}</code>
+          <CopyButton value={url} />
+        </div>)}
         <div className="endpoint-row">
           <strong>{tr('聚合模型列表', 'Unified Models List')}</strong>
           <code>{`${unifiedBaseUrl}/models`}</code>

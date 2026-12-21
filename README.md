@@ -6,6 +6,7 @@
 
 - **统一 OpenAI Base URL**：`http://127.0.0.1:27483/v1`（`/v1/models`、`/v1/chat/completions`、`/v1/responses`）
 - **统一 Anthropic / Gemini 入口**：`http://127.0.0.1:27483`（`/v1/messages`、`/v1beta/models/{model}:generateContent`）
+- **[决策协议](docs/decisions.md)** 支持 OpenAI Decisions、Gemini Decisions 和 TypeSafe Jev 之间的二元判断、有限选项分类和分档评分转换。
 - **自动跨协议互转**：客户端按 OpenAI Chat、OpenAI Responses、Anthropic Messages 或 Gemini 格式任意发起请求，网关自动完成协议转换（支持 SSE 流式、tool calls、reasoning、usage）。
 - **精确路由与多源故障转移**：传 `provider/model`（如 `deepseek/deepseek-chat`、`openrouter/anthropic/claude-sonnet-4`）精确路由，传裸模型名按优先级跨供应商自动故障转移。
 

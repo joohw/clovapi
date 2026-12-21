@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { agentStatusKind, normalizeConfiguration, saveModel, reorderAccounts, removeAccount, parseProxyAddress, proxyAddresses, providerSlug, providerId, upsertVendor, removeVendor, saveRoutingGroup, reorderGroupMember, pickGroupMember, removeRoutingGroup, partitionAgents, sliceProviderModels, effectiveAPIAccounts, upsertAPIAccount, reorderAPIAccounts, removeAPIAccount, matchVendorPreset, customModelOptions, groupCustomModels, editCustomGroup, removeCustomGroup, maskAPIKey } from '../src/domain.ts';
+import { trafficCounts, gatewayTestTarget, quotaDisplay, defaultGroupMembers, agentStatusKind, normalizeConfiguration, saveModel, reorderAccounts, removeAccount, parseProxyAddress, proxyAddresses, providerSlug, providerId, upsertVendor, removeVendor, saveRoutingGroup, reorderGroupMember, pickGroupMember, removeRoutingGroup, partitionAgents, sliceProviderModels, effectiveAPIAccounts, upsertAPIAccount, reorderAPIAccounts, removeAPIAccount, matchVendorPreset, customModelOptions, groupCustomModels, editCustomGroup, removeCustomGroup, maskAPIKey } from '../src/domain.ts';
 
 const model = { id: 'stable', label: 'Model', model: 'upstream', apiStyle: 'chat', apiKey: 'preserved-key', baseUrl: 'https://example.com/v1' };
 function configuration() {
@@ -156,7 +156,7 @@ test('partitionAgents shows installed, configured or connected agents as rows', 
   assert.deepEqual(partitioned.iconsOnly.map(a => a.id), ['u1', 'u2', 'u3', 'u4', 'u5', 'u6', 'u7', 'u8']);
 });
 
-test('sliceProviderModels caps visible models at 12 until expanded', () => {
+test('sliceProviderModels caps visible models at 5 until expanded', () => {
   const mkModels = count => Array.from({ length: count }, (_, idx) => ({
     id: `m-${idx + 1}`,
     label: `Model ${idx + 1}`,
@@ -164,16 +164,16 @@ test('sliceProviderModels caps visible models at 12 until expanded', () => {
     apiStyle: 'chat',
   }));
 
-  const twelve = sliceProviderModels(mkModels(12), false);
-  assert.equal(twelve.visibleModels.length, 12);
-  assert.equal(twelve.hasMore, false);
-  assert.equal(twelve.hiddenCount, 0);
+  const five = sliceProviderModels(mkModels(5), false);
+  assert.equal(five.visibleModels.length, 5);
+  assert.equal(five.hasMore, false);
+  assert.equal(five.hiddenCount, 0);
 
   const collapsed = sliceProviderModels(mkModels(18), false);
-  assert.equal(collapsed.visibleModels.length, 12);
-  assert.equal(collapsed.visibleModels[11].id, 'm-12');
+  assert.equal(collapsed.visibleModels.length, 5);
+  assert.equal(collapsed.visibleModels[4].id, 'm-5');
   assert.equal(collapsed.hasMore, true);
-  assert.equal(collapsed.hiddenCount, 6);
+  assert.equal(collapsed.hiddenCount, 13);
 
   const expanded = sliceProviderModels(mkModels(18), true);
   assert.equal(expanded.visibleModels.length, 18);
@@ -263,6 +263,18 @@ test('custom group removal preserves other keys and refuses stale selections', (
 });
 
 
+test('custom account proxy follows key replacement without changing other accounts', () => {
+  const vendor = { name: 'Custom API', kind: 'api', baseUrl: 'https://example.com', apiKey: 'a',
+    models: [{ id: 'one' }, { id: 'two' }, { id: 'three', apiKey: 'b' }] };
+  const [first] = groupCustomModels(vendor);
+  const saved = editCustomGroup({ profiles: [vendor], routeBackends: [] }, first.customAccount, first.models,
+    { ...first.customAccount, outboundProxy: 'direct' });
+  const [group] = groupCustomModels(saved.profiles[0]);
+  const replaced = editCustomGroup(saved, group.customAccount, group.models, { baseUrl: vendor.baseUrl, apiKey: 'new' });
+  assert.deepEqual(replaced.profiles[0].models.map(m => [m.apiKey, m.outboundProxy]),
+    [['new', 'direct'], ['new', 'direct'], ['b', undefined]]);
+});
+
 test('custom preview recognizes aliases and allocates IDs across endpoints before saving', () => {
   const draft = [{ id: 'kept', label: 'Manual', model: 'gpt-one', apiStyle: 'responses' }];
   const upstream = ['gpt-one', 'org/two', 'org-two'].map(model => ({ id: model, model, label: model, apiStyle: 'chat' }));
@@ -283,4 +295,46 @@ test('agent status keeps connection and installation independent', () => {
   assert.equal(agentStatusKind({ hasConfig: true }), 'config-only');
   assert.equal(agentStatusKind({ installed: true }), 'available');
   assert.equal(agentStatusKind({}), 'missing');
+});
+
+test('routing defaults to three models, caps additions at six and clears removed picks', () => {
+  const models = Array.from({ length: 7 }, (_, i) => ({ providerId: 'p', modelId: String(i) }));
+  const members = defaultGroupMembers(models);
+  assert.deepEqual(members.map(m => m.id), ['p/0', 'p/1', 'p/2']);
+  assert.equal(defaultGroupMembers(models.slice(0, 1)).length, 1);
+  members.push(...defaultGroupMembers(models.slice(3)));
+  const group = { id: 'pool', name: 'Pool', strategy: 'manual', enabled: true, members, pick: members[0].id };
+  const cfg = saveRoutingGroup(configuration(), group);
+  const oversized = { ...group, members: [...members, ...defaultGroupMembers(models.slice(6))] };
+  assert.throws(() => saveRoutingGroup(cfg, oversized, 'pool'), /at most 6/);
+  const updated = saveRoutingGroup(cfg, { ...group, members: members.slice(1) }, 'pool');
+  assert.equal(updated.routingGroups[0].pick, undefined);
+});
+
+test('quota colors reflect used percentage including exhausted Codex windows', () => {
+  assert.equal(quotaDisplay(0).state, 'normal');
+  assert.equal(quotaDisplay(80).state, 'warning');
+  assert.equal(quotaDisplay(99.9).state, 'warning');
+  assert.deepEqual(quotaDisplay(100), { used: 100, state: 'exhausted' });
+  assert.deepEqual(quotaDisplay(110), { used: 100, state: 'exhausted' });
+});
+
+test('gateway test targets a real enabled member, honors manual picks and skips virtual groups', () => {
+  const virtual = { providerId: 'group', modelId: 'pool' };
+  const members = defaultGroupMembers(['a', 'b', 'c'].map(modelId => ({ providerId: 'p', modelId })));
+  const models = [virtual, ...members];
+  const group = { enabled: true, strategy: 'priority', members: members.slice(1) };
+  assert.equal(gatewayTestTarget([group], models), members[1]);
+  assert.equal(gatewayTestTarget([{ ...group, strategy: 'manual', pick: 'p/c' }], models), members[2]);
+  assert.equal(gatewayTestTarget([{ ...group, enabled: false }], models), members[0]);
+  assert.equal(gatewayTestTarget([], [virtual]), undefined);
+});
+
+test('traffic directions follow live transport counts without counting agents twice', () => {
+  const traffic = trafficCounts({ direct: 1, directInbound: 0, proxied: 2, proxiedInbound: 2, agent: 1, agentInbound: 1 });
+  assert.deepEqual(traffic.shared, { in: 2, out: 1 });
+  assert.deepEqual(traffic.agent, { in: 1, out: 0 });
+  assert.deepEqual(traffic.direct, { in: 0, out: 1 });
+  assert.deepEqual(traffic.proxied, { in: 2, out: 0 });
+  assert.deepEqual(trafficCounts(null).shared, { in: 0, out: 0 });
 });

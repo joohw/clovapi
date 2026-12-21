@@ -45,7 +45,8 @@ func (p *browserProxy) status() (any, error) {
 	status := buildProxyStatusJSON(p.active, true)
 	// Resolve the default HTTPS route locally, without dialing or exposing credentials.
 	target := &http.Request{URL: &url.URL{Scheme: "https", Host: "example.com"}}
-	outbound, routeErr := netproxy.ForRequest(target, cfg.Proxy.OutboundProxy, cfg.Proxy.Port)
+	choice := (profile.ProxyConfig{OutboundDisabled: cfg.Proxy.OutboundDisabled, OutboundProxy: cfg.Proxy.OutboundProxy}).ResolveOutbound("", "")
+	outbound, routeErr := netproxy.ForRequest(target, choice, cfg.Proxy.Port)
 	var active *bool
 	if routeErr == nil {
 		active = new(bool)
@@ -53,10 +54,12 @@ func (p *browserProxy) status() (any, error) {
 	}
 	return struct {
 		proxyStatusJSON
-		Config         desktop.UIProxyConfig `json:"config"`
-		URL            string                `json:"url"`
-		OutboundActive *bool                 `json:"outboundActive,omitempty"`
-	}{status, cfg.Proxy, status.HealthURL, active}, nil
+		Config          desktop.UIProxyConfig `json:"config"`
+		URL             string                `json:"url"`
+		DirectProviders int                   `json:"directProviders"`
+		SystemProxy     *string               `json:"systemProxy,omitempty"`
+		OutboundActive  *bool                 `json:"outboundActive,omitempty"`
+	}{status, cfg.Proxy, status.HealthURL, cfg.DirectProviders, netproxy.SystemProxyAddress(), active}, nil
 }
 func (p *browserProxy) Status() (any, error) {
 	p.mu.Lock()
@@ -132,7 +135,7 @@ func (p *browserProxy) ActiveConfig() profile.ProxyConfig {
 
 func cmdServe() *cobra.Command {
 	var port int
-	var dev, noProxy, withTray bool
+	var dev, noProxy, withTray, watchStdin bool
 	c := &cobra.Command{
 		Use:   "serve",
 		Short: "Serve the browser management UI on localhost",
@@ -173,6 +176,18 @@ func cmdServe() *cobra.Command {
 			defer admin.Close()
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
+			if dev && watchStdin {
+				// The dev supervisor owns this pipe and closes it on reload or exit.
+				go func() {
+					var buf [1]byte
+					for {
+						if _, err := os.Stdin.Read(buf[:]); err != nil {
+							stop()
+							return
+						}
+					}
+				}()
+			}
 			server := &http.Server{Handler: admin.Handler(), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second,
 				BaseContext: func(net.Listener) context.Context { return ctx }}
 			fmt.Printf("Clov API %s\nOpen http://%s in your browser.\n", buildinfo.Display(), address)
@@ -259,6 +274,8 @@ func cmdServe() *cobra.Command {
 	}
 	c.Flags().IntVar(&port, "port", 27484, "Local management port (independent of proxy port)")
 	c.Flags().BoolVar(&dev, "dev", false, "Serve the Vite development UI with hot reload")
+	c.Flags().BoolVar(&watchStdin, "watch-stdin", false, "Exit when the development supervisor closes stdin")
+	_ = c.Flags().MarkHidden("watch-stdin")
 	c.Flags().BoolVar(&noProxy, "no-proxy", false, "Do not automatically start the proxy")
 	c.Flags().BoolVar(&withTray, "tray", false, "Show lightweight system tray icon (minimize to tray)")
 	return c

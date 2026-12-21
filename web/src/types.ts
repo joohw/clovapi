@@ -1,7 +1,8 @@
 export {};
 
 export type ManagementAPI = {
-  updateOutbound(payload: {url: string; name?: string; remove?: boolean}): Promise<{ok: boolean; error?: string}>;
+  testOutbound(url: string): Promise<ProfileTestResult>;
+  updateOutbound(payload: {url: string; name?: string; remove?: boolean}): Promise<{ok: boolean; error?: string; tested?: boolean; passed?: boolean}>;
   which(command: string): Promise<{ ok?: boolean; exists?: boolean; path?: string; error?: string }>;
   authStatus(): Promise<{ ok?: boolean; items?: SubscriptionItem[]; error?: string }>;
   updateStatus(force?: boolean): Promise<UpdateStatusResult>;
@@ -17,11 +18,12 @@ export type ManagementAPI = {
   proxyStart(port?: number, host?: string): Promise<ProxyStatusResult>;
   proxyConfigSave(payload: ProxyConfig): Promise<{ ok?: boolean; proxy?: ProxyConfig; error?: string }>;
   proxyStop(options?: { suppressAutostart?: boolean }): Promise<{ ok?: boolean; error?: string }>;
-  proxyLogsList(payload?: { limit?: number }): Promise<ProxyLogsResult>;
+  proxyLogsList(payload?: { limit?: number; category?: string }): Promise<ProxyLogsResult>;
   proxyLogsClear(): Promise<ProxyLogsResult>;
   profilesLoad(): Promise<ProfilesLoadResult>;
   profilesSave(payload: {
     deleteLocalSources?: string[];
+    ignoreLocalSources?: string[];
     profiles: Vendor[];
     proxy?: ProxyConfig;
     subscriptionAccounts?: SubscriptionAccount[];
@@ -30,7 +32,7 @@ export type ManagementAPI = {
   }): Promise<ProfilesSaveResult>;
   profilesTest(payload: string | ProfileTestPayload): Promise<ProfileTestResult>;
   profilesListModels(vendorName: string, credentialRef?: string): Promise<ListVendorModelsResult>;
-  previewModels(draft: { baseUrl: string; apiKey: string; apiStyle: string }, signal: AbortSignal): Promise<ListVendorModelsResult>;
+  previewModels(draft: { baseUrl: string; apiKey: string; apiStyle: string; outboundProxy?: string }, signal: AbortSignal): Promise<ListVendorModelsResult>;
   profilesModels(): Promise<ModelListResult>;
   profilesUsage(vendorName: string, credentialRef?: string): Promise<VendorUsageResult>;
   profilesCatalog(): Promise<ModelAdaptersResult>;
@@ -64,13 +66,16 @@ export type ProxyConfig = {
   enabled?: boolean;
   host?: string;
   port?: number;
+  outboundDisabled?: boolean;
   outboundProxy?: string;
   debugLocalOnly?: boolean;
 };
 
-export type RouteActivity = { direct: number; proxied: number };
+export type RouteActivity = { direct: number; proxied: number; proxiedInbound?: number; directInbound?: number; agentInbound?: number; agent: number };
 
 export type ProxyStatusResult = {
+  directProviders?: number;
+  systemProxy?: string;
   outboundActive?: boolean;
   ok?: boolean;
   error?: string;
@@ -99,6 +104,10 @@ export type ProxyLogsResult = {
 
 export type ProfilesLoadResult = {
   savedProxies?: Record<string, string>;
+  proxyChecks?: Record<string, {
+    ip?: string; country?: string; latencyMs: number; testedAt: number;
+    lastSuccess?: number; detail: string; systemAddress?: string;
+  }>;
   ok?: boolean;
   error?: string;
   profiles?: Vendor[];
@@ -133,6 +142,7 @@ export type ModelTestStatus = "testing" | "pass" | "fail";
 
 export type ModelTestEntry = {
   status: ModelTestStatus;
+  latencyMs?: number;
   summary: string;
   detail: string;
   /** Unix timestamp (ms) when the test finished; used for 3h validity */
@@ -193,6 +203,8 @@ export type DiscoveredSource = {
   name: string;
   managedVendor?: string;
   managedAccount?: string;
+  envNames?: string[];
+  userEnv?: boolean;
   sourceTool: string;
   sourcePath?: string;
   accountName?: string;
@@ -301,6 +313,7 @@ export type AgentActionResult = {
 };
 
 export type VendorModel = {
+  outboundProxy?: string;
   id: string;
   label: string;
   model: string;
@@ -389,6 +402,7 @@ export type Vendor = {
   usageSupported?: boolean;
   outboundProxy?: string;
   models: VendorModel[];
+  disabledModels?: string[];
 };
 
 export type PresetCategory = "official" | "coding-plan" | "aggregator";
@@ -410,6 +424,7 @@ export type SubscriptionVendorRow = SubscriptionItem & {
 };
 
 export type ProfileTestPayload = {
+  single?: boolean;
   binding?: string;
   provider?: string;
   provider_id?: string;

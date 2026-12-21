@@ -57,6 +57,11 @@
   --border: #e4e4e7;
   --input: #d4d4d8;
   --ring: #52525b;
+  --traffic: #008575;
+  --success: #208a64;
+  --connected: #21a779;
+  --shadow-color: #000;
+  --traffic-pulse: #73ffdc;
   color-scheme: light;
 }
 
@@ -79,5 +84,9 @@
   --border: #27272a;
   --input: #3f3f46;
   --ring: #a1a1aa;
+  --traffic: #26c9a9;
+  --success: #4adea2;
+  --connected: #34d399;
+  --traffic-pulse: #c3fff0;
   color-scheme: dark;
 }

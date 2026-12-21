@@ -332,6 +332,9 @@ func ListModels() ModelListResult {
 	items := make([]ModelListItem, 0)
 	seen := map[string]bool{}
 	appendModel := func(vendorName, vendorKind, providerID string, model profile.Model) {
+		if s.ModelDisabled(providerID, model.ID) {
+			return
+		}
 		unifiedID := providerID + "/" + model.ID
 		key := strings.ToLower(unifiedID)
 		if seen[key] {
@@ -507,10 +510,6 @@ func firstDisplayLabel(values ...string) string {
 
 const fetchTimeout = 20 * time.Second
 
-func httpGetJSON(url string, headers map[string]string) ([]byte, error) {
-	return httpGetJSONWithProxy(url, headers, "")
-}
-
 func httpGetJSONWithProxy(targetURL string, headers map[string]string, outboundProxy string) ([]byte, error) {
 	base := netproxy.ClientFor(outboundProxy, profile.DefaultProxyPort)
 	client := &http.Client{Transport: base.Transport, Timeout: fetchTimeout}
@@ -607,7 +606,7 @@ func vendorModelFetchHeaders(vendor profile.Profile, defaultStyle string) map[st
 	}
 	lowerBase := strings.ToLower(strings.TrimSpace(vendor.BaseURL))
 	style := strings.ToLower(strings.TrimSpace(defaultStyle))
-	if style == "gemini" || strings.Contains(lowerBase, "generativelanguage.googleapis.com") {
+	if style == "gemini" || style == "gemini-decision" || strings.Contains(lowerBase, "generativelanguage.googleapis.com") {
 		return map[string]string{"x-goog-api-key": key}
 	}
 	if strings.Contains(lowerBase, "anthropic.com") {
@@ -661,7 +660,7 @@ func parseOpenAIModels(body []byte, defaultStyle string) ([]profile.Model, error
 			continue
 		}
 		modelID := modelRowString(row, "id", "model", "slug", "name")
-		if strings.HasPrefix(modelID, "models/") && strings.EqualFold(strings.TrimSpace(defaultStyle), "gemini") {
+		if strings.HasPrefix(modelID, "models/") && (defaultStyle == "gemini" || defaultStyle == "gemini-decision") {
 			modelID = strings.TrimPrefix(modelID, "models/")
 		}
 		if modelID == "" {
@@ -681,11 +680,15 @@ func parseOpenAIModels(body []byte, defaultStyle string) ([]profile.Model, error
 			continue
 		}
 		seen[key] = struct{}{}
+		style := profile.NormalizeAPIStyle(defaultStyle)
+		if style == "gemini" && strings.HasPrefix(modelID, "gemini-decision-") {
+			style = "gemini-decision"
+		}
 		out = append(out, profile.NormalizeModelEntry(profile.Model{
 			ID:       modelID,
 			Label:    label,
 			Model:    modelID,
-			APIStyle: profile.NormalizeAPIStyle(defaultStyle),
+			APIStyle: style,
 		}, len(out)))
 	}
 	if len(out) == 0 {
@@ -819,7 +822,7 @@ func fetchOpenAICompatibleModels(vendor profile.Profile, defaultStyle string) ([
 func fetchOllamaModels(vendor profile.Profile, defaultStyle string) ([]profile.Model, string, error) {
 	base := strings.TrimRight(strings.TrimSpace(vendor.BaseURL), "/")
 	nativeBase := strings.TrimSuffix(strings.TrimSuffix(base, "/v1"), "/V1")
-	if body, err := httpGetJSON(nativeBase+"/api/tags", authHeaders(vendor.APIKey)); err == nil {
+	if body, err := httpGetJSONWithProxy(nativeBase+"/api/tags", authHeaders(vendor.APIKey), vendor.OutboundProxy); err == nil {
 		var payload map[string]any
 		if json.Unmarshal(body, &payload) == nil {
 			tags, _ := payload["models"].([]any)
@@ -1197,7 +1200,7 @@ func ListVendorModelsWithCredential(vendorName, credentialRef string) ListModels
 			}
 		}
 	}
-	vendor.OutboundProxy = netproxy.ResolveChoice(accountProxy, vendor.OutboundProxy, s.Proxy.OutboundProxy)
+	vendor.OutboundProxy = s.Proxy.ResolveOutbound(accountProxy, vendor.OutboundProxy)
 
 	adapterID := strings.TrimSpace(vendor.ModelAdapter)
 	if adapterID == "" {

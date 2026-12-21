@@ -183,7 +183,7 @@ function normalizeURLForPresetMatch(raw: string): string {
   return raw.trim().toLowerCase().replace(/\/+$/, '');
 }
 
-export type CustomAccount = { baseUrl: string; apiKey: string };
+export type CustomAccount = { baseUrl: string; apiKey: string; outboundProxy?: string };
 export type CustomGroup = { customAccount: CustomAccount; models: VendorModel[] };
 
 export function groupCustomModels(vendor: Vendor) {
@@ -194,7 +194,7 @@ export function groupCustomModels(vendor: Vendor) {
     const identity = JSON.stringify([baseUrl.replace(/\/+$/, ''), apiKey]);
     const group = groups.get(identity);
     if (group) group.models.push(model);
-    else groups.set(identity, { customAccount: { baseUrl, apiKey }, models: [model] });
+    else groups.set(identity, { customAccount: { baseUrl, apiKey, ...(model.outboundProxy && { outboundProxy: model.outboundProxy }) }, models: [model] });
   }
   return [...groups.values()];
 }
@@ -249,11 +249,13 @@ export function editCustomGroup(
   const remaining = vendor.models.filter(model => !ids.has(model.id));
   const used = new Set(remaining.map(model => model.id.toLowerCase()));
   const updated = new Map<string, VendorModel>();
+  const outboundProxy = next.outboundProxy ?? account?.outboundProxy;
   for (const model of draft) {
     const id = model.id.trim();
     if (!id || used.has(id.toLowerCase())) throw new Error('Missing or duplicate model ID: ' + id);
     used.add(id.toLowerCase());
-    updated.set(id, { ...model, id, baseUrl: next.baseUrl, apiKey: next.apiKey });
+    updated.set(id, { ...model, id, baseUrl: next.baseUrl, apiKey: next.apiKey,
+      ...(outboundProxy !== undefined && { outboundProxy }) });
   }
 
   const merged = vendor.models.flatMap(model => {
@@ -348,6 +350,14 @@ export function groupSlug(name: string): string {
   return name.trim().toLowerCase().replace(/[^a-z0-9_.]+/g, '-').replace(/^[.-]+|[.-]+$/g, '') || 'group';
 }
 
+export const MAX_GROUP_MODELS = 6;
+
+export function defaultGroupMembers(models: Array<{ providerId: string; modelId: string }>) {
+  return models.slice(0, 3).map(({ providerId, modelId }) => ({
+    id: `${providerId}/${modelId}`, providerId, modelId, enabled: true, weight: 1,
+  }));
+}
+
 export function saveRoutingGroup(config: Configuration, group: RoutingGroup, originalId?: string): Configuration {
   const name = group.name.trim();
   const id = groupSlug(group.id || name);
@@ -357,10 +367,15 @@ export function saveRoutingGroup(config: Configuration, group: RoutingGroup, ori
     item => item.id.toLowerCase() === id.toLowerCase() && item.id !== originalId,
   );
   if (duplicate) throw new Error('Routing group ID already exists');
+  const existing = config.routingGroups.find(item => item.id === originalId);
+  if (group.members.length > Math.max(MAX_GROUP_MODELS, existing?.members.length ?? 0)) {
+    throw new Error(`A routing group can contain at most ${MAX_GROUP_MODELS} models`);
+  }
   const normalized: RoutingGroup = {
     ...group,
     id: originalId || id,
     name,
+    pick: group.members.some(m => m.id === group.pick) ? group.pick : undefined,
     description: group.description?.trim() || '',
     members: group.members.map(m => ({ ...m, id: m.id || `${m.providerId}/${m.modelId}`, weight: m.weight || 1 })),
   };
@@ -394,7 +409,7 @@ export function reorderGroupMember(config: Configuration, groupId: string, from:
   };
 }
 
-export const PROVIDER_MODELS_COLLAPSE_LIMIT = 12;
+export const PROVIDER_MODELS_COLLAPSE_LIMIT = 5;
 
 export function sliceProviderModels(
   models: VendorModel[],
@@ -454,13 +469,18 @@ export function endpointKey(raw: string) {
   } catch { return raw.trim().replace(/\/+$/, ''); }
 }
 
-// Match the gateway's account → provider → global precedence. The provider
-// mirrors its first API account, so never count that mirror a second time.
-export function proxyUsage(config: Configuration) {
+export function defaultProxyAddress(config: Configuration) {
+  const value = config.proxy?.outboundProxy?.trim() || '';
+  return /^(direct|none|off)$/i.test(value) ? '' : value;
+}
+
+// Count account → provider → default bindings, ignoring the provider's account mirror.
+export function proxyUsage(config: Configuration, systemProxy?: string) {
   const usage = new Map<string, Map<string, string[]>>();
   const record = (choice: string | undefined, endpoint: string, label: string) => {
-    const address = choice?.trim() || config.proxy?.outboundProxy?.trim();
-    if (!address || /^(direct|none|off)$/i.test(address)) return;
+    const address = choice?.trim() || defaultProxyAddress(config);
+    // The empty slot key tracks the live system proxy, not a saved URL.
+    if ((!address && !systemProxy) || /^(direct|none|off)$/i.test(address)) return;
     const groups = usage.get(address) ?? new Map<string, string[]>();
     const key = endpointKey(endpoint);
     groups.set(key, [...(groups.get(key) ?? []), label]);
@@ -468,6 +488,12 @@ export function proxyUsage(config: Configuration) {
   };
   for (const vendor of config.profiles) {
     if (vendor.kind !== 'api') continue;
+    if (vendor.name === 'Custom API') {
+      for (const { customAccount } of groupCustomModels(vendor)) {
+        record(customAccount.outboundProxy || vendor.outboundProxy, customAccount.baseUrl, vendor.name);
+      }
+      continue;
+    }
     const accounts = effectiveAPIAccounts(vendor);
     if (!accounts.length && vendor.baseUrl) record(vendor.outboundProxy, vendor.baseUrl, vendor.name);
     for (const account of accounts) {
@@ -476,7 +502,40 @@ export function proxyUsage(config: Configuration) {
     }
   }
   for (const a of config.subscriptionAccounts) {
-    record(a.outboundProxy, a.providerId, a.accountName || a.label || a.email || a.id);
+    record(a.outboundProxy, a.providerId, a.providerId + ' · ' + (a.accountName || a.label || a.email || a.id));
   }
   return usage;
+}
+
+export function quotaDisplay(utilization: number) {
+  const used = Math.max(0, Math.min(100, utilization));
+  const state = used >= 100 ? 'exhausted' : used >= 80 ? 'warning' : 'normal';
+  return { used, state };
+}
+
+export function gatewayTestTarget(groups: RoutingGroup[], models: Array<{ providerId: string; modelId: string }>) {
+  const available = models.filter(model => model.providerId !== 'group');
+  for (const group of groups) {
+    if (!group.enabled) continue;
+    const members = group.members.filter(member => member.enabled);
+    const picked = group.strategy === 'manual' && members.find(member => member.id === group.pick);
+    for (const member of picked ? [picked] : members) {
+      const match = available.find(model => model.providerId === member.providerId && model.modelId === member.modelId);
+      if (match) return match;
+    }
+  }
+  return available[0];
+}
+
+
+// Agent requests are a subset of the two transport paths, not a third route.
+export function trafficCounts(activity: import('./types').RouteActivity | null) {
+  const split = (total = 0, inbound = 0) => ({ in: inbound, out: total - inbound });
+  const direct = split(activity?.direct, activity?.directInbound);
+  const proxied = split(activity?.proxied, activity?.proxiedInbound);
+  return {
+    direct, proxied,
+    agent: split(activity?.agent, activity?.agentInbound),
+    shared: { in: direct.in + proxied.in, out: direct.out + proxied.out },
+  };
 }

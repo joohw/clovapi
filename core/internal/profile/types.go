@@ -1,6 +1,9 @@
 package profile
 
-import "github.com/clovapi/switcher/internal/apistyle"
+import (
+	"github.com/clovapi/switcher/internal/apistyle"
+	"github.com/clovapi/switcher/internal/netproxy"
+)
 
 const StoreVersion = 7
 
@@ -31,6 +34,7 @@ type Profile struct {
 	AccountID              string         `json:"account_id,omitempty"` // ChatGPT account id for Codex subscription upstream
 	Model                  string         `json:"model,omitempty"`      // required for new profiles; used for probes and proxy defaults
 	Models                 []Model        `json:"models,omitempty"`
+	DisabledModels         []string       `json:"disabled_models,omitempty"`
 	Accounts               []APIAccount   `json:"accounts,omitempty"`
 	OutboundProxy          string         `json:"outbound_proxy,omitempty"`
 	UsageQuery             *UsageQuery    `json:"usage_query,omitempty"`
@@ -51,12 +55,13 @@ type UsageQuery struct {
 
 // Model is a desktop-compatible model entry nested under a vendor profile.
 type Model struct {
-	ID       string         `json:"id,omitempty"`
-	Label    string         `json:"label,omitempty"`
-	Model    string         `json:"model,omitempty"`
-	APIStyle apistyle.Style `json:"api_style,omitempty"`
-	BaseURL  string         `json:"base_url,omitempty"`
-	APIKey   string         `json:"api_key,omitempty"`
+	ID            string         `json:"id,omitempty"`
+	Label         string         `json:"label,omitempty"`
+	Model         string         `json:"model,omitempty"`
+	APIStyle      apistyle.Style `json:"api_style,omitempty"`
+	BaseURL       string         `json:"base_url,omitempty"`
+	APIKey        string         `json:"api_key,omitempty"`
+	OutboundProxy string         `json:"outbound_proxy,omitempty"`
 }
 
 // SubscriptionAccount is one official subscription login/account. Credentials
@@ -96,11 +101,12 @@ type SmartRoute struct {
 
 // ProxyConfig describes the built-in local proxy/daemon endpoint.
 type ProxyConfig struct {
-	Enabled        bool   `json:"enabled"`
-	Host           string `json:"host"`
-	Port           int    `json:"port"`
-	OutboundProxy  string `json:"outbound_proxy,omitempty"`
-	DebugLocalOnly bool   `json:"debug_local_only,omitempty"`
+	Enabled          bool   `json:"enabled"`
+	Host             string `json:"host"`
+	Port             int    `json:"port"`
+	OutboundDisabled bool   `json:"outbound_disabled,omitempty"`
+	OutboundProxy    string `json:"outbound_proxy,omitempty"`
+	DebugLocalOnly   bool   `json:"debug_local_only,omitempty"`
 }
 
 type RoutingGroupMember struct {
@@ -122,8 +128,17 @@ type RoutingGroup struct {
 	Members     []RoutingGroupMember `json:"members"`
 }
 
+type ProxyCheck struct {
+	netproxy.ExitInfo
+	TestedAt      int64  `json:"testedAt"`
+	LastSuccess   int64  `json:"lastSuccess,omitempty"`
+	Detail        string `json:"detail"`
+	SystemAddress string `json:"systemAddress,omitempty"`
+}
+
 // Store is persisted JSON.
 type Store struct {
+	ProxyChecks         map[string]ProxyCheck `json:"proxy_checks,omitempty"`
 	SavedProxies        map[string]string     `json:"saved_proxies,omitempty"`
 	Version             int                   `json:"version"`
 	List                []Profile             `json:"profiles"` // all saved vendor/API profiles

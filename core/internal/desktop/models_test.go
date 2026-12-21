@@ -15,6 +15,40 @@ import (
 	"github.com/clovapi/switcher/internal/provider"
 )
 
+func TestDisabledModelSurvivesRefreshAndReload(t *testing.T) {
+	vendor := profile.Profile{
+		Name: "OpenCode Go", Kind: "api", APIStyle: apistyle.OpenAIChat,
+		BaseURL: "https://example.org/v1", APIKey: "test",
+		DisabledModels: []string{"hidden"},
+		Accounts: []profile.APIAccount{{ID: "a", APIKey: "a"}, {ID: "b", APIKey: "b"}},
+	}
+	vendor.Models = profile.ReplaceVendorModels([]profile.Model{
+		{ID: "hidden", Model: "hidden"}, {ID: "new", Model: "new"},
+	})
+	saved := profile.NormalizeVendorProfile(vendorFromUI(vendorToUI(vendor)), 0)
+	data, err := json.Marshal(profile.Store{List: []profile.Profile{saved}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var store profile.Store
+	if err := json.Unmarshal(data, &store); err != nil {
+		t.Fatal(err)
+	}
+	pid := profile.ProviderIDFromStoreProfile(saved)
+	for _, request := range []string{"hidden", pid + "/hidden", pid + "/default"} {
+		if _, _, routes := store.FlatProfilesForUnifiedModel(request); len(routes) != 0 {
+			t.Fatalf("disabled model reachable through %s", request)
+		}
+	}
+	if len(store.DerivedRouteBackends()) != 2 || len(store.FlatProfilesForProviderModel(pid, "new")) != 2 {
+		t.Fatal("expected only the new model on both accounts")
+	}
+	store.List[0].DisabledModels = nil
+	if len(store.FlatProfilesForProviderModel(pid, "hidden")) != 2 {
+		t.Fatal("re-enabling should restore both accounts without fetching again")
+	}
+}
+
 func TestListModelsUsesPublicModelIDsOnly(t *testing.T) {
 	root := t.TempDir()
 	config.SetDirOverride(filepath.Join(root, "clovapi"))

@@ -1,12 +1,28 @@
 .start-map {
   -webkit-user-select: none;
   user-select: none;
-  overflow-x: auto;
+  position: relative;
   background-image: radial-gradient(var(--border) 1px, transparent 1px);
   background-size: 16px 16px;
-  padding: 12px 20px;
   font-size: var(--type-caption);
 }
+.start-scroll { overflow-x: auto; padding: 12px 20px; }
+.start-controls {
+  position: absolute;
+  z-index: 2;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 5px 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--shadow-color) 6%, transparent);
+}
+.start-controls label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.start-controls [data-slot="button"] { width: 28px; height: 28px; border-radius: 50%; padding: 0; }
 .start-network {
   position: relative;
   min-width: 740px;
@@ -15,11 +31,10 @@
   margin: auto;
 }
 .start-network > * { position: absolute; }
-.start-network > svg { width: 100%; height: 100%; color: var(--muted-foreground); }
-.flow-in, .flow-out { transform: translateX(-50%); }
-.flow-in, .flow-out { left: 67.708%; }
-.flow-in { top: 4%; }
-.flow-out { bottom: 4%; }
+.start-network > svg { transform: scaleX(-1); width: 100%; height: 100%; color: var(--muted-foreground); }
+.flow-request, .flow-response { left: 50%; transform: translateX(-50%); }
+.flow-request { top: 4%; }
+.flow-response { bottom: 4%; }
 .flow-node, .flow-gateway > * {
   display: flex;
   align-items: center;
@@ -37,11 +52,34 @@
   border-radius: 22px;
   background: var(--card);
 }
-.flow-provider { left: 0; }
-.flow-logos { display: flex; pointer-events: none; }
+.flow-provider { right: 0; }
+.flow-provider, .flow-agent, .flow-proxy { container-type: inline-size; }
+.flow-node-label { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.flow-logos { --logo-size: min(36px, 28cqi); display: flex; align-items: center; pointer-events: none; }
+.flow-add {
+  position: relative;
+  z-index: 1;
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+  width: var(--logo-size);
+  height: var(--logo-size);
+  margin-left: -5px;
+  padding: 0;
+  border: 1px dashed var(--muted-foreground);
+  border-radius: 50%;
+  color: var(--muted-foreground);
+  background: var(--card);
+  box-shadow: 0 0 0 2px var(--card);
+}
+.flow-add:hover, .flow-add:focus-visible {
+  color: var(--foreground);
+  border-color: currentColor;
+  background: var(--accent);
+}
 .flow-logos .provider-icon {
-  width: 36px;
-  height: 36px;
+  width: var(--logo-size);
+  height: var(--logo-size);
   border-radius: 50%;
   background: var(--card);
   box-shadow: 0 0 0 2px var(--card);
@@ -62,10 +100,10 @@
   background: currentColor;
   mask: url('/clover.svg') center / contain no-repeat;
 }
-.flow-proxy { left: 31.25%; }
-.flow-agent { right: 0; }
+.flow-proxy { right: 25.833333%; }
+.flow-agent { left: 0; }
 .flow-gateway {
-  left: 56.25%;
+  right: 51.666667%;
   width: 22.917%;
   border-radius: 26px;
   background: var(--muted);
@@ -78,17 +116,10 @@
   border: 1px solid var(--border);
   border-radius: 17px;
 }
-.flow-gateway > a:first-of-type { flex: 1; flex-direction: column; gap: 3px; width: 100%; }
-.flow-gateway > a:first-of-type::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
-.flow-gateway > a:last-child { position: relative; z-index: 1; }
-.start-network > .flow-node {
-  --hover-edge: color-mix(in srgb, var(--foreground) 30%, var(--border));
-  transition: border-color .15s ease, box-shadow .15s ease;
-}
-.start-network > .flow-node:hover {
-  border-color: var(--hover-edge);
-  box-shadow: inset 0 0 0 1px var(--hover-edge);
-}
+.flow-gateway-status { flex: 1; flex-direction: column; gap: 3px; width: 100%; }
+.flow-region { overflow: hidden; }
+.flow-region .flow-flag { width: 100%; height: 100%; object-fit: cover; }
+.flow-proxy > .muted { max-width: 90%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .start-heading { margin: 32px 0 14px; }
 .start-row {
   display: grid;
@@ -103,29 +134,30 @@
 .start-row:hover { background: var(--muted); }
 .start-row:focus-visible, .start-map a:focus-visible { outline-offset: -2px; }
 @media (max-width: 600px) {
-  .start-map { padding: 16px 8px; }
+  .start-scroll { padding: 48px 8px 16px; }
   .start-row { grid-template-columns: auto 1fr 1fr auto; gap: 8px; padding: 14px; }
   .start-row span.muted { grid-area: 2 / 2 / 3 / 4; }
 }
-.start-network:is([data-outbound="unknown"], [data-outbound="offline"]) :is(.proxy-branch, .direct-branch),
-.start-network[data-outbound="false"] .proxy-branch,
-.start-network[data-outbound="true"] .direct-branch { opacity: .16; }
-.start-network[data-outbound="false"] .flow-proxy > svg { opacity: .4; }
+.start-network[data-outbound="false"] .proxy-branch { opacity: .16; }
 
-
-/* Keep the solid route visible beneath moving highlights. */
 .flow-traffic {
   pointer-events: none;
-  stroke: #0e9386;
-  stroke-width: 2;
+  stroke: var(--traffic);
+  stroke-width: 3.5;
   stroke-linecap: round;
-  stroke-dasharray: 13 43;
+}
+.flow-traffic [data-active="false"] { display: none; }
+
+.flow-pulse {
+  stroke: var(--traffic-pulse);
+  stroke-width: 2.5;
+  stroke-dasharray: 15 41;
   animation: flow-advance .62s linear infinite;
 }
-.dark .flow-traffic { stroke: #5eead4; }
 @keyframes flow-advance { to { stroke-dashoffset: -56; } }
 @media (prefers-reduced-motion: reduce) {
-  .flow-traffic { animation: none; stroke-dasharray: none; }
+  .flow-pulse { display: none; }
+
 }
 .flow-highlight {
   pointer-events: none;
@@ -146,7 +178,14 @@
   color: var(--popover-foreground);
   border: 1px solid var(--border);
   border-radius: 10px;
-  box-shadow: 0 4px 16px rgb(0 0 0 / 14%);
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--shadow-color) 14%, transparent);
   font-variant-numeric: tabular-nums;
 }
 .flow-request-tip span { color: var(--muted-foreground); }
+
+.flow-request-tip {
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+}
+.flow-request-tip[data-inbound="false"] { transform: translate(-50%, 12px); }

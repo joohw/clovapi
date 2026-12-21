@@ -309,3 +309,27 @@ func (r *trackingReadCloser) Close() error {
 	r.closed = true
 	return nil
 }
+
+func TestDecisionProbe(t *testing.T) {
+	for style, path := range map[apistyle.Style]string{apistyle.Decision: "/v1/decisions", apistyle.SystemOne: "/v1/systemone", apistyle.GeminiDecision: "/v1beta/decisions"} {
+		t.Run(style.String(), func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var payload map[string]any
+				if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+					t.Error(err)
+				}
+				if r.URL.Path != path || payload["model"] != "test" || payload["questions"] == nil {
+					t.Errorf("unexpected probe %s %v", r.URL.Path, payload)
+				}
+				if style == apistyle.GeminiDecision && r.Header.Get("x-goog-api-key") != "secret" {
+					t.Error("expected Google auth")
+				}
+				w.Write([]byte("{}"))
+			}))
+			defer srv.Close()
+			if err := Probe(style, srv.URL+"/v1", "secret", "test"); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+}

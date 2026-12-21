@@ -68,6 +68,12 @@ func TestProviderModelUsesConfiguredProxyAddress(t *testing.T) {
 			if !reflect.DeepEqual(requests, want) {
 				t.Fatalf("proxy requests = %q, want %q", requests, want)
 			}
+
+			requests = nil
+			result = TestProviderModelOnce("custom", "test-model", tc.portOverride)
+			if !result.OK || !result.Passed || !reflect.DeepEqual(requests, want[:2]) {
+				t.Fatalf("single probe = %+v, requests = %q, want %q", result, requests, want[:2])
+			}
 		})
 	}
 }

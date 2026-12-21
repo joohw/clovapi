@@ -64,7 +64,7 @@ func TestBindRejectsNonRoutingGroupAndAllowsValidGroupWithBackupRestore(t *testi
 	}
 	text := string(updated)
 	if !strings.Contains(text, `"CUSTOM_FLAG": "1"`) ||
-		!strings.Contains(text, `"ANTHROPIC_BASE_URL": "http://127.0.0.1:27483"`) ||
+		!strings.Contains(text, `"ANTHROPIC_BASE_URL": "http://127.0.0.1:27483/_clovapi/agent"`) ||
 		!strings.Contains(text, `"ANTHROPIC_MODEL": "group/coding"`) {
 		t.Fatalf("unexpected claude settings.json:\n%s", text)
 	}
@@ -79,7 +79,7 @@ func TestBindRejectsNonRoutingGroupAndAllowsValidGroupWithBackupRestore(t *testi
 	}
 	codexTOML, _ := os.ReadFile(codexSt.ConfigPath)
 	if !strings.Contains(string(codexTOML), `model = "group/coding"`) ||
-		!strings.Contains(string(codexTOML), `base_url = "http://127.0.0.1:27483/v1"`) ||
+		!strings.Contains(string(codexTOML), `base_url = "http://127.0.0.1:27483/_clovapi/agent/v1"`) ||
 		!strings.Contains(string(codexTOML), `requires_openai_auth = false`) {
 		t.Fatalf("unexpected codex config.toml:\n%s", string(codexTOML))
 	}
@@ -293,7 +293,7 @@ func TestDshBindInspectRestoreAndDetach(t *testing.T) {
 		"https://example.com/v1",
 		"defaultPreset: danger-full-access",
 		"clovapi:",
-		`baseURL: "http://127.0.0.1:27483/v1"`,
+		`baseURL: "http://127.0.0.1:27483/_clovapi/agent/v1"`,
 		"apiKeyEnv: CLOVAPI_API_KEY",
 		`- id: "group/coding"`,
 	} {
@@ -435,7 +435,7 @@ func TestDshCordisPatchBindInspectRestoreAndDetach(t *testing.T) {
 		"preference: light",
 		"other-gw:",
 		"clovapi:",
-		`baseURL: "http://127.0.0.1:27483/v1"`,
+		`baseURL: "http://127.0.0.1:27483/_clovapi/agent/v1"`,
 		"apiKeyEnv: CLOVAPI_API_KEY",
 		`- id: "group/dsh"`,
 	} {

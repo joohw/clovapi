@@ -50,3 +50,20 @@ func TestStorePersistsAcrossReopen(t *testing.T) {
 		t.Fatalf("expected sqlite file at %s: %v", dbPath, err)
 	}
 }
+
+func TestForwardRetentionPreservesOtherCategories(t *testing.T) {
+	s := openTestStore(t)
+	s.Push("config", "keep")
+	_, err := s.db.Exec(`WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n WHERE x<10098)
+ INSERT INTO system_logs(at,stream,message) SELECT '2026-01-01','forward','test' FROM n`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Push("forward", "latest")
+	for category, count := range map[string]int{"config": 1, "forward": 10000, "system": 0} {
+		rows, err := listFiltered(s.db, 0, category)
+		if err != nil || len(rows) != count {
+			t.Fatal(category, len(rows), err)
+		}
+	}
+}

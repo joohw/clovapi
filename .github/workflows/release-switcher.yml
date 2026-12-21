@@ -133,6 +133,43 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: goreleaser release --clean --config .goreleaser.yaml
 
+  macos-dmg:
+    if: github.ref_type == 'tag'
+    needs: goreleaser
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+
+      - name: Build embedded browser UI
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+
+      - name: Package macOS disk images
+        run: |
+          bash scripts/package-macos.sh "$GITHUB_REF_NAME" arm64
+          bash scripts/package-macos.sh "$GITHUB_REF_NAME" amd64
+          cd core/dist/macos
+          shasum -a 256 ./*.dmg > macos-checksums.txt
+
+      - name: Upload disk images
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$GITHUB_REF_NAME" core/dist/macos/*.dmg core/dist/macos/macos-checksums.txt --clobber
+
   npm:
     permissions:
       contents: read

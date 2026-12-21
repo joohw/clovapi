@@ -10,13 +10,17 @@ import (
 )
 
 type activityCounts struct {
-	OK      bool `json:"ok"`
-	Direct  int  `json:"direct"`
-	Proxied int  `json:"proxied"`
+	OK             bool `json:"ok"`
+	Direct         int  `json:"direct"`
+	DirectInbound  int  `json:"directInbound"`
+	ProxiedInbound int  `json:"proxiedInbound"`
+	Proxied        int  `json:"proxied"`
+	AgentInbound   int  `json:"agentInbound"`
+	Agent          int  `json:"agent"`
 }
 
 func (s *Server) routeActivity(r *http.Request, body []byte) (activityCounts, error) {
-	var previous struct{ Direct, Proxied *int }
+	var previous struct{ Direct, Proxied, Agent, AgentInbound, ProxiedInbound, DirectInbound *int }
 	if err := json.Unmarshal(body, &previous); err != nil {
 		return activityCounts{}, err
 	}
@@ -28,6 +32,18 @@ func (s *Server) routeActivity(r *http.Request, body []byte) (activityCounts, er
 	target := fmt.Sprintf("http://127.0.0.1:%d/__debug/activity", cfg.Port)
 	if previous.Direct != nil && previous.Proxied != nil {
 		target += fmt.Sprintf("?direct=%d&proxied=%d", *previous.Direct, *previous.Proxied)
+		if previous.DirectInbound != nil {
+			target += fmt.Sprintf("&directInbound=%d", *previous.DirectInbound)
+		}
+		if previous.ProxiedInbound != nil {
+			target += fmt.Sprintf("&proxiedInbound=%d", *previous.ProxiedInbound)
+		}
+		if previous.AgentInbound != nil {
+			target += fmt.Sprintf("&agentInbound=%d", *previous.AgentInbound)
+		}
+		if previous.Agent != nil {
+			target += fmt.Sprintf("&agent=%d", *previous.Agent)
+		}
 	}
 	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, target, nil)
 	if err != nil {

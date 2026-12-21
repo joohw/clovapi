@@ -143,3 +143,25 @@ func TestZhipuTokenTiersNoResetSortsFirst(t *testing.T) {
 		t.Fatalf("second tier = %+v want reset weekly_limit", tiers[1])
 	}
 }
+
+func TestOpenCodeGoUsage(t *testing.T) {
+	for _, base := range []string{"https://opencode.ai/inference/go/openai/v1", "https://opencode.ai/inference/go/anthropic", "https://opencode.ai/zen/go/v1"} {
+		if !SupportsVendorUsage(base, TemplateAuto) {
+			t.Fatal(base)
+		}
+	}
+	for _, base := range []string{"https://opencode.ai/zen/v1", "https://opencode.ai/inference/gone", "https://example.org/opencode.ai/inference/go/"} {
+		if SupportsVendorUsage(base, TemplateAuto) {
+			t.Fatal(base)
+		}
+	}
+	result := parseOpenCodeGoUsage([]byte(`{"usage":{"weekly":{"status":"rate-limited","percent":100},"monthly":{"percent":75},"rolling":{"percent":0,"resetsAt":"2026-12-21T15:00:00.000Z"}}}`))
+	if !result.Success || len(result.Tiers) != 3 || result.Tiers[0].Name != tierFiveHour || result.Tiers[0].ResetsAt != "2026-12-21T15:00:00.000Z" || result.Tiers[1].Name != tierWeeklyLimit || result.Tiers[2].Name != tierMonthlyLimit || *result.Data[0].Remaining != 100 || *result.Data[1].Remaining != 0 || *result.Data[2].Remaining != 25 {
+		t.Fatalf("%+v", result)
+	}
+	for _, raw := range []string{"bad", `{}`, `{"usage":{"weekly":{}}}`} {
+		if parseOpenCodeGoUsage([]byte(raw)).Success {
+			t.Fatal(raw)
+		}
+	}
+}

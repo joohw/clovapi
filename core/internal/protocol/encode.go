@@ -187,6 +187,12 @@ func DecodeRequestGemini(body []byte) (Request, error) {
 
 // EncodeRequestForStyle dispatches to the egress encoder.
 func EncodeRequestForStyle(egress apistyle.Style, r Request) ([]byte, error) {
+	if r.decision != nil || egress.IsDecision() {
+		if r.decision == nil || !egress.IsDecision() || r.Stream {
+			return nil, fmt.Errorf("decisions require non-streaming decision protocols on both sides")
+		}
+		return r.decision.encode(egress, r.Model)
+	}
 	if err := ValidateRequestExtensionsForEgress(egress, r); err != nil {
 		return nil, err
 	}
@@ -207,6 +213,9 @@ func EncodeRequestForStyle(egress apistyle.Style, r Request) ([]byte, error) {
 
 // DecodeRequestForStyle decodes an ingress body to IR.
 func DecodeRequestForStyle(ingress apistyle.Style, body []byte) (Request, error) {
+	if ingress.IsDecision() {
+		return decodeDecision(ingress, body)
+	}
 	switch ingress {
 	case apistyle.Claude:
 		return DecodeRequestClaude(body)

@@ -3,6 +3,7 @@ package usage
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/clovapi/switcher/internal/profile"
 	"io"
 	"net/http"
 	"strings"
@@ -257,7 +258,7 @@ func firstNonEmptyUsage(values ...string) string {
 
 func httpPostJSON(url string, headers map[string]string, payload any) ([]byte, int, error) {
 	raw, _ := json.Marshal(payload)
-	client := &http.Client{Timeout: 10 * time.Second}
+	client := &http.Client{Transport: profile.DefaultOutboundTransport(), Timeout: 10 * time.Second}
 	req, err := http.NewRequest(http.MethodPost, url, strings.NewReader(string(raw)))
 	if err != nil {
 		return nil, 0, err

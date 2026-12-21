@@ -15,16 +15,20 @@ const (
 	codingPlanZhipu
 	codingPlanMiniMaxCN
 	codingPlanMiniMaxEN
+	codingPlanOpenCodeGo
 )
 
 const (
-	tierFiveHour    = "five_hour"
-	tierWeeklyLimit = "weekly_limit"
+	tierFiveHour     = "five_hour"
+	tierWeeklyLimit  = "weekly_limit"
+	tierMonthlyLimit = "monthly_limit"
 )
 
 func detectCodingPlanProvider(baseURL string) (codingPlanProvider, bool) {
 	url := strings.ToLower(strings.TrimSpace(baseURL))
 	switch {
+	case strings.HasPrefix(url+"/", "https://opencode.ai/inference/go/"), strings.HasPrefix(url+"/", "https://opencode.ai/zen/go/"):
+		return codingPlanOpenCodeGo, true
 	case strings.Contains(url, "api.kimi.com/coding"):
 		return codingPlanKimi, true
 	case strings.Contains(url, "open.bigmodel.cn"), strings.Contains(url, "bigmodel.cn"), strings.Contains(url, "api.z.ai"):
@@ -75,7 +79,7 @@ func formatCodingPlanReset(tierName, raw string) string {
 	switch strings.ToLower(strings.TrimSpace(tierName)) {
 	case tierFiveHour:
 		return formatResetDuration(resetAt.Sub(usageTextNow()))
-	case tierWeeklyLimit:
+	case tierWeeklyLimit, tierMonthlyLimit:
 		return resetAt.Format("01-02")
 	default:
 		return ""
@@ -330,6 +334,8 @@ func queryCodingPlanWithProxy(baseURL, apiKey, outboundProxy string) Result {
 		return Result{Success: false, Kind: "token_plan", Error: "Unknown coding plan provider"}
 	}
 	switch provider {
+	case codingPlanOpenCodeGo:
+		return queryOpenCodeGo(key, outboundProxy)
 	case codingPlanKimi:
 		return queryKimiCodingPlan(key, outboundProxy)
 	case codingPlanZhipu:

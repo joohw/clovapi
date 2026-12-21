@@ -19,6 +19,12 @@ func UpstreamPathSuffix(egress apistyle.Style, upstreamSource string) string {
 		return "/chat/completions"
 	}
 	switch egress {
+	case apistyle.Decision:
+		return "/decisions"
+	case apistyle.GeminiDecision:
+		return "/v1beta/decisions"
+	case apistyle.SystemOne:
+		return "/systemone"
 	case apistyle.Claude:
 		return "/messages"
 	case apistyle.OpenAIResponses:

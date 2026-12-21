@@ -8,7 +8,8 @@ import (
 
 func logs(body []byte, clear bool) (any, error) {
 	var p struct {
-		Limit int `json:"limit"`
+		Category string `json:"category"`
+		Limit    int    `json:"limit"`
 	}
 	if err := json.Unmarshal(body, &p); err != nil {
 		return nil, err
@@ -24,7 +25,7 @@ func logs(body []byte, clear bool) (any, error) {
 			return nil, err
 		}
 	}
-	entries, err := syslog.List(p.Limit)
+	entries, err := syslog.ListCategory(p.Limit, p.Category)
 	if err != nil {
 		return nil, err
 	}

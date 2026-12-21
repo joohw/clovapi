@@ -627,6 +627,8 @@ func TestCrossProtocolOpenAIIngressWithClaudeUpstreamTranscodesJSON(t *testing.T
 }
 
 func TestProxyRouteFailoverRetriesNextBackendOn429(t *testing.T) {
+	config.SetDirOverride(t.TempDir())
+	defer config.SetDirOverride("")
 	var firstHits int
 	first := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		firstHits++
@@ -700,6 +702,21 @@ func TestProxyRouteFailoverRetriesNextBackendOn429(t *testing.T) {
 	}
 	if !strings.Contains(string(raw), "backup ok") {
 		t.Fatalf("expected backup response, got %s", raw)
+	}
+	entries, err := syslog.ListCategory(10, "forward")
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("forward summary: %v %v", entries, err)
+	}
+	line := entries[0].Message
+	for _, want := range []string{"HTTP 429", "HTTP 200", "attempts=2", "direct", "gpt-shared"} {
+		if !strings.Contains(line, want) {
+			t.Errorf("missing %s in %s", want, line)
+		}
+	}
+	for _, secret := range []string{"sk-primary", "sk-backup", "backup ok", "ping", "rate limited"} {
+		if strings.Contains(line, secret) {
+			t.Errorf("unexpected sensitive data: %s", line)
+		}
 	}
 }
 

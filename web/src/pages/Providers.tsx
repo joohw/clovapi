@@ -1,21 +1,22 @@
-import { endpointKey, proxyUsage } from '../domain';
-import { ProxyPicker, proxyLabel } from './Outbound';
+import { ModelStatus } from '../components/ModelStatus';
+import { quotaDisplay, defaultProxyAddress, endpointKey, proxyUsage } from '../domain';
+import { ProxyPicker, proxyLabel, useProxyOptions } from './Outbound';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { ArrowDown, ArrowUp, Check, ChevronDown, CircleAlert, Eye, EyeOff, FolderSearch, Globe, LoaderCircle, Pencil, PlugZap, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
+import { ChevronDown, Eye, EyeOff, FolderSearch, Globe, LoaderCircle, Pencil, PlugZap, Plus, RefreshCw, ArrowRightLeft, List, LogOut, Search, Trash2 } from 'lucide-react';
 import { checked, useApp } from '../context';
-import { type Configuration, type CustomAccount, type CustomGroup, effectiveAPIAccounts, groupCustomModels, maskAPIKey, matchVendorPreset, modelSlug, providerId, removeAccount, removeAPIAccount, removeCustomGroup, removeVendor, reorderAccounts, reorderAPIAccounts, saveModel, sliceProviderModels, upsertAPIAccount, upsertVendor } from '../domain';
+import { type Configuration, type CustomAccount, type CustomGroup, editCustomGroup, effectiveAPIAccounts, groupCustomModels, maskAPIKey, matchVendorPreset, providerId, removeAccount, removeAPIAccount, removeCustomGroup, removeVendor, reorderAccounts, reorderAPIAccounts, sliceProviderModels, upsertAPIAccount, upsertVendor } from '../domain';
 import type { APIAccount, DiscoveredSource, Preset, PresetCategory, SubscriptionAccount, Vendor, VendorModel, VendorUsageResult } from '../types';
-import { CustomAPIEditor, CustomAPIForm, ProviderFields } from './CustomAPIEditor';
+import { CustomAPIForm } from './CustomAPIEditor';
+import { SortableList, SortableRow } from '../components/SortableList';
 import { useModelTests } from '../model-tests';
 import { Button, Confirm, CopyButton, Dialog, Empty, IconButton, PageHeading, ProviderIcon, ProviderName } from '../components/common';
 
-function collectVendorModels(vendor: Vendor, accounts: SubscriptionAccount[]): VendorModel[] {
-  if (vendor.kind !== 'subscription') return vendor.models;
+function collectVendorModels(vendor: Vendor, accounts: SubscriptionAccount[], includeDisabled = false): VendorModel[] {
+  if (vendor.kind !== 'subscription' && !vendor.disabledModels?.length) return vendor.models;
   const merged: VendorModel[] = [];
-  const seen = new Set<string>();
+  const seen = new Set(includeDisabled ? [] : vendor.disabledModels?.map(id => id.toLowerCase()));
   const add = (list: VendorModel[] | undefined) => {
     for (const item of list || []) {
       const key = item.id.toLowerCase();
@@ -47,31 +48,53 @@ function providerGroups(vendor: Vendor, accounts: SubscriptionAccount[]): Provid
   }));
 }
 
+type ModelListTarget = {
+  vendor: Vendor;
+  group?: CustomGroup;
+  accounts: SubscriptionAccount[];
+  custom: boolean;
+  previewAccount?: APIAccount;
+  readOnOpen?: boolean;
+};
+
+function presetForAccount(vendor: Vendor, presets: Preset[]) {
+  // A named custom API can share an endpoint with a preset.
+  return presets.find(preset => preset.name.toLowerCase() === vendor.name.trim().toLowerCase()
+    || preset.id.toLowerCase() === providerId(vendor).toLowerCase());
+}
+
 export function Providers() {
   const { config, api, presets, busy, run, refresh, mutate, subscriptions, notify, tr } = useApp();
   const [search, setSearch] = useState('');
-  const [providerEditor, setProviderEditor] = useState<{ vendor?: Vendor; category?: ProviderCategory } | null>(null);
-  const [modelEditor, setModelEditor] = useState<{ vendor: Vendor; model?: VendorModel; customAccount?: CustomAccount } | null>(null);
+  const [providerEditor, setProviderEditor] = useState<{ vendor?: Vendor; category?: ProviderCategory; group?: CustomGroup; account?: APIAccount; subscription?: SubscriptionAccount } | null>(null);
+  const [modelList, setModelList] = useState<ModelListTarget | null>(null);
   const proxyCounts = useMemo(() => proxyUsage(config), [config]);
   function proxyBadge(choice: string | undefined, endpoint: string) {
-    const address = choice || config.proxy?.outboundProxy;
+    const address = choice || defaultProxyAddress(config);
     if (!address) return null;
     const count = proxyCounts.get(address)?.get(endpointKey(endpoint))?.length;
     return <span className="protocol-tag" title={tr('同一端点使用该代理的账号数', 'Accounts on this endpoint using this proxy')}>
       {proxyLabel(config, address)}{count ? ' · ' + count : ''}
     </span>;
   }
-  const [accountProxyEditor, setAccountProxyEditor] = useState<SubscriptionAccount | null>(null);
-  const [customEditor, setCustomEditor] = useState<{ group: CustomGroup; readOnOpen?: boolean } | null>(null);
-  const [apiAccountEditor, setApiAccountEditor] = useState<{ vendor: Vendor; account?: APIAccount } | null>(null);
+  const [replacement, setReplacement] = useState<KeyTarget | null>(null);
+  const [apiAccountEditor, setApiAccountEditor] = useState<{ vendor: Vendor } | null>(null);
   const [discoveryOpen, setDiscoveryOpen] = useState(false);
   const [discovered, setDiscovered] = useState<DiscoveredSource[]>([]);
   const [confirm, setConfirm] = useState<{ title: string; description: string; action: () => Promise<void> } | null>(null);
-  const [localDelete, setLocalDelete] = useState<{ title: string; removeFiles: boolean; sources: DiscoveredSource[]; change: (current: Configuration) => Configuration } | null>(null);
-  const chooseRemoval = (title: string, description: string, change: (current: Configuration) => Configuration, vendor?: string, account?: string) => run('prepare-delete', async () => {
+  const [localDelete, setLocalDelete] = useState<{ title: string; description: string; removeLocal: boolean; sources: DiscoveredSource[]; change: (current: Configuration) => Configuration } | null>(null);
+  const localPaths = [...new Set(localDelete?.sources.flatMap(s => s.sourcePath ? [s.sourcePath] : []))];
+  const localEnv = [...new Set(localDelete?.sources.flatMap(s => s.envNames || []))];
+  const unavailableEnv = localDelete?.sources.some(s => s.envNames?.length && !s.userEnv);
+  const chooseRemoval = (
+    title: string, description: string, change: (current: Configuration) => Configuration,
+    vendor?: string, accounts?: string[],
+  ) => run('prepare-delete', async () => {
     const scan = checked(await api.discoveryScan());
-    const sources = (scan.sources || []).filter(s => s.sourcePath && s.managedAccount && s.managedVendor === vendor && (!account || s.managedAccount === account));
-    if (sources.length) setLocalDelete({ title, sources, change, removeFiles: false });
+    const sources = (scan.sources || []).filter(s =>
+      (s.sourcePath || s.envNames?.length) && s.managedAccount && s.managedVendor === vendor &&
+      (!accounts || accounts.includes(s.managedAccount)));
+    if (sources.length) setLocalDelete({ title, description, sources, change, removeLocal: false });
     else setConfirm({ title, description, action: () => mutate(change) });
   });
 
@@ -79,6 +102,16 @@ export function Providers() {
   const [expandedVendors, setExpandedVendors] = useState<Record<string, boolean>>({});
   const usageFetchedAt = useRef<Record<string, number>>({});
   const { tests, test } = useModelTests();
+
+  const setModelDisabled = (vendor: Vendor, modelId: string, disabled: boolean) =>
+    run(`toggle-model:${vendor.name}/${modelId}`, () => mutate(current => ({
+      ...current,
+      profiles: current.profiles.map(item => {
+        if (item.name !== vendor.name) return item;
+        const ids = (item.disabledModels || []).filter(value => value.toLowerCase() !== modelId.toLowerCase());
+        return { ...item, disabledModels: disabled ? [...ids, modelId] : ids };
+      }),
+    })));
 
   const scanLocal = (openDialog = true, forceSync = false) => run('scan-local', async () => {
     if (forceSync) await refresh();
@@ -146,21 +179,6 @@ export function Providers() {
     });
   }, [groups, query]);
 
-  const refreshSingleUsage = async (vendorName: string, credentialRef?: string, stateKeyOverride?: string) => {
-    const cacheKey = credentialRef ? `${vendorName}::${credentialRef}` : vendorName;
-    const stateKey = stateKeyOverride
-      || (credentialRef ? (config.subscriptionAccounts.find(a => a.credentialRef === credentialRef)?.id || `${vendorName}::${credentialRef}`) : vendorName);
-    usageFetchedAt.current[cacheKey] = Date.now();
-    try {
-      const result = await api.profilesUsage(vendorName, credentialRef);
-      if (result.ok) {
-        setUsage(current => ({ ...current, [stateKey]: result }));
-      }
-    } catch {
-      /* quiet background quota refresh */
-    }
-  };
-
   useEffect(() => {
     let active = true;
     const now = Date.now();
@@ -218,37 +236,44 @@ export function Providers() {
 
   const fetchModels = (vendor: Vendor, account?: SubscriptionAccount, apiAccount?: APIAccount) => run(`fetch:${account?.id || (apiAccount ? `${vendor.name}::${apiAccount.id}` : vendor.name)}`, async () => {
     const ref = account?.credentialRef || apiAccount?.id || '';
-    checked(await api.profilesListModels(vendor.name, ref));
-    if (vendor.kind === 'subscription' || vendor.usageSupported) {
+    const withQuota = vendor.kind === 'subscription' || vendor.usageSupported;
+    const [models, quota] = await Promise.all([
+      api.profilesListModels(vendor.name, ref),
+      withQuota ? api.profilesUsage(vendor.name, ref || undefined) : undefined,
+    ]);
+    if (quota?.ok) {
       const stateKey = account?.id || (apiAccount ? `${vendor.name}::${apiAccount.id}` : vendor.name);
-      void refreshSingleUsage(vendor.name, ref || undefined, stateKey);
+      usageFetchedAt.current[ref ? `${vendor.name}::${ref}` : vendor.name] = Date.now();
+      setUsage(current => ({ ...current, [stateKey]: quota }));
     }
     await refresh();
-  }, tr('模型列表已更新', 'Model list updated'));
+    checked(models);
+    if (quota) checked(quota);
+  }, tr('刷新完成', 'Refreshed'));
 
-  const addAccount = (vendor: Vendor) => run(`login:${providerId(vendor)}`, async () => {
+  const addAccount = (vendor: Vendor, replace?: SubscriptionAccount) => run(`login:${providerId(vendor)}`, async () => {
     const provider = providerId(vendor);
     const id = `${provider}-${crypto.randomUUID().slice(0, 8)}`;
     const credentialRef = `subscription/${id}.json`;
     const result = await api.authLogin({ provider, credentialRef });
     if (result.cancelled) return;
     checked(result);
-    await mutate(current => ({
-      ...current,
-      subscriptionAccounts: [
-        ...current.subscriptionAccounts,
-        {
-          id,
-          providerId: provider,
-          credentialRef,
-          label: vendor.name,
-          status: 'active',
-          models: [],
-        },
-      ],
-    }));
-    checked(await api.profilesListModels(vendor.name, credentialRef));
+    await mutate(current => {
+      const accounts = current.subscriptionAccounts.filter(item => item.credentialRef !== credentialRef);
+      const next: SubscriptionAccount = {
+        id, providerId: provider, credentialRef, label: vendor.name, status: 'active', models: [],
+      };
+      if (!replace) return { ...current, subscriptionAccounts: [...accounts, next] };
+      const index = accounts.findIndex(item => item.id === replace.id && item.credentialRef === replace.credentialRef);
+      if (index < 0) throw new Error(tr('账号已变更，请刷新后重试', 'Account changed. Refresh and retry.'));
+      next.id = replace.id;
+      next.outboundProxy = accounts[index].outboundProxy;
+      accounts[index] = next;
+      return { ...current, subscriptionAccounts: accounts };
+    });
+    const models = await api.profilesListModels(vendor.name, credentialRef);
     await refresh();
+    checked(models);
   });
 
   const renderAddMenu = (align: 'start' | 'center' | 'end' = 'end') => (
@@ -338,8 +363,9 @@ export function Providers() {
       {filteredEntries.length ? filteredEntries.map(({ vendor, id, accounts, key, customAccount, vendorModels, shownAccounts, shownModels }) => {
         const isNamedAPI = vendor.kind === 'api' && vendor.name !== 'Custom API';
         const isCustomAPI = vendor.kind === 'api' && vendor.name === 'Custom API';
-        const matchedPreset = matchVendorPreset(vendor, presets);
-        const categoryTag = isCustomAPI
+        const matchedPreset = isNamedAPI ? presetForAccount(vendor, presets) : matchVendorPreset(vendor, presets);
+        const customModels = isCustomAPI || (isNamedAPI && !matchedPreset && (presets.length > 0 || vendor.modelAdapter === 'manual'));
+        const categoryTag = customModels
           ? tr('自定义 API', 'Custom API')
           : matchedPreset?.category === 'official'
             ? tr('官方 API', 'Official API')
@@ -348,6 +374,17 @@ export function Providers() {
               : matchedPreset?.category === 'aggregator'
                 ? tr('聚合平台', 'Aggregator')
                 : '';
+        const customGroup = customAccount && { customAccount, models: vendorModels };
+        const removeCustom = () => customAccount && setConfirm({
+          title: tr('删除整组自定义 API 配置？', 'Delete this custom API group?'),
+          description: [
+            customAccount.baseUrl, maskAPIKey(customAccount.apiKey),
+            tr(`将删除该账号及组内全部 ${vendorModels.length} 个模型。`, `This removes the account and all ${vendorModels.length} models in this group.`),
+          ].filter(Boolean).join(' · '),
+          action: () => mutate(current => removeCustomGroup(current, customAccount, vendorModels)),
+        });
+        const openModels = (readOnOpen = false, previewAccount?: APIAccount) =>
+          setModelList({ vendor, group: customGroup, accounts, custom: customModels, readOnOpen, previewAccount });
         const apiAccounts = isNamedAPI ? effectiveAPIAccounts(vendor) : [];
         const hasPersistedAPIAccounts = Boolean(vendor.accounts && vendor.accounts.length > 0);
         const loggedIn = accounts.length > 0 || subscriptions.some(item => item.id === id && item.loggedIn);
@@ -365,6 +402,7 @@ export function Providers() {
                 </h2>
                 <p>
                   {vendorModels.length} {tr('个模型', 'models')}
+                  {!!vendor.disabledModels?.length && <> · {tr(`已禁用 ${vendor.disabledModels.length}`, `${vendor.disabledModels.length} disabled`)}</>}
                   {vendor.kind === 'subscription' && <> · {accounts.length} {tr('个账号', 'accounts')} · {loggedIn ? tr('已连接', 'Connected') : tr('未登录', 'Not connected')}</>}
                   {customAccount && <> · 1 {tr('个账号', 'account')}</>}
                   {isNamedAPI && <> · {apiAccounts.length} {tr('个账号', 'accounts')}</>}
@@ -381,15 +419,21 @@ export function Providers() {
                 <Button variant="ghost" disabled={busy.has(`login:${id}`)} onClick={() => void addAccount(vendor)}>
                   <Plus size={14} />{tr('添加账号', 'Add account')}
                 </Button>
-                {(accounts.length > 0 || loggedIn) && (
-                  <IconButton
-                    label={tr('刷新订阅模型', 'Refresh subscription models')}
-                    disabled={busy.has(`fetch:${accounts[0]?.id || vendor.name}`)}
-                    onClick={() => void fetchModels(vendor, accounts[0])}
-                  >
-                    <RefreshCw size={14} className={busy.has(`fetch:${accounts[0]?.id || vendor.name}`) ? 'spin' : ''} />
-                  </IconButton>
-                )}
+              </>}
+              {isNamedAPI && (
+                <Button variant="ghost" onClick={() => setApiAccountEditor({ vendor })}><Plus size={14} />{tr('添加账号', 'Add account')}</Button>
+              )}
+              <IconButton label={tr('模型列表', 'Model list')} onClick={() => openModels()}>
+                <List size={14} />
+              </IconButton>
+              {vendor.kind === 'subscription' && <>
+                {accounts.length > 0 && <IconButton label={tr('移除订阅供应商', 'Remove subscription provider')}
+                  onClick={() => void chooseRemoval(
+                    tr('移除订阅供应商？', 'Remove subscription provider?'),
+                    tr(`将移除 ${vendor.name} 的全部 ${accounts.length} 个账号、托管凭据和模型缓存。`,
+                      `Remove all ${accounts.length} accounts, managed credentials and cached models for ${vendor.name}.`),
+                    current => accounts.reduce(removeAccount, current), undefined, accounts.map(account => account.id),
+                  )}><Trash2 size={14} /></IconButton>}
                 {accounts.length === 0 && (loggedIn || vendorModels.length > 0) && (
                   <IconButton
                     label={tr('断开订阅连接', 'Disconnect subscription')}
@@ -407,48 +451,19 @@ export function Providers() {
                 )}
               </>}
               {vendor.kind === 'api' && <>
-                {isNamedAPI && (
-                  <Button variant="ghost" onClick={() => setApiAccountEditor({ vendor })}><Plus size={14} />{tr('添加账号', 'Add account')}</Button>
-                )}
-                <Button variant="ghost" onClick={() => setModelEditor({ vendor, customAccount })}><Plus size={14} />{tr('添加模型', 'Add model')}</Button>
-                {vendor.modelAdapter !== 'manual' && vendor.baseUrl && (
-                  <IconButton label={tr('拉取上游模型', 'Fetch models')} disabled={busy.has(`fetch:${vendor.name}`)} onClick={() => void fetchModels(vendor)}>
-                    <RefreshCw size={14} className={busy.has(`fetch:${vendor.name}`) ? 'spin' : ''} />
-                  </IconButton>
-                )}
                 {customAccount && <>
-                  <IconButton label={tr('自动读取模型', 'Fetch available models')}
-                    onClick={() => setCustomEditor({ group: { customAccount, models: vendorModels }, readOnOpen: true })}>
-                    <RefreshCw size={14} />
-                  </IconButton>
-                  <IconButton label={tr('编辑整组配置', 'Edit entire group')}
-                    onClick={() => setCustomEditor({ group: { customAccount, models: vendorModels } })}>
-                    <Pencil size={14} />
-                  </IconButton>
                   <IconButton
                     label={tr('删除整组配置', 'Delete entire group')}
-                    onClick={() => setConfirm({
-                      title: tr('删除整组自定义 API 配置？', 'Delete this custom API group?'),
-                      description: [
-                        customAccount.baseUrl,
-                        maskAPIKey(customAccount.apiKey),
-                        tr(`将删除该账号及组内全部 ${vendorModels.length} 个模型。`, `This removes the account and all ${vendorModels.length} models in this group.`),
-                      ].filter(Boolean).join(' · '),
-                      action: () => mutate(current => removeCustomGroup(current, customAccount, vendorModels)),
-                    })}
+                    onClick={removeCustom}
                   >
                     <Trash2 size={14} />
                   </IconButton>
                 </>}
                 {isNamedAPI && <>
-                  <IconButton label={tr('编辑供应商', 'Edit provider')} onClick={() => setProviderEditor({ vendor })}><Pencil size={14} /></IconButton>
                   <IconButton label={tr('删除供应商', 'Delete provider')} onClick={() => void chooseRemoval(tr('删除供应商？', 'Delete provider?'), vendor.name, current => removeVendor(current, vendor.name), vendor.name)}><Trash2 size={14} /></IconButton>
                 </>}
               </>}
               {vendor.kind === 'local' && <>
-                <IconButton label={tr('扫描本地模型', 'Scan local models')} disabled={busy.has(`fetch:${vendor.name}`)} onClick={() => void fetchModels(vendor)}>
-                  <RefreshCw size={14} className={busy.has(`fetch:${vendor.name}`) ? 'spin' : ''} />
-                </IconButton>
                 <IconButton
                   label={tr('移除本地供应商', 'Remove local provider')}
                   onClick={() => setConfirm({
@@ -469,10 +484,10 @@ export function Providers() {
           <div className="provider-content">
             {vendor.kind === 'subscription' && (
               <div className="accounts-section">
-                {shownAccounts.length > 0 ? shownAccounts.map((account, index) => {
+                {shownAccounts.length > 0 ? <SortableList members={shownAccounts} onMove={(from, to) => run(`order:${id}`, () => mutate(current => reorderAccounts(current, id, from, to)))}>{account => {
                   const accountTitle = account.accountName || account.email || account.label;
                   return (
-                    <div className="account-row" key={account.id}>
+                    <SortableRow dragWholeRow id={account.id} className="account-row">
                       <div className="account-info">
                         <div className="account-title-line">
                           <strong>{accountTitle}</strong>
@@ -486,17 +501,19 @@ export function Providers() {
                         <Usage value={usage[account.id] || config.usageCache?.usages?.find(item => item.sourceId === account.id)} />
                       </div>
                       <div className="row-actions">
-                        {accounts.length > 1 && <>
-                          <IconButton label={tr('上移账号', 'Move account up')} disabled={index === 0 || busy.has(`order:${id}`) || Boolean(query)} onClick={() => void run(`order:${id}`, () => mutate(current => reorderAccounts(current, id, index, index - 1)))}><ArrowUp size={14} /></IconButton>
-                          <IconButton label={tr('下移账号', 'Move account down')} disabled={index === accounts.length - 1 || busy.has(`order:${id}`) || Boolean(query)} onClick={() => void run(`order:${id}`, () => mutate(current => reorderAccounts(current, id, index, index + 1)))}><ArrowDown size={14} /></IconButton>
-                        </>}
-                        <IconButton label={tr('设置账号出站代理', 'Set account proxy')} onClick={() => setAccountProxyEditor(account)}><Globe size={14} /></IconButton>
-                        <IconButton label={tr('刷新账号模型', 'Refresh account models')} disabled={busy.has(`fetch:${account.id}`)} onClick={() => void fetchModels(vendor, account)}><RefreshCw size={14} className={busy.has(`fetch:${account.id}`) ? 'spin' : ''} /></IconButton>
-                        <IconButton label={tr('移除账号', 'Remove account')} onClick={() => void chooseRemoval(tr('移除订阅账号？', 'Remove subscription account?'), `${accountTitle} — ${account.nativeCredential ? tr('仅从 clovapi 取消复用关联，不会删除你本机原生 CLI 凭据。', 'Only unlinks from clovapi; your native CLI credentials stay intact.') : tr('将移除此账号的本地凭据与路由配置。', 'Local credentials and routes for this account will be removed.')}`, current => removeAccount(current, account), undefined, account.id)}><Trash2 size={14} /></IconButton>
+                        <ReplaceButton label={tr('替换账号', 'Replace account')} disabled={busy.has(`login:${id}`)}
+                          onClick={() => void addAccount(vendor, account)} />
+                        <AccountProxyMenu target={{ account }} />
+                        <IconButton label={tr('刷新订阅模型与额度', 'Refresh subscription models & quota')} disabled={busy.has(`fetch:${account.id}`)} onClick={() => void fetchModels(vendor, account)}><RefreshCw size={14} className={busy.has(`fetch:${account.id}`) ? 'spin' : ''} /></IconButton>
+                        <IconButton label={tr('编辑账号', 'Edit account')} onClick={() => setProviderEditor({ vendor, subscription: account })}><Pencil size={14} /></IconButton>
+                        <IconButton label={tr('移除账号', 'Remove account')} onClick={() => void chooseRemoval(
+                          tr('移除订阅账号？', 'Remove subscription account?'), accountTitle,
+                          current => removeAccount(current, account), undefined, [account.id],
+                        )}><Trash2 size={14} /></IconButton>
                       </div>
-                    </div>
+                    </SortableRow>
                   );
-                }) : !query && (
+                }}</SortableList> : !query && (
                   <div className="subtle-empty">
                     {tr('添加账号后即可同步订阅中的模型。', 'Add an account to sync your subscription models.')}
                     {loggedIn && <Button variant="ghost" onClick={() => void fetchModels(vendor)}>{tr('同步已有登录', 'Sync existing sign-in')}</Button>}
@@ -505,7 +522,20 @@ export function Providers() {
               </div>
             )}
 
-            {customAccount && (
+            {vendor.kind === 'local' && (
+              <div className="accounts-section">
+                <div className="account-row">
+                  <div className="account-info"><code className="muted">{vendor.baseUrl}</code></div>
+                  <div className="row-actions">
+                    <IconButton label={tr('扫描本地模型', 'Scan local models')} disabled={busy.has(`fetch:${vendor.name}`)} onClick={() => void fetchModels(vendor)}>
+                      <RefreshCw size={14} className={busy.has(`fetch:${vendor.name}`) ? 'spin' : ''} />
+                    </IconButton>
+                    <IconButton label={tr('编辑本地连接', 'Edit local connection')} onClick={() => setProviderEditor({ vendor })}><Pencil size={14} /></IconButton>
+                  </div>
+                </div>
+              </div>
+            )}
+            {customAccount && customGroup && (
               <div className="accounts-section">
                 <div className="account-row">
                   <div className="account-info">
@@ -513,7 +543,17 @@ export function Providers() {
                       <strong>{tr('账号 1', 'Account 1')}</strong>
                       <span className="muted">API Key <code>{maskAPIKey(customAccount.apiKey) || tr('未配置', 'Not set')}</code></span>
                       <span className="muted account-email">Base URL <code>{customAccount.baseUrl || tr('未配置', 'Not set')}</code></span>
+                      {proxyBadge(customAccount.outboundProxy, customAccount.baseUrl)}
                     </div>
+                  </div>
+                  <div className="row-actions">
+                    <ReplaceButton label={tr('替换 API Key', 'Replace API key')} onClick={() => setReplacement({ group: customGroup })} />
+                    <AccountProxyMenu target={{ group: customGroup }} />
+                    <IconButton label={tr('刷新可用模型', 'Refresh available models')} onClick={() => openModels(true)}>
+                      <RefreshCw size={14} />
+                    </IconButton>
+                    <IconButton label={tr('编辑账号', 'Edit account')} onClick={() => setProviderEditor({ group: customGroup, category: 'custom' })}><Pencil size={14} /></IconButton>
+                    <IconButton label={tr('移除账号', 'Remove account')} onClick={removeCustom}><LogOut size={14} /></IconButton>
                   </div>
                 </div>
               </div>
@@ -521,16 +561,17 @@ export function Providers() {
 
             {isNamedAPI && apiAccounts.length > 0 && (
               <div className="accounts-section">
-                {apiAccounts.map((acc, index) => {
+                <SortableList members={apiAccounts} onMove={(from, to) => run(`order-api:${vendor.name}`, () => mutate(current => reorderAPIAccounts(current, vendor.name, from, to)))}>{(acc, index) => {
                   const accountTitle = acc.label || tr(`账号 ${index + 1}`, `Account ${index + 1}`);
                   const keyPreview = maskAPIKey(acc.apiKey);
                   const endpoint = acc.baseUrl || vendor.baseUrl;
                   const stateKey = hasPersistedAPIAccounts ? `${vendor.name}::${acc.id}` : vendor.name;
+                  const fetchKey = `fetch:${stateKey}`;
                   const cachedUsage = hasPersistedAPIAccounts
                     ? config.usageCache?.usages?.find(item => item.vendor === vendor.name && item.sourceId === acc.id)
                     : config.usageCache?.usages?.find(item => item.vendor === vendor.name);
                   return (
-                    <div className="account-row" key={acc.id}>
+                    <SortableRow dragWholeRow key={acc.id} id={acc.id} className="account-row">
                       <div className="account-info">
                         <div className="account-title-line">
                           <strong>{accountTitle}</strong>
@@ -541,22 +582,22 @@ export function Providers() {
                         {vendor.usageSupported && <Usage value={usage[stateKey] || cachedUsage} />}
                       </div>
                       <div className="row-actions">
-                        {apiAccounts.length > 1 && <>
-                          <IconButton label={tr('上移账号', 'Move account up')} disabled={index === 0 || busy.has(`order-api:${vendor.name}`) || Boolean(query)} onClick={() => void run(`order-api:${vendor.name}`, () => mutate(current => reorderAPIAccounts(current, vendor.name, index, index - 1)))}><ArrowUp size={14} /></IconButton>
-                          <IconButton label={tr('下移账号', 'Move account down')} disabled={index === apiAccounts.length - 1 || busy.has(`order-api:${vendor.name}`) || Boolean(query)} onClick={() => void run(`order-api:${vendor.name}`, () => mutate(current => reorderAPIAccounts(current, vendor.name, index, index + 1)))}><ArrowDown size={14} /></IconButton>
-                        </>}
-                        <IconButton label={tr('编辑账号与出站代理', 'Edit account & proxy')} onClick={() => setApiAccountEditor({ vendor, account: acc })}><Globe size={14} /></IconButton>
-                        {vendor.modelAdapter !== 'manual' && endpoint && (
-                          <IconButton label={tr('刷新账号模型与额度', 'Refresh models & quota')} disabled={busy.has(`fetch:${vendor.name}::${acc.id}`)} onClick={() => void fetchModels(vendor, undefined, hasPersistedAPIAccounts ? acc : undefined)}><RefreshCw size={14} className={busy.has(`fetch:${vendor.name}::${acc.id}`) ? 'spin' : ''} /></IconButton>
-                        )}
-                        <IconButton label={tr('编辑账号', 'Edit account')} onClick={() => setApiAccountEditor({ vendor, account: acc })}><Pencil size={14} /></IconButton>
-                        {apiAccounts.length > 1 && (
-                          <IconButton label={tr('移除账号', 'Remove account')} onClick={() => void chooseRemoval(tr('移除 API 账号？', 'Remove API account?'), `${vendor.name} · ${accountTitle}`, current => removeAPIAccount(current, vendor.name, acc.id), vendor.name, acc.id)}><Trash2 size={14} /></IconButton>
-                        )}
+                        <ReplaceButton label={tr('替换 API Key', 'Replace API key')} onClick={() => setReplacement({ vendor, account: acc })} />
+                        <AccountProxyMenu target={{ vendor, account: acc }} />
+                        <IconButton label={vendor.usageSupported ? tr('刷新账号模型与额度', 'Refresh models & quota') : tr('刷新账号模型', 'Refresh account models')}
+                          disabled={busy.has(fetchKey) || !endpoint}
+                          onClick={() => customModels ? openModels(true, acc) : void fetchModels(vendor, undefined, hasPersistedAPIAccounts ? acc : undefined)}>
+                          <RefreshCw size={14} className={busy.has(fetchKey) ? 'spin' : ''} />
+                        </IconButton>
+                        <IconButton label={tr('编辑账号', 'Edit account')} onClick={() => setProviderEditor({ vendor, account: acc })}><Pencil size={14} /></IconButton>
+                        <IconButton label={tr('移除账号', 'Remove account')} onClick={() => apiAccounts.length === 1
+                          ? void chooseRemoval(tr('移除最后一个账号及供应商？', 'Remove the last account and provider?'), vendor.name, current => removeVendor(current, vendor.name), vendor.name)
+                          : void chooseRemoval(tr('移除 API 账号？', 'Remove API account?'), `${vendor.name} · ${accountTitle}`, current => removeAPIAccount(current, vendor.name, acc.id), vendor.name, [acc.id])
+                        }><LogOut size={14} /></IconButton>
                       </div>
-                    </div>
+                    </SortableRow>
                   );
-                })}
+                }}</SortableList>
               </div>
             )}
 
@@ -564,7 +605,7 @@ export function Providers() {
               const isExpanded = Boolean(expandedVendors[key]);
               const { visibleModels, hiddenCount, hasMore } = sliceProviderModels(shownModels, isExpanded);
               return (
-                <div className={`provider-model-list ${(vendor.kind === 'subscription' || customAccount || (isNamedAPI && apiAccounts.length > 0)) ? 'with-accounts' : ''}`}>
+                <div className={`provider-model-list ${(vendor.kind === 'subscription' || vendor.kind === 'local' || customAccount || (isNamedAPI && apiAccounts.length > 0)) ? 'with-accounts' : ''}`}>
                   {visibleModels.map(model => {
                     const unifiedId = `${id}/${model.id}`;
                     const displayName = model.label || model.model || model.id;
@@ -574,22 +615,7 @@ export function Providers() {
                       <div className="provider-model-name" title={`${displayName} (${unifiedId}${upstreamNote})`}>
                         <strong>{unifiedId}</strong>
                       </div>
-                      <span className={`test-state ${result?.status || ''}`} title={result?.summary}>
-                        {result?.status === 'pass'
-                          ? <Check size={12} />
-                          : result?.status === 'fail'
-                            ? <CircleAlert size={12} />
-                            : result?.status === 'testing'
-                              ? <LoaderCircle size={12} className="spin" />
-                              : <span className="tiny-dash" />}
-                        {result?.status === 'pass'
-                          ? tr('正常', 'Pass')
-                          : result?.status === 'fail'
-                            ? tr('失败', 'Fail')
-                            : result?.status === 'testing'
-                              ? tr('测试中', 'Testing')
-                              : tr('未测', 'Untested')}
-                      </span>
+                      <ModelStatus testState={result} />
                       <span className="protocol-tag">{model.apiStyle}</span>
                       <div className="row-actions">
                         <CopyButton value={unifiedId} label={`${tr('复制模型 ID', 'Copy model ID')}: ${unifiedId}`} />
@@ -600,10 +626,13 @@ export function Providers() {
                         >
                           <PlugZap size={13} />
                         </IconButton>
-                        {vendor.kind === 'api' && <>
-                          {!customAccount && <IconButton label={tr('编辑模型', 'Edit model')} onClick={() => setModelEditor({ vendor, model })}><Pencil size={13} /></IconButton>}
-                          <IconButton label={tr('删除模型', 'Delete model')} onClick={() => setConfirm({ title: tr('删除模型？', 'Delete model?'), description: unifiedId, action: () => mutate(current => ({ ...current, profiles: current.profiles.map(item => item.name === vendor.name ? { ...item, models: item.models.filter(entry => entry.id !== model.id) } : item) })) })}><Trash2 size={13} /></IconButton>
-                        </>}
+                        {customModels ? <IconButton label={tr('编辑模型列表', 'Edit model list')} onClick={() => openModels()}>
+                          <Pencil size={13} />
+                        </IconButton> : <IconButton label={`${tr('禁用模型', 'Disable model')}: ${unifiedId}`}
+                          disabled={busy.has(`toggle-model:${vendor.name}/${model.id}`)}
+                          onClick={() => void setModelDisabled(vendor, model.id, true)}>
+                          <EyeOff size={13} />
+                        </IconButton>}
                       </div>
                     </div>;
                   })}
@@ -625,9 +654,11 @@ export function Providers() {
                   )}
                 </div>
               );
-            })() : !query && (vendor.kind !== 'subscription' || accounts.length > 0) && (
+            })() : !query && !vendor.disabledModels?.length && (vendor.kind !== 'subscription' || accounts.length > 0) && (
               <div className="subtle-empty">
-                {tr('暂无模型资源，点击右上角刷新自动拉取，或手动添加模型。', 'No models yet. Refresh to fetch models automatically, or add one manually.')}
+                {isCustomAPI
+                  ? tr('暂无模型，请自动读取或手动添加模型。', 'No models yet. Fetch models or add one manually.')
+                  : tr('暂无模型，请在账号行刷新模型。', 'No models yet. Refresh models from the account row.')}
               </div>
             )}
           </div>
@@ -660,29 +691,48 @@ export function Providers() {
         onClose={() => setDiscoveryOpen(false)}
       />
     )}
-    {customEditor && <CustomAPIEditor {...customEditor} onClose={() => setCustomEditor(null)} />}
-    {providerEditor && <ProviderEditor key={`${providerEditor.vendor?.name || 'new-provider'}:${providerEditor.category || 'official'}`} vendor={providerEditor.vendor} initialCategory={providerEditor.category} presets={presets} onClose={() => setProviderEditor(null)} onNotify={notify} />}
-    {modelEditor && <ModelEditor key={`${modelEditor.vendor.name}/${modelEditor.model?.id || 'new'}`} {...modelEditor} onClose={() => setModelEditor(null)} />}
-    {accountProxyEditor && <AccountProxyEditor key={accountProxyEditor.id} account={accountProxyEditor} onClose={() => setAccountProxyEditor(null)} />}
-    {apiAccountEditor && <APIAccountEditor key={`${apiAccountEditor.vendor.name}/${apiAccountEditor.account?.id || 'new'}`} {...apiAccountEditor} onClose={() => setApiAccountEditor(null)} />}
+    {providerEditor && <ProviderEditor vendor={providerEditor.vendor} account={providerEditor.account}
+      group={providerEditor.group} subscription={providerEditor.subscription} initialCategory={providerEditor.category}
+      presets={presets} onClose={() => setProviderEditor(null)} onNotify={notify} />}
+    {modelList && <ModelListDialog {...modelList} onClose={() => setModelList(null)} />}
+    {replacement && <ReplaceKeyDialog target={replacement} onClose={() => setReplacement(null)} />}
+    {apiAccountEditor && <AddAPIAccount {...apiAccountEditor} onClose={() => setApiAccountEditor(null)} />}
     {localDelete && <Confirm
       title={localDelete.title}
-      description={localDelete.sources.map(s => s.sourcePath).join(' · ')}
-      confirmLabel={tr('确认', 'Confirm')}
+      description={localDelete.description}
+      confirmLabel={localDelete.removeLocal ? tr('从本机删除', 'Delete from this device') : tr('仅从列表移除', 'Remove from list only')}
       busy={busy.has('delete')}
       onClose={() => setLocalDelete(null)}
       onConfirm={() => void run('delete', async () => {
-        await mutate(localDelete.change, localDelete.removeFiles ? localDelete.sources.map(s => s.id) : undefined);
+        const ids = localDelete.sources.map(source => source.id);
+        await mutate(localDelete.change, localDelete.removeLocal ? { deleteLocalSources: ids } : { ignoreLocalSources: ids });
         setLocalDelete(null);
-      }, tr('已删除', 'Deleted'))}
+      }, localDelete.removeLocal ? tr('已从本机删除', 'Deleted from this device') : tr('已从列表移除', 'Removed from list'))}
     >
       <fieldset className="grid gap-3" disabled={busy.has('delete')}>
-        <legend className="sr-only">{tr('删除范围', 'Removal scope')}</legend>
-        {[false, true].map(removeFiles => <label key={String(removeFiles)} className="flex cursor-pointer items-center gap-2">
-          <input type="radio" name="removal-scope" checked={localDelete.removeFiles === removeFiles}
-            onChange={() => setLocalDelete({ ...localDelete, removeFiles })} />
-          {removeFiles ? tr('从列表和本地文件都删除', 'Remove from list and local files') : tr('从列表中删除', 'Remove from list')}
+        <legend className="mb-3">{tr('选择移除方式', 'Choose how to remove this configuration')}</legend>
+        <div className="muted max-h-28 overflow-auto break-all">
+          {localPaths.map(path => <div key={path}>{path}</div>)}
+          {localEnv.length > 0 && <div>{tr('环境变量', 'Environment variables')} · {localEnv.join('、')}</div>}
+        </div>
+        {[false, true].map(removeLocal => <label key={String(removeLocal)} className="flex cursor-pointer items-center gap-2">
+          <input type="radio" name="removal-scope" checked={localDelete.removeLocal === removeLocal}
+            disabled={removeLocal && unavailableEnv}
+            onChange={() => setLocalDelete({ ...localDelete, removeLocal })} />
+          {removeLocal ? tr('从本机删除', 'Delete from this device') : tr('仅从列表移除', 'Remove from list only')}
         </label>)}
+        {!localDelete.removeLocal && <p className="muted">
+          {tr('保留本机配置，后续扫描会跳过，除非手动重新接入。', 'Keep the local configuration. Scans will skip it until you manually re-enable it.')}
+        </p>}
+        {unavailableEnv && <p className="muted">
+          {tr('无法确认环境变量来自当前用户的持久配置，请在设置它们的位置手动清除。', 'These variables could not be verified in your user settings. Remove them at their source.')}
+        </p>}
+        {localDelete.removeLocal && localEnv.length > 0 && <p className="text-destructive">
+          {tr('将清除上方列出的用户环境变量，其他应用也会受影响。已运行的终端和应用可能需要重启。', 'Clears the user variables listed above for all apps. Restart running terminals and apps to pick up the change.')}
+        </p>}
+        {localDelete.removeLocal && localPaths.length > 0 && <p className="muted">
+          {tr('共享文件仅移除对应配置，文件为空时才删除。', 'Shared files keep unrelated entries. Empty files are deleted.')}
+        </p>}
       </fieldset>
     </Confirm>}
     {confirm && <Confirm {...confirm} confirmLabel={tr('确认', 'Confirm')} busy={busy.has('delete')} onClose={() => setConfirm(null)} onConfirm={() => void run('delete', confirm.action, tr('已删除', 'Deleted')).then(ok => { if (ok) setConfirm(null); })} />}
@@ -764,45 +814,37 @@ function DiscoveryDialog({
 function Usage({ value }: { value?: VendorUsageResult }) {
   const { tr } = useApp();
   if (!value) return null;
+  const today = new Date().toDateString();
+  const labels: Record<string, string> = {
+    five_hour: tr('5 小时', '5 hours'),
+    weekly_limit: tr('每周', 'Weekly'),
+    seven_day: tr('每周', 'Weekly'),
+    monthly_limit: tr('每月', 'Monthly'),
+  };
   const tiers = value.usage?.tiers;
   const summary = value.text || value.usage?.data?.map(row => `${row.planName || ''} ${row.remaining ?? row.total ?? '—'} ${row.unit || ''}`.trim()).filter(Boolean).join(' · ');
   if (!tiers?.length && !summary) return null;
   return (
     <div className="usage-content">
       {tiers?.map(tier => {
-        const used = Math.max(0, Math.min(100, Math.round(tier.utilization)));
-        const remaining = Math.max(0, 100 - used);
-        const tone = remaining <= 10 ? '#ef4444' : remaining <= 30 ? '#f59e0b' : '#22c55e';
+        const { used, state } = quotaDisplay(tier.utilization);
+        const name = labels[tier.name] || tier.name;
+        const reset = tier.resetsAt ? new Date(tier.resetsAt) : null;
+        const percent = Math.min(99.9, Math.round(used * 10) / 10);
         return (
-          <div className="usage-tier" key={tier.name}>
-            <span>{tier.name}</span>
-            <div
-              role="progressbar"
-              aria-label={tier.name}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={remaining}
-              title={`${used}% ${tr('已用', 'used')}`}
-              style={{
-                width: 84,
-                height: 7,
-                borderRadius: 999,
-                background: 'var(--border)',
-                overflow: 'hidden',
-              }}
-            >
-              <div
-                style={{
-                  width: `${remaining}%`,
-                  height: '100%',
-                  background: tone,
-                  borderRadius: 999,
-                }}
-              />
-            </div>
-            <span style={{ color: remaining === 0 ? '#ef4444' : undefined }}>
-              {remaining}% {tr('剩余', 'left')}
+          <div className="usage-tier" key={tier.name} data-state={state}>
+            <span>{name}</span>
+            <span className="quota-track" role="meter" title={tr(`${Number((100 - used).toFixed(2))}% 剩余`, `${Number((100 - used).toFixed(2))}% left`)} aria-label={name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={used}>
+              <span style={{ width: `${used}%` }} />
             </span>
+            <span className="quota-value">{state === 'exhausted' ? tr('100% 已用完', '100% exhausted') : tr(`${percent}% 已用`, `${percent}% used`)}</span>
+            {reset && Number.isFinite(reset.getTime()) && (
+              <time dateTime={tier.resetsAt} title={tr('重置时间', 'Resets at') + ' ' + reset.toLocaleString()}>
+                <RefreshCw size={11} aria-label={tr('重置时间', 'Resets at')} />
+                {reset.toDateString() !== today && `${reset.getMonth() + 1}/${reset.getDate()} `}
+                {reset.toTimeString().slice(0, 5)}
+              </time>
+            )}
           </div>
         );
       })}
@@ -811,47 +853,99 @@ function Usage({ value }: { value?: VendorUsageResult }) {
   );
 }
 
-function ProviderEditor({
-  vendor,
+function ManagedAccountForm({ vendor, subscription, onClose }: {
+  vendor: Vendor; subscription?: SubscriptionAccount; onClose: () => void;
+}) {
+  const { tr, mutate, run, busy } = useApp();
+  const local = vendor.kind === 'local';
+  const [proxy, setProxy] = useState(subscription?.outboundProxy || '');
+  const [address, setAddress] = useState(vendor.baseUrl);
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const ok = await run('save-provider', async () => {
+      if (local && !['http:', 'https:'].includes(new URL(address).protocol)) {
+        throw new Error(tr('请输入 HTTP 或 HTTPS 地址', 'Use an HTTP or HTTPS URL'));
+      }
+      await mutate(current => local ? {
+        ...current,
+        profiles: current.profiles.map(item => item.name === vendor.name ? { ...item, baseUrl: address.trim() } : item),
+      } : {
+        ...current,
+        subscriptionAccounts: current.subscriptionAccounts.map(account =>
+          account.providerId === providerId(vendor) && account.id === subscription?.id
+            ? { ...account, outboundProxy: proxy } : account),
+      });
+    }, tr('账号已保存', 'Account saved'));
+    if (ok) onClose();
+  };
+  return <form onSubmit={submit}>
+    {local ? <label className="field">Base URL
+      <Input required type="url" value={address} onChange={event => setAddress(event.target.value)} />
+    </label> : subscription && <>
+      <label className="field">{tr('订阅账号', 'Subscription account')}
+        <Input disabled value={subscription.accountName || subscription.email || subscription.label} />
+      </label>
+      <label className="field">{tr('出站代理', 'Outbound proxy')}
+        <ProxyPicker endpoint={vendor.baseUrl} value={proxy} onChange={setProxy} />
+      </label>
+    </>}
+    <div className="dialog-actions">
+      <Button onClick={onClose}>{tr('取消', 'Cancel')}</Button>
+      <Button type="submit" variant="primary" busy={busy.has('save-provider')}>
+        {tr('保存', 'Save')}
+      </Button>
+    </div>
+  </form>;
+}
+
+export function ProviderEditor({
+  vendor, account, subscription, group,
   initialCategory = 'official',
   presets,
   onClose,
   onNotify,
 }: {
   vendor?: Vendor;
+  account?: APIAccount;
+  subscription?: SubscriptionAccount;
+  group?: CustomGroup;
   initialCategory?: ProviderCategory;
   presets: Preset[];
   onClose: () => void;
   onNotify: (msg: string, isErr?: boolean) => void;
 }) {
   const { api, tr, mutate, refresh, run, busy } = useApp();
-  const [category, setCategory] = useState<ProviderCategory>(initialCategory);
-  const usesPreset = !vendor && category !== 'custom';
-  const custom = category === 'custom';
+  const editing = Boolean(vendor || group);
+  const special = vendor && vendor.kind !== 'api';
+  const existingPreset = vendor && !special ? presetForAccount(vendor, presets) : undefined;
+  const [category, setCategory] = useState<ProviderCategory>(
+    existingPreset ? existingPreset.category ?? 'official' : vendor ? 'custom' : initialCategory,
+  );
+  const usesPreset = !editing && category !== 'custom';
+  const custom = !special && category === 'custom';
   const [savingCustom, setSavingCustom] = useState(false);
   const [drafts, setDrafts] = useState({
-    official: { id: '', key: '', proxy: '', model: '' },
-    aggregator: { id: '', key: '', proxy: '', model: '' },
-    'coding-plan': { id: '', key: '', proxy: '', model: '' },
+    official: { id: '', key: '', proxy: '' },
+    aggregator: { id: '', key: '', proxy: '' },
+    'coding-plan': { id: '', key: '', proxy: '' },
   });
   const draft = usesPreset ? drafts[category] : undefined;
   const updateDraft = (patch: Partial<typeof drafts.official>) => {
     if (!usesPreset) return;
     setDrafts(current => ({ ...current, [category]: { ...current[category], ...patch } }));
   };
-  const [name, setName] = useState(vendor?.name || '');
-  const [baseUrl, setBaseUrl] = useState(vendor?.baseUrl || '');
-  const [apiKey, setApiKey] = useState(vendor?.apiKey || '');
-  const [apiStyle, setApiStyle] = useState(vendor?.apiStyle || 'chat');
-  const [outboundProxy, setOutboundProxy] = useState(vendor?.outboundProxy || '');
+  const [apiKey, setApiKey] = useState(account?.apiKey || '');
+  const [label, setLabel] = useState(account?.label || '');
+  const [baseUrl, setBaseUrl] = useState(account?.baseUrl || vendor?.baseUrl || '');
+  const [outboundProxy, setOutboundProxy] = useState(account?.outboundProxy || '');
   const [autoFetch, setAutoFetch] = useState(!vendor);
   const [showKey, setShowKey] = useState(false);
 
   const visiblePresets = useMemo(
-    () => presets.filter(item => item.category === category),
+    () => presets.filter(item => (item.category ?? 'official') === category),
     [presets, category],
   );
-  const selectedPreset = draft?.id;
+  const selectedPreset = existingPreset?.id ?? draft?.id;
   const selectedPresetDef = useMemo(
     () => visiblePresets.find(item => item.id === selectedPreset),
     [visiblePresets, selectedPreset],
@@ -860,7 +954,7 @@ function ProviderEditor({
   const applyPreset = (preset: Preset) => {
     if (!draft) return;
     if (preset.id !== draft.id) {
-      updateDraft({ id: preset.id, key: '', model: preset.defaultModel || '' });
+      updateDraft({ id: preset.id, key: '' });
     }
     setShowKey(false);
   };
@@ -872,58 +966,35 @@ function ProviderEditor({
     const key = (draft?.key ?? apiKey).trim();
     if (usesPreset && (!preset || !key)) return;
     const endpoint = (preset?.baseUrl ?? baseUrl).trim();
-    const style = preset?.apiStyle ?? apiStyle;
     const proxy = (draft?.proxy ?? outboundProxy).trim();
     const ok = await run('save-provider', async () => {
-      const url = new URL(endpoint);
-      if (!['http:', 'https:'].includes(url.protocol)) {
-        throw new Error(tr('请输入 HTTP 或 HTTPS 地址', 'Use an HTTP or HTTPS URL'));
+      const trimmedName = vendor?.name ?? preset?.name ?? '';
+      if (vendor && account) {
+        if (!['http:', 'https:'].includes(new URL(endpoint).protocol)) throw new Error(tr('请输入 HTTP 或 HTTPS 地址', 'Use an HTTP or HTTPS URL'));
+        await mutate(current => upsertAPIAccount(current, vendor.name, {
+          ...account, label, baseUrl: endpoint, apiKey: key, outboundProxy: proxy,
+        }, account.id));
+      } else if (preset) {
+        const starter = preset.defaultModel?.trim();
+        await mutate(current => upsertVendor(current, {
+          name: trimmedName, kind: 'api', localProvider: '', subscriptionProviderId: '',
+          modelAdapter: 'openai-compatible', apiStyle: preset.apiStyle,
+          baseUrl: endpoint, apiKey: key, outboundProxy: proxy,
+          accounts: [{ id: 'acc-1', label: tr('默认账号', 'Default account'), baseUrl: endpoint, apiKey: key }],
+          models: starter ? [{ id: starter, label: starter, model: starter, apiStyle: preset.apiStyle }] : [],
+        }));
       }
 
-      const trimmedName = (preset?.name ?? name).trim();
-      const trimmedStarter = (draft?.model ?? '').trim();
-      const initialModels = vendor?.models?.length
-        ? vendor.models
-        : trimmedStarter
-          ? [{ id: trimmedStarter, label: trimmedStarter, model: trimmedStarter, apiStyle: style }]
-          : [];
-
-      const nextAccounts = vendor?.accounts?.length
-        ? vendor.accounts.map((acc, i) => i === 0
-            ? { ...acc, baseUrl: endpoint, apiKey: key, outboundProxy: acc.outboundProxy === vendor?.outboundProxy ? undefined : acc.outboundProxy }
-            : acc)
-        : [{
-            id: 'acc-1',
-            label: tr('默认账号', 'Default account'),
-            baseUrl: endpoint,
-            apiKey: key,
-            outboundProxy: undefined,
-          }];
-
-      await mutate(current => upsertVendor(current, {
-        name: trimmedName,
-        kind: 'api',
-        localProvider: '',
-        subscriptionProviderId: '',
-        modelAdapter: 'openai-compatible',
-        apiStyle: style,
-        baseUrl: endpoint,
-        apiKey: key,
-        outboundProxy: proxy,
-        accounts: nextAccounts,
-        models: initialModels,
-      }, vendor?.name));
-
       if (shouldFetch && key) {
-        const res = await api.profilesListModels(trimmedName);
+        const res = await api.profilesListModels(trimmedName, vendor?.accounts?.length ? account?.id : undefined);
         if (res.ok) {
           await refresh();
           onNotify(tr(`已保存并同步 ${res.models?.length || 0} 个模型`, `Saved & synced ${res.models?.length || 0} models`));
           return;
         }
-        onNotify(tr(`供应商已保存，但自动拉取模型失败：${res.error || '请手动添加模型'}`, `Provider saved, but auto-fetch failed: ${res.error || 'add models manually'}`), true);
+        onNotify(tr(`供应商已保存，但自动拉取模型失败：${res.error || '请稍后刷新重试'}`, `Provider saved, but auto-fetch failed: ${res.error || 'refresh to retry'}`), true);
       } else {
-        onNotify(tr('供应商已保存', 'Provider saved'));
+        onNotify(tr('账号已保存', 'Account saved'));
       }
     });
     if (ok) onClose();
@@ -931,13 +1002,12 @@ function ProviderEditor({
 
   return <Dialog
     wide
-    title={vendor
-      ? tr('编辑 API 供应商', 'Edit API provider')
+    title={editing
+      ? vendor?.kind === 'local' ? tr('编辑本地连接', 'Edit local connection') : tr('编辑账号', 'Edit account')
       : tr('添加 API 供应商', 'Add API provider')}
-    onClose={() => { if (!savingCustom) onClose(); }}
+    onClose={() => { if (!savingCustom && !busy.has('save-provider')) onClose(); }}
   >
-      {!vendor && (
-        <div className="preset-section">
+      <div className="preset-section">
           <div className="preset-header">
             <div className="filter-tabs">
               {([
@@ -946,17 +1016,22 @@ function ProviderEditor({
                 ['aggregator', tr('聚合平台', 'Aggregator')],
                 ['custom', tr('自定义 API', 'Custom API')],
               ] as const).map(([key, label]) => (
-                <button key={key} type="button" className={category === key ? 'selected' : ''} disabled={savingCustom || busy.has('save-provider')} onClick={() => { setShowKey(false); setCategory(key); }}>
+                <button key={key} type="button" className={!special && category === key ? 'selected' : ''} disabled={editing || savingCustom || busy.has('save-provider')} onClick={() => { setShowKey(false); setCategory(key); }}>
                   {label}
                 </button>
               ))}
+              {special && <button type="button" disabled className="selected">{vendor.kind === 'local' ? tr('本地模型', 'Local') : tr('官方订阅', 'Subscription')}</button>}
             </div>
           </div>
-          {!custom && <>
+          {special && <div className="preset-grid">
+            <button type="button" disabled className="preset-chip selected"><ProviderIcon id={providerId(vendor)} small />{vendor.name}</button>
+          </div>}
+          {!custom && !special && <>
             <div className="preset-grid">
               {visiblePresets.map(preset => (
                 <button
                   type="button"
+                  disabled={editing}
                   key={preset.id}
                   className={`preset-chip ${selectedPreset === preset.id ? 'selected' : ''}`}
                   onClick={() => applyPreset(preset)}
@@ -970,17 +1045,21 @@ function ProviderEditor({
             {selectedPreset === 'xai' && <p className="preset-note muted">{tr('请使用 xAI API Key。', 'Use an xAI API key.')} <a href="https://console.x.ai/" target="_blank" rel="noreferrer">xAI Console ↗</a></p>}
             {selectedPresetDef?.note && <p className="preset-note muted">{selectedPresetDef.note}</p>}
           </>}
-        </div>
-      )}
-    {!vendor && <CustomAPIForm active={custom} saving={savingCustom} setSaving={setSavingCustom} onClose={onClose} />}
+      </div>
+    {special ? <ManagedAccountForm vendor={vendor} subscription={subscription} onClose={onClose} /> : <>
+    {(!editing || custom) && <CustomAPIForm
+      vendor={vendor} apiAccount={account} group={group} active={custom}
+      saving={savingCustom} setSaving={setSavingCustom} onClose={onClose}
+    />}
     {!custom && <form onSubmit={submit}>
-      {!usesPreset && <>
-        <ProviderFields required name={name} setName={setName} apiStyle={apiStyle} setApiStyle={setApiStyle} />
-        <label className="field">
-          Base URL
-          <Input required type="url" value={baseUrl} onChange={event => setBaseUrl(event.target.value)} placeholder="https://api.deepseek.com/v1" />
+      {account && <div className="form-grid mb-4">
+        <label className="field">{tr('账号名称 / 备注', 'Account label')}
+          <Input value={label} onChange={event => setLabel(event.target.value)} />
         </label>
-      </>}
+        <label className="field">Base URL
+          <Input required type="url" value={baseUrl} onChange={event => setBaseUrl(event.target.value)} />
+        </label>
+      </div>}
       <label className="field">
         API Key
         <div className="password-input">
@@ -990,15 +1069,8 @@ function ProviderEditor({
       </label>
       <label className="field">
         {tr('出站代理（可选）', 'Outbound proxy (optional)')}
-        <ProxyPicker endpoint={selectedPresetDef?.baseUrl || baseUrl} value={draft?.proxy ?? outboundProxy} onChange={proxy => draft ? updateDraft({proxy}) : setOutboundProxy(proxy)} />
+        <ProxyPicker endpoint={baseUrl || selectedPresetDef?.baseUrl || ''} value={draft?.proxy ?? outboundProxy} onChange={proxy => draft ? updateDraft({proxy}) : setOutboundProxy(proxy)} />
       </label>
-      {draft && (
-        <label className="field">
-          {tr('保底模型（可选）', 'Fallback model (optional)')}
-          <Input value={draft.model} onChange={event => updateDraft({ model: event.target.value })} placeholder="deepseek-chat" />
-          <small>{tr('开启自动拉取后会同步全部可用模型；若上游不支持 /models，将保留此保底模型。', 'Auto-fetch syncs the full model list; if upstream has no /models endpoint, this fallback model is kept.')}</small>
-        </label>
-      )}
       {!usesPreset && (
         <label className="checkbox-field">
           <input type="checkbox" checked={autoFetch} onChange={event => setAutoFetch(event.target.checked)} />
@@ -1008,109 +1080,184 @@ function ProviderEditor({
       <div className="dialog-actions">
         <Button onClick={onClose} disabled={busy.has('save-provider')}>{tr('取消', 'Cancel')}</Button>
         <Button type="submit" variant="primary" disabled={!!draft && (!selectedPresetDef || !draft.key.trim())} busy={busy.has('save-provider')}>
-          {shouldFetch ? tr('保存并同步模型', 'Save & sync models') : tr('保存供应商', 'Save provider')}
+          {shouldFetch ? tr('保存并同步模型', 'Save & sync models') : tr('保存账号', 'Save account')}
         </Button>
       </div>
     </form>}
+    </>}
   </Dialog>;
 }
 
-function ModelEditor({ vendor, model, customAccount, onClose }: { vendor: Vendor; model?: VendorModel; customAccount?: CustomAccount; onClose: () => void }) {
+function ModelListDialog({ vendor, accounts, group, custom, previewAccount, readOnOpen, onClose }: ModelListTarget & { onClose: () => void }) {
+  const { tr, run, mutate, busy } = useApp();
+  const [saving, setSaving] = useState(false);
+  const [search, setSearch] = useState('');
+  const [disabled, setDisabled] = useState(() => new Set(vendor.disabledModels?.map(id => id.toLowerCase())));
+  const models = useMemo(() => {
+    const all = collectVendorModels(vendor, accounts, true);
+    const ids = new Set(all.map(model => model.id.toLowerCase()));
+    const missing = (vendor.disabledModels || []).filter(id => !ids.has(id.toLowerCase()));
+    return [...all, ...missing.map(id => ({ id, label: id, apiStyle: '' }))];
+  }, [vendor, accounts]);
+  const title = tr('模型列表', 'Model list');
+  if (custom) return <Dialog wide title={title} description={group?.customAccount.baseUrl || vendor.name}
+    onClose={() => { if (!saving) onClose(); }}>
+    <CustomAPIForm modelsOnly vendor={group ? undefined : vendor} apiAccount={previewAccount ?? vendor.accounts?.[0]} group={group} readOnOpen={readOnOpen}
+      saving={saving} setSaving={setSaving} onClose={onClose} />
+  </Dialog>;
+
+  const query = search.trim().toLowerCase();
+  const visible = models.filter(model => `${model.id} ${model.label}`.toLowerCase().includes(query));
+  const pending = busy.has('save-model-list');
+  const save = async () => {
+    const disabledModels = models.filter(model => disabled.has(model.id.toLowerCase())).map(model => model.id);
+    const ok = await run('save-model-list', () => mutate(current => ({
+      ...current,
+      profiles: current.profiles.map(item => item.name === vendor.name ? { ...item, disabledModels } : item),
+    })), tr('模型列表已保存', 'Model list saved'));
+    if (ok) onClose();
+  };
+  return <Dialog title={title} description={vendor.name} onClose={() => { if (!pending) onClose(); }}>
+    <div className="flex items-center justify-between gap-3">
+      <label className="search"><Search size={14} />
+        <input value={search} onChange={event => setSearch(event.target.value)} placeholder={tr('搜索模型', 'Search models')} />
+      </label>
+      <span className="muted">{tr(`已启用 ${models.length - disabled.size} / ${models.length}`, `${models.length - disabled.size} / ${models.length} enabled`)}</span>
+    </div>
+    <div className="group-model-list">
+      {visible.map(model => {
+        const key = model.id.toLowerCase();
+        const enabled = !disabled.has(key);
+        return <div className="model-picker-row" key={key}>
+          <span className="min-w-0 flex-1 break-all">{model.id}</span>
+          {model.apiStyle && <span className="protocol-tag">{model.apiStyle}</span>}
+          <button type="button" role="switch" aria-label={model.id} aria-checked={enabled} disabled={pending}
+            className={`switch-toggle ${enabled ? 'on' : ''}`} onClick={() => setDisabled(current => {
+              const next = new Set(current);
+              if (enabled) next.add(key);
+              else next.delete(key);
+              return next;
+            })}><span className="switch-thumb" /></button>
+        </div>;
+      })}
+      {!visible.length && <p className="muted text-center py-4">{tr('暂无匹配模型', 'No matching models')}</p>}
+    </div>
+    <div className="dialog-actions">
+      <Button onClick={onClose} disabled={pending}>{tr('取消', 'Cancel')}</Button>
+      <Button variant="primary" busy={pending} onClick={() => void save()}>{tr('保存', 'Save')}</Button>
+    </div>
+  </Dialog>;
+}
+
+type KeyTarget = { vendor: Vendor; account: APIAccount } | { group: CustomGroup };
+type ProxyTarget = { account: SubscriptionAccount } | KeyTarget;
+
+function ReplaceButton({ label, disabled, onClick }: { label: string; disabled?: boolean; onClick: () => void }) {
+  return <IconButton label={label} disabled={disabled} onClick={onClick}>
+    <ArrowRightLeft size={14} />
+  </IconButton>;
+}
+
+function ReplaceKeyDialog({ target, onClose }: { target: KeyTarget; onClose: () => void }) {
   const { tr, mutate, run, busy } = useApp();
-  const [label, setLabel] = useState(model?.label || '');
-  const [upstream, setUpstream] = useState(model?.model || '');
-  const [id, setId] = useState(model?.id || '');
-  const [idEdited, setIdEdited] = useState(Boolean(model));
-  const [style, setStyle] = useState(model?.apiStyle || vendor.apiStyle || 'chat');
-  const [baseUrl, setBaseUrl] = useState(model?.baseUrl || customAccount?.baseUrl || vendor.baseUrl || '');
-  const [apiKey, setApiKey] = useState(model?.apiKey || customAccount?.apiKey || vendor.apiKey || '');
-  const [showKey, setShowKey] = useState(false);
+  const [key, setKey] = useState('');
+  const account = 'group' in target ? target.group.customAccount : target.account;
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    const ok = await run('save-model', async () => {
-      if (baseUrl.trim()) {
-        const url = new URL(baseUrl.trim());
-        if (!['http:', 'https:'].includes(url.protocol)) throw new Error(tr('请输入 HTTP 或 HTTPS 地址', 'Use an HTTP or HTTPS URL'));
+    const apiKey = key.trim();
+    if (!apiKey || apiKey === account.apiKey) return;
+    const ok = await run('replace-key', () => mutate(current => {
+      if ('group' in target) {
+        const { customAccount, models } = target.group;
+        return editCustomGroup(current, customAccount, models, { ...customAccount, apiKey });
       }
-      await mutate(current => saveModel(current, vendor.name, {
-        id: id.trim(),
-        label: label.trim(),
-        model: upstream.trim(),
-        apiStyle: style,
-        baseUrl: baseUrl.trim() === vendor.baseUrl ? '' : baseUrl.trim(),
-        apiKey: apiKey.trim() === vendor.apiKey ? '' : apiKey.trim(),
-      }, model?.id));
-    }, tr('模型已保存', 'Model saved'));
+      const vendor = current.profiles.find(item => item.name === target.vendor.name);
+      const latest = vendor && effectiveAPIAccounts(vendor).find(item => item.id === target.account.id);
+      if (!latest || latest.apiKey !== account.apiKey) throw new Error(tr('账号已变更，请刷新后重试', 'Account changed. Refresh and retry.'));
+      return upsertAPIAccount(current, target.vendor.name, { ...latest, apiKey }, latest.id);
+    }), tr('API Key 已替换', 'API key replaced'));
     if (ok) onClose();
   };
-  return <Dialog title={model ? tr('编辑模型', 'Edit model') : tr('添加模型', 'Add model')} description={tr('配置模型映射与协议格式，客户端通过统一网关调用。', 'Configure model mapping and API format for unified gateway routing.')} onClose={onClose}><form onSubmit={submit}>
-    <div className="form-grid"><label className="field">{tr('显示名称', 'Display name')}<Input required autoFocus value={label} onChange={event => setLabel(event.target.value)} placeholder="DeepSeek Chat" /></label><label className="field">{tr('上游模型', 'Upstream model')}<Input required value={upstream} onChange={event => { setUpstream(event.target.value); if (!idEdited) setId(modelSlug(event.target.value)); }} placeholder="deepseek-chat" /></label></div>
-    <label className="field">{tr('模型 ID', 'Model ID')}<Input required value={id} disabled={Boolean(model)} onChange={event => { setIdEdited(true); setId(event.target.value); }} /><small>{tr('统一调用时使用 供应商ID/模型ID 或裸模型名。', 'Invoke via provider/model or bare model ID.')}</small></label>
-    <label className="field">{tr('API 格式', 'API format')}
-      <Select value={style} onValueChange={setStyle}>
-        <SelectTrigger className="field-select" aria-label={tr('API 格式', 'API format')}>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent position="popper" align="start">
-          <SelectItem value="chat">OpenAI Chat Completions</SelectItem>
-          <SelectItem value="responses">OpenAI Responses</SelectItem>
-          <SelectItem value="message">Anthropic Messages</SelectItem>
-          <SelectItem value="gemini">Google Gemini</SelectItem>
-        </SelectContent>
-      </Select>
-    </label>
-    {!customAccount && <>
-    <label className="field">Base URL<span className="muted"> ({tr('留空则继承供应商', 'Optional, inherits provider')})</span><Input type="url" value={baseUrl} onChange={event => setBaseUrl(event.target.value)} placeholder={vendor.baseUrl || 'https://api.example.com/v1'} /></label>
-    <label className="field">API Key<span className="muted"> ({tr('留空则继承供应商', 'Optional, inherits provider')})</span><div className="password-input"><Input type={showKey ? 'text' : 'password'} autoComplete="off" value={apiKey} onChange={event => setApiKey(event.target.value)} placeholder="sk-…" /><IconButton label={showKey ? tr('隐藏密钥', 'Hide API key') : tr('显示密钥', 'Show API key')} onClick={() => setShowKey(!showKey)}>{showKey ? <EyeOff size={16} /> : <Eye size={16} />}</IconButton></div></label>
-    </>}
-    <div className="dialog-actions"><Button onClick={onClose} disabled={busy.has('save-model')}>{tr('取消', 'Cancel')}</Button><Button type="submit" variant="primary" busy={busy.has('save-model')}>{tr('保存模型', 'Save model')}</Button></div>
-  </form></Dialog>;
+  return <Dialog title={tr('替换 API Key', 'Replace API key')} onClose={onClose}
+    description={['vendor' in target ? target.vendor.name : account.baseUrl, maskAPIKey(account.apiKey)].join(' · ')}>
+    <form onSubmit={submit}>
+      <label className="field">{tr('新的 API Key', 'New API key')}
+        <Input required autoFocus type="password" autoComplete="new-password" value={key} onChange={event => setKey(event.target.value)} />
+      </label>
+      <div className="dialog-actions">
+        <Button onClick={onClose}>{tr('取消', 'Cancel')}</Button>
+        <Button type="submit" variant="primary" busy={busy.has('replace-key')} disabled={!key.trim() || key.trim() === account.apiKey}>{tr('确认替换', 'Replace')}</Button>
+      </div>
+    </form>
+  </Dialog>;
 }
 
-function AccountProxyEditor({ account, onClose }: { account: SubscriptionAccount; onClose: () => void }) {
+function AccountProxyMenu({ target }: { target: ProxyTarget }) {
   const { tr, mutate, run, busy } = useApp();
-  const [proxy, setProxy] = useState(account.outboundProxy || '');
-  const title = account.accountName || account.email || account.label;
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    const ok = await run(`proxy:${account.id}`, async () => {
-      await mutate(current => ({
-        ...current,
-        subscriptionAccounts: current.subscriptionAccounts.map(item =>
-          item.id === account.id ? { ...item, outboundProxy: proxy.trim() } : item,
-        ),
-      }));
+  const action = 'group' in target ? `proxy:custom:${target.group.models[0].id}`
+    : `proxy:${'vendor' in target ? target.vendor.name : target.account.providerId}:${target.account.id}`;
+  const account = 'group' in target ? target.group.customAccount : target.account;
+  const { items, selected, select, openAddProxy, dialog } = useProxyOptions(account.outboundProxy || '', proxy => {
+    void run(action, async () => {
+      await mutate(current => {
+        if ('group' in target) {
+          const { customAccount, models } = target.group;
+          return editCustomGroup(current, customAccount, models, { ...customAccount, outboundProxy: proxy });
+        }
+        if ('vendor' in target) {
+          return {
+            ...current,
+            profiles: current.profiles.map(vendor => {
+              if (vendor.name !== target.vendor.name) return vendor;
+              // Single-key profiles store their proxy directly on the provider.
+              if (!vendor.accounts?.length) return { ...vendor, outboundProxy: proxy };
+              return {
+                ...vendor,
+                accounts: vendor.accounts.map(item =>
+                  item.id === target.account.id ? { ...item, outboundProxy: proxy } : item,
+                ),
+              };
+            }),
+          };
+        }
+        return {
+          ...current,
+          subscriptionAccounts: current.subscriptionAccounts.map(item =>
+            item.id === target.account.id ? { ...item, outboundProxy: proxy } : item,
+          ),
+        };
+      });
     }, tr('账号出站代理已保存', 'Account outbound proxy saved'));
-    if (ok) onClose();
-  };
-  return (
-    <Dialog
-      title={tr('设置账号出站代理', 'Account outbound proxy')}
-      description={`${title} — ${tr('为该订阅账号单独指定代理，实现多账号网络隔离。可选择继承全局设置。', 'Bind an isolated outbound proxy for this subscription account. Choose to inherit global settings.')}`}
-      onClose={onClose}
-    >
-      <form onSubmit={submit}>
-        <label className="field">
-          {tr('出站代理', 'Outbound proxy')}
-          <ProxyPicker endpoint={account.providerId} value={proxy} onChange={setProxy} />
-
-        </label>
-        <div className="dialog-actions">
-
-          <Button onClick={onClose} disabled={busy.has(`proxy:${account.id}`)}>{tr('取消', 'Cancel')}</Button>
-          <Button type="submit" variant="primary" busy={busy.has(`proxy:${account.id}`)}>{tr('保存', 'Save')}</Button>
-        </div>
-      </form>
-    </Dialog>
-  );
+  });
+  return <>
+    {dialog}
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <IconButton label={tr('代理选择', 'Select proxy')} disabled={busy.has(action)}>
+          {busy.has(action) ? <LoaderCircle size={14} className="spin" /> : <Globe size={14} />}
+        </IconButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuRadioGroup value={selected} onValueChange={select}>
+          {items.map(({ key, label, disabled }) => (
+            <DropdownMenuRadioItem key={key} value={key} disabled={disabled}>{label}</DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={openAddProxy}>
+          <Plus size={14} />{tr('添加代理', 'Add proxy')}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  </>;
 }
 
-function APIAccountEditor({ vendor, account, onClose }: { vendor: Vendor; account?: APIAccount; onClose: () => void }) {
+function AddAPIAccount({ vendor, onClose }: { vendor: Vendor; onClose: () => void }) {
   const { tr, mutate, run, busy } = useApp();
-  const [label, setLabel] = useState(account?.label || '');
-  const [baseUrl, setBaseUrl] = useState(account?.baseUrl || vendor.baseUrl || '');
-  const [apiKey, setApiKey] = useState(account?.apiKey || '');
-  const [outboundProxy, setOutboundProxy] = useState(account?.outboundProxy || '');
+  const [label, setLabel] = useState('');
+  const [baseUrl, setBaseUrl] = useState(vendor.baseUrl || '');
+  const [apiKey, setApiKey] = useState('');
+  const [outboundProxy, setOutboundProxy] = useState('');
   const [showKey, setShowKey] = useState(false);
 
   const submit = async (event: FormEvent) => {
@@ -1124,19 +1271,19 @@ function APIAccountEditor({ vendor, account, onClose }: { vendor: Vendor; accoun
         }
       }
       await mutate(current => upsertAPIAccount(current, vendor.name, {
-        id: account?.id || `acc-${crypto.randomUUID().slice(0, 8)}`,
+        id: `acc-${crypto.randomUUID().slice(0, 8)}`,
         label: label.trim(),
         baseUrl: trimmedBase,
         apiKey: apiKey.trim(),
         outboundProxy: outboundProxy.trim(),
-      }, account?.id));
+      }));
     }, tr('账号已保存', 'Account saved'));
     if (ok) onClose();
   };
 
   return (
     <Dialog
-      title={account ? tr('编辑 API 账号', 'Edit API account') : tr('添加 API 账号', 'Add API account')}
+      title={tr('添加 API 账号', 'Add API account')}
       description={`${vendor.name} — ${tr('为同一供应商添加多个账号或端点，支持独立额度监控、代理隔离与优先级故障转移。', 'Add multiple keys or endpoints under this provider with independent quota, proxy isolation, and priority failover.')}`}
       onClose={onClose}
     >

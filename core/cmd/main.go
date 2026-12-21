@@ -218,7 +218,7 @@ func cmdSet() *cobra.Command {
 		},
 	}
 	c.Flags().StringVar(&name, "name", "", "Profile name (required)")
-	c.Flags().StringVar(&styleStr, "api-style", "", "API style: chat|responses|message|gemini (legacy aliases: openai-chat|openai-responses|claude|openai)")
+	c.Flags().StringVar(&styleStr, "api-style", "", "API style: chat|responses|message|gemini|decision|gemini-decision|systemone (legacy aliases: openai-chat|openai-responses|claude|openai)")
 	c.Flags().StringVar(&baseURL, "base-url", "", "Upstream base URL")
 	c.Flags().StringVar(&apiKey, "api-key", "", "API key (or prompt)")
 	c.Flags().StringVar(&model, "model", "", "Default model id (required; used for connectivity test)")
@@ -296,7 +296,7 @@ func cmdProxy() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "proxy",
 		Short: "Run and inspect the built-in unified local gateway",
-		Long:  "The proxy is the headless unified gateway. It serves OpenAI (/v1/chat/completions, /v1/responses), Anthropic (/v1/messages), and Gemini (/v1beta/models/...) on one local endpoint, and also supports /{providerId}/v1/... compatibility.",
+		Long:  "The proxy is the headless unified gateway. It serves OpenAI (/v1/chat/completions, /v1/responses), Anthropic (/v1/messages), Gemini (/v1beta/models/...), and Decisions (/v1/decisions, /v1beta/decisions, /v1/systemone) on one local endpoint, and also supports /{providerId}/v1/... compatibility.",
 	}
 	start := &cobra.Command{
 		Use:   "start",

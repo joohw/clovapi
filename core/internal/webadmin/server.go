@@ -121,7 +121,7 @@ func isApplicationRoute(path string) bool {
 		return true
 	}
 	switch strings.TrimSuffix(path, "/") {
-	case "/get-started", "/models", "/providers", "/routing", "/agents", "/gateway", "/proxy", "/proxy/new", "/quick-start", "/logs", "/call-logs", "/system-logs", "/settings":
+	case "/get-started", "/models", "/providers", "/routing", "/agents", "/gateway", "/proxy", "/quick-start", "/logs", "/call-logs", "/system-logs", "/settings":
 		return true
 	default:
 		return false
@@ -155,6 +155,7 @@ func (s *Server) dispatch(r *http.Request, body []byte) (any, error) {
 	var p struct {
 		Provider      string   `json:"provider"`
 		Model         string   `json:"model"`
+		Single        bool     `json:"single"`
 		Vendor        string   `json:"vendor"`
 		CredentialRef string   `json:"credentialRef"`
 		RefreshPath   bool     `json:"refreshPath"`
@@ -173,6 +174,14 @@ func (s *Server) dispatch(r *http.Request, body []byte) (any, error) {
 	case "/api/admin/info":
 		_, err := exec.LookPath("ollama")
 		return map[string]any{"ok": true, "version": buildinfo.Display(), "isDev": s.Dev, "ollamaInstalled": err == nil}, nil
+	case "/api/admin/outbound/test":
+		var input struct {
+			URL *string `json:"url"`
+		}
+		if err := json.Unmarshal(body, &input); err != nil || input.URL == nil {
+			return nil, fmt.Errorf("proxy selection required")
+		}
+		return desktop.TestOutbound(r.Context(), *input.URL)
 	case "/api/admin/outbound/update":
 		var change desktop.ProxyChange
 		if err := json.Unmarshal(body, &change); err != nil {
@@ -180,6 +189,11 @@ func (s *Server) dispatch(r *http.Request, body []byte) (any, error) {
 		}
 		if err := desktop.UpdateOutbound(change); err != nil {
 			return nil, err
+		}
+		if !change.Remove {
+			// A failed diagnostic must not turn a successful save into an error.
+			result, err := desktop.TestOutbound(r.Context(), strings.TrimSpace(change.URL))
+			return map[string]any{"ok": true, "tested": err == nil, "passed": result.Passed}, nil
 		}
 		return map[string]bool{"ok": true}, nil
 	case "/api/admin/profiles/load":
@@ -218,19 +232,23 @@ func (s *Server) dispatch(r *http.Request, body []byte) (any, error) {
 		return desktop.ListVendorModelsWithCredential(p.Vendor, p.CredentialRef), nil
 	case "/api/admin/profiles/preview-models":
 		var draft struct {
-			BaseURL  string `json:"baseUrl"`
-			APIKey   string `json:"apiKey"`
-			APIStyle string `json:"apiStyle"`
+			BaseURL       string `json:"baseUrl"`
+			APIKey        string `json:"apiKey"`
+			APIStyle      string `json:"apiStyle"`
+			OutboundProxy string `json:"outboundProxy"`
 		}
 		if err := json.Unmarshal(body, &draft); err != nil {
 			return nil, err
 		}
-		return desktop.PreviewCustomModels(r.Context(), draft.BaseURL, draft.APIKey, draft.APIStyle), nil
+		return desktop.PreviewCustomModels(r.Context(), draft.BaseURL, draft.APIKey, draft.APIStyle, draft.OutboundProxy), nil
 	case "/api/admin/profiles/usage":
 		return desktop.QueryVendorUsageWithCredential(p.Vendor, p.CredentialRef), nil
 	case "/api/admin/profiles/test":
 		if p.Provider == "" || p.Model == "" {
 			return nil, fmt.Errorf("provider and model required")
+		}
+		if p.Single {
+			return desktop.TestProviderModelOnce(p.Provider, p.Model, p.Port), nil
 		}
 		return desktop.TestProviderModel(p.Provider, p.Model, p.Port), nil
 	case "/api/admin/proxy/activity":

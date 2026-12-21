@@ -1,24 +1,20 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
+import { countries } from 'country-flag-icons';
+import { createPortal } from 'react-dom';
 import './Outbound.css';
-import { Check, Globe, Plus, Trash2 } from 'lucide-react';
-import { Button, IconButton, PageHeading } from '../components/common';
+import { Globe, PlugZap, Plus, Trash2 } from 'lucide-react';
+import { Button, Dialog, IconButton, PageHeading } from '../components/common';
+import { ProxyIcon } from '../components/ProxyIcon';
+import { ModelStatus } from '../components/ModelStatus';
+import type { ModelTestEntry } from '../types';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { checked, useApp } from '../context';
-import { endpointKey, proxyUsage, type Configuration } from '../domain';
+import { defaultProxyAddress, endpointKey, proxyUsage, type Configuration } from '../domain';
 
-export function outboundActive(value: string, status: import('../types').ProxyStatusResult) {
-  if (status.error) return undefined;
-  if (status.running === false || /^(direct|none|off)$/i.test(value)) return false;
-  if ((status.config?.outboundProxy || '') === value && status.outboundActive !== undefined) return status.outboundActive;
-  return value ? true : undefined;
-}
-
-export function OutboundStatus({ active }: { active?: boolean }) {
-  const { tr } = useApp();
-  return <span className="outbound-status" data-active={active} title={active === undefined ? tr('网关未返回出站路径，无法确认是否经过代理。', 'The gateway did not report the outbound route.') : tr('默认 HTTPS 路径，单独配置的账号可能不同。', 'Default HTTPS route. Account overrides may differ.')}>
-    {active === undefined ? tr('路径未知', 'Route unknown') : active ? tr('已激活', 'Active') : tr('未激活', 'Inactive')}
-  </span>;
+export function outboundEnabled(config: Configuration) {
+  const value = config.proxy?.outboundProxy || '';
+  return !config.proxy?.outboundDisabled && !/^(direct|none|off)$/i.test(value);
 }
 
 export function proxyLabel(config: Configuration, address: string) {
@@ -32,149 +28,282 @@ function safeAddress(address: string) {
   } catch { return '—'; }
 }
 
-export function ProxyPicker({ value, onChange, endpoint, disabled }: {
-  value: string; onChange: (value: string) => void; endpoint?: string; disabled?: boolean;
-}) {
-  const { config, tr, refresh } = useApp();
-  useEffect(() => {
-    const reload = () => { void refresh().catch(() => {}); };
-    window.addEventListener('focus', reload);
-    return () => window.removeEventListener('focus', reload);
-  }, [refresh]);
-  const entries = Object.entries(config.savedProxies ?? {});
-  const usage = proxyUsage(config);
-  const selected = !value ? 'inherit' : /^(direct|none|off)$/i.test(value) ? 'direct' : String(entries.findIndex(([url]) => url === value));
-  if (endpoint === undefined) {
-    const options = [['', tr('自动', 'Auto')], ['direct', tr('直连', 'Direct')]];
-    return <div className="outbound-modes" role="group" aria-label={tr('全局出站代理', 'Global outbound proxy')}>
-      <div className="outbound-segments" data-mode={selected === 'direct' || selected === 'inherit' ? selected : 'saved'}>
-        {options.map(([address, name]) => (
-          <button type="button" key={address} disabled={disabled}
-            aria-pressed={selected === (address || 'inherit')} onClick={() => onChange(address)}>
-            {name}
-          </button>
-        ))}
-      </div>
-      {entries.map(([address, name]) => {
-        const active = value === address;
-        return <button type="button" key={address} disabled={disabled} aria-pressed={active}
-          onClick={() => onChange(address)}>{active && <Check size={14} />}<span>{name}</span></button>;
-      })}
-    </div>;
+function useOutboundChange() {
+  const { tr, config, api, busy, run, notify, saveOutbound } = useApp();
+  const enabled = outboundEnabled(config);
+  const pending = busy.has('outbound');
+  function save(outboundDisabled: boolean, selection?: string) {
+    if (pending) return;
+    void run('outbound', async () => {
+      const activity = await api.proxyActivity(null, AbortSignal.timeout(1200));
+      const count = activity.ok ? activity.direct + activity.proxied : 0;
+      if (count && !window.confirm(tr(
+        `当前有 ${count} 个请求正在处理（直连 ${activity.direct}，代理 ${activity.proxied}）。切换可能影响正在进行的连接。现在切换吗？`,
+        `${count} requests in progress (${activity.direct} direct, ${activity.proxied} proxied). Switching may affect active connections. Switch now?`,
+      ))) return;
+      await saveOutbound(outboundDisabled, selection);
+      if (selection !== undefined) {
+        const name = selection ? proxyLabel(config, selection) : tr('系统代理', 'System proxy');
+        notify(tr(`默认代理已设为「${name}」`, `Default proxy set to ${name}`));
+        return;
+      }
+      const message = outboundDisabled
+        ? tr('出站代理已关闭，新请求将直连', 'Outbound proxy off. New requests go directly.')
+        : tr('出站代理已开启', 'Outbound proxy on');
+      notify(count ? tr(`${message}。切换时有 ${count} 个请求正在处理。`, `${message} · ${count} requests were in progress.`) : message);
+    });
   }
+  return { enabled, pending, save };
+}
+
+export function OutboundSwitch() {
+  const { tr } = useApp();
+  const { enabled, pending, save } = useOutboundChange();
+  return <button type="button" role="switch" aria-checked={enabled}
+    aria-label={tr('出站代理', 'Outbound proxy')}
+    className={`switch-toggle ${enabled ? 'on' : ''}`} disabled={pending}
+    onClick={() => save(enabled)}>
+    <span className="switch-thumb" />
+  </button>;
+}
+
+export function useProxyOptions(value: string, onChange: (address: string) => void, endpoint?: string) {
+  const { config, tr } = useApp();
+  const [adding, setAdding] = useState(false);
+  const usage = endpoint ? proxyUsage(config) : null;
+  const options = [
+    { address: '', label: tr('默认（跟随供应商或默认代理）', 'Default (provider or default proxy)') },
+    { address: 'direct', label: tr('直连', 'Direct') },
+    ...Object.entries(config.savedProxies ?? {}).map(([address, name]) => {
+      if (!usage || !endpoint) return { address, label: name };
+      const count = usage.get(address)?.get(endpointKey(endpoint))?.length ?? 0;
+      return { address, label: name + ' · ' + tr('同端点 ' + count + ' 个账号', count + ' on this endpoint') };
+    }),
+  ];
+  // Keep proxy credentials out of the rendered option values.
+  const current = /^(direct|none|off)$/i.test(value) ? 'direct' : value;
+  const index = options.findIndex(option => option.address === current);
+  const items = options.map(({ label }, i) => ({ label, key: String(i), disabled: false }));
+  if (index < 0) items.push({ key: '-1', label: tr('当前代理（未保存）', 'Current proxy (unsaved)'), disabled: true });
+  const selected = String(index);
+  const select = (key: string) => {
+    if (key !== selected) onChange(options[Number(key)].address);
+  };
+  return {
+    items, selected, select,
+    openAddProxy: () => setAdding(true),
+    dialog: adding && <AddProxyDialog onClose={() => setAdding(false)} />,
+  };
+}
+
+export function ProxyPicker({ value, onChange, endpoint }: {
+  value: string; onChange: (value: string) => void; endpoint: string;
+}) {
+  const { tr } = useApp();
+  const { items, selected, select, openAddProxy, dialog } = useProxyOptions(value, onChange, endpoint);
   return <div className="proxy-picker">
-    <Select disabled={disabled} value={selected} onValueChange={key => {
-      if (key === 'inherit' || key === 'direct') onChange(key === 'inherit' ? '' : 'direct');
-      else if (entries[Number(key)]) onChange(entries[Number(key)][0]);
-    }}>
+    <Select value={selected} onValueChange={select}>
       <SelectTrigger className="field-select" aria-label={tr('选择出站代理', 'Choose outbound proxy')}><SelectValue /></SelectTrigger>
       <SelectContent>
-        <SelectItem value="inherit">{endpoint === undefined ? tr('自动（系统 / 环境变量）', 'Auto (system / env)') : tr('继承默认设置', 'Inherit default')}</SelectItem>
-        <SelectItem value="direct">{tr('直连', 'Direct')}</SelectItem>
-        {entries.map(([addr, name], i) => {
-          const count = usage.get(addr)?.get(endpointKey(endpoint || ''))?.length ?? 0;
-          return <SelectItem key={addr} value={String(i)}>{name}{endpoint && ' · ' + tr('同端点 ' + count + ' 个账号', count + ' on this endpoint')}</SelectItem>;
-        })}
+        {items.map(({ key, label, disabled }) => <SelectItem key={key} value={key} disabled={disabled}>{label}</SelectItem>)}
       </SelectContent>
     </Select>
-    {endpoint !== undefined && <a href="/proxy/new" target="_blank" rel="noreferrer">{tr('添加代理', 'Add proxy')} ↗</a>}
+    <button type="button" onClick={openAddProxy}>{tr('添加代理', 'Add proxy')}</button>
+    {dialog}
   </div>;
 }
 
-export function Outbound({ adding, navigate }: { adding: boolean; navigate: (page: 'proxy' | 'proxy/new') => void }) {
-  const { tr, config, status, api, refresh, busy, run } = useApp();
+export function AddProxyDialog({ onClose, onSaved }: { onClose: () => void; onSaved?: () => void }) {
+  const { tr, api, busy, run, refresh, notify } = useApp();
   const [name, setName] = useState('');
+  const [region, setRegion] = useState('');
+  const regionNames = new Intl.DisplayNames([tr('zh', 'en')], { type: 'region' });
+  // Intl.DisplayNames accepts region codes, but the flag set includes subdivisions.
+  const subdivisions: Record<string, string> = {
+    'BQ-BO': tr('博奈尔', 'Bonaire'), 'BQ-SA': tr('萨巴', 'Saba'),
+    'BQ-SE': tr('圣尤斯特歇斯', 'Sint Eustatius'), 'ES-CT': tr('加泰罗尼亚', 'Catalonia'),
+    'GB-ENG': tr('英格兰', 'England'), 'GB-NIR': tr('北爱尔兰', 'Northern Ireland'),
+    'GB-SCT': tr('苏格兰', 'Scotland'), 'GB-WLS': tr('威尔士', 'Wales'),
+  };
   const [url, setUrl] = useState('');
-  const [query, setQuery] = useState('');
-  const entries = Object.entries(config.savedProxies ?? {});
-  const usage = proxyUsage(config);
-  const [switchingTo, setSwitchingTo] = useState<string | null>(null);
-  const global = config.proxy?.outboundProxy || '';
   const pending = busy.has('outbound');
+  const close = () => { if (!pending) onClose(); };
   async function add(event: FormEvent) {
     event.preventDefault();
+    event.stopPropagation();
     const ok = await run('outbound', async () => {
-      checked(await api.updateOutbound({ name: name.trim(), url: url.trim() }));
+      const result = checked(await api.updateOutbound({ name: region ? `[${region}] ${name.trim()}` : name.trim(), url: url.trim() }));
       await refresh();
-    }, tr('已添加代理', 'Proxy added'));
-    if (ok) { setName(''); setUrl(''); setQuery(''); navigate('proxy'); }
+      notify(result.passed ? tr('已保存代理并更新出口信息', 'Proxy saved and exit details updated')
+        : result.tested ? tr('代理已保存，出口检测失败，可稍后重试', 'Proxy saved. Exit check failed. Try again later.')
+        : tr('代理已保存，未检测出口', 'Proxy saved without an exit check.'));
+    });
+    if (ok) {
+      onSaved?.();
+      onClose();
+    }
   }
-  function modeName(value: string) {
-    if (!value) return tr('自动', 'Auto');
-    if (/^(direct|none|off)$/i.test(value)) return tr('直连', 'Direct');
-    return proxyLabel(config, value);
-  }
-  function changeGlobal(outboundProxy: string) {
-    if (pending || outboundProxy === global) return;
-    setSwitchingTo(outboundProxy);
-    void run('outbound', async () => {
-      try {
-        checked(await api.proxyConfigSave({ ...status.config, ...config.proxy, outboundProxy }));
-      } catch (error) {
-        const reason = error instanceof Error ? error.message : String(error);
-        throw new Error(tr(`切换失败，已恢复「${modeName(global)}」显示。${reason}`, `Switch failed. Showing ${modeName(global)} again. ${reason}`));
-      }
-      try {
-        await refresh();
-      } catch {
-        throw new Error(tr('代理设置已保存，刷新失败，请重新加载页面。', 'Proxy saved. Reload the page to refresh the status.'));
-      }
-    }, tr(`全局出站代理已切换为「${modeName(outboundProxy)}」`, `Global outbound proxy switched to ${modeName(outboundProxy)}`)).finally(() => setSwitchingTo(null));
-  }
-  if (adding) return <>
-    <PageHeading title={tr('添加代理', 'Add proxy')} description={tr('保存后可在全局、供应商或账号中选择。当前连接保持不变。', 'Save for later use across providers and accounts. Current connections stay unchanged.')} />
-    <form className="panel outbound-form" onSubmit={add}>
-      <label className="field">{tr('名称', 'Name')}<Input required autoFocus maxLength={80} value={name} onChange={e => setName(e.target.value)} placeholder={tr('例如 东京 01', 'Tokyo 01')} /></label>
-      <label className="field">{tr('代理地址', 'Proxy URL')}<Input required type="password" autoComplete="new-password" value={url} onChange={e => setUrl(e.target.value)} placeholder="socks5://127.0.0.1:7890" />
-        <small>{tr('支持 HTTP、HTTPS、SOCKS5 和 SOCKS5H。请包含端口，可使用 用户名:密码@主机:端口。', 'Use HTTP, HTTPS, SOCKS5 or SOCKS5H with a port. Credentials are optional.')}</small>
-        {url && <small>{safeAddress(url)}</small>}
-      </label>
-      <div className="dialog-actions"><Button disabled={pending} onClick={() => navigate('proxy')}>{tr('取消', 'Cancel')}</Button><Button variant="primary" type="submit" busy={pending} disabled={!name.trim() || !url.trim()}>{tr('保存代理', 'Save proxy')}</Button></div>
-    </form>
-  </>;
-  const filtered = entries.filter(([addr, label]) =>
-    [label, safeAddress(addr), ...Array.from(usage.get(addr)?.keys() ?? [])].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+  // Keep the proxy form outside the account editor form.
+  return createPortal(
+    <Dialog onClose={close} title={tr('添加代理', 'Add proxy')} description={tr('保存后将通过该代理访问 Cloudflare，检测出口 IP、地区和延迟。出站代理关闭时跳过检测。', 'Saving checks the exit IP, region and latency via Cloudflare unless outbound proxying is off.')}>
+      <form className="outbound-form" onSubmit={add}>
+        <label className="field">{tr('名称', 'Name')}<Input required autoFocus maxLength={region ? 77 - region.length : 80} value={name} onChange={e => setName(e.target.value)} placeholder={tr('例如 东京 01', 'Tokyo 01')} /></label>
+        <label className="field">{tr('名称地区标签（可选）', 'Region (optional)')}
+          <select value={region} onChange={event => setRegion(event.target.value)}>
+            <option value="">{tr('不添加标签', 'No label')}</option>
+            {countries.map(code => <option key={code} value={code}>{code} · {/^[A-Z]{2}$/.test(code) ? regionNames.of(code) : subdivisions[code] ?? code}</option>)}
+          </select>
+          {region && <small>{tr('保存名称', 'Saved name')} [{region}] {name.trim()}</small>}
+        </label>
+        <label className="field">{tr('代理地址', 'Proxy URL')}<Input required type="password" autoComplete="new-password" value={url} onChange={e => setUrl(e.target.value)} placeholder="socks5://127.0.0.1:7890" />
+          <small>{tr('支持 HTTP、HTTPS、SOCKS5 和 SOCKS5H。请包含端口，可使用 用户名:密码@主机:端口。', 'Use HTTP, HTTPS, SOCKS5 or SOCKS5H with a port. Credentials are optional.')}</small>
+          {url && <small>{safeAddress(url)}</small>}
+        </label>
+        <div className="dialog-actions"><Button disabled={pending} onClick={close}>{tr('取消', 'Cancel')}</Button><Button variant="primary" type="submit" busy={pending} disabled={!name.trim() || !url.trim()}>{tr('保存代理', 'Save proxy')}</Button></div>
+      </form>
+    </Dialog>, document.body
+  );
+}
+
+function OutboundSettings() {
+  const { config, tr } = useApp();
+  return <div className="outbound-global">
+    <div>
+      <h2>{tr('出站代理', 'Outbound proxy')}</h2>
+      <p aria-live="polite">{outboundEnabled(config)
+        ? tr('未单独设置的供应商和账号使用默认代理。', 'Providers and accounts without an override use the default proxy.')
+        : tr('所有请求直连。供应商和账号的代理配置已保留，开启后生效。', 'All requests go directly. Provider and account proxy settings are saved for when you turn this back on.')}</p>
+    </div>
+    <OutboundSwitch />
+  </div>;
+}
+
+function ProxyAccounts({ accounts }: { accounts: string[] }) {
+  const { tr } = useApp();
+  const [expanded, setExpanded] = useState(false);
+  if (!accounts.length) return null;
+  const visible = expanded ? accounts : accounts.slice(0, 3);
   return <>
-    <PageHeading title={tr('出站代理', 'Proxy')} description={tr('管理出站代理，按端点查看使用它的账号。', 'Manage outbound proxies and inspect account usage by endpoint.')}>
-      <Button variant="primary" onClick={() => navigate('proxy/new')}><Plus size={15}/>{tr('添加代理', 'Add proxy')}</Button>
+    <ul className="outbound-accounts" aria-label={tr('关联账号', 'Linked accounts')}>
+      {visible.map((account, index) => <li key={index}>{account}</li>)}
+    </ul>
+    {accounts.length > 3 && <button type="button" className="outbound-expand"
+      aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+      {expanded ? tr('收起', 'Show less') : tr(`展开其余 ${accounts.length - 3} 个账号`, `Show ${accounts.length - 3} more accounts`)}
+    </button>}
+  </>;
+}
+
+export function Outbound() {
+  const { tr, config, api, refresh, status, run, busy } = useApp();
+  const [adding, setAdding] = useState(false);
+  const [query, setQuery] = useState('');
+  const { enabled, pending, save } = useOutboundChange();
+  const selected = defaultProxyAddress(config);
+  const system = tr('系统代理', 'System proxy');
+  const systemAddress = status.systemProxy || (status.systemProxy === undefined
+    ? tr('状态未知', 'Unknown')
+    : tr('未检测到，使用环境变量或直连', 'Not detected. Using environment settings or direct.'));
+  const entries = Object.entries(config.savedProxies ?? {}).filter(([addr]) => addr !== selected);
+  if (selected) entries.unshift(['', system]);
+  const usage = proxyUsage(config, status.systemProxy);
+  const accountsFor = (address: string) => Array.from(usage.get(address)?.values() ?? []).flat();
+  const selectedAccounts = accountsFor(selected);
+  const selectedTotal = selectedAccounts.length;
+  const describe = (address: string) => address ? safeAddress(address) : systemAddress;
+  const regions = new Intl.DisplayNames([tr('zh', 'en')], { type: 'region' });
+  function currentCheck(address: string) {
+    const check = config.proxyChecks?.[address];
+    return address || check?.systemAddress === status.systemProxy ? check : undefined;
+  }
+  function exitDetails(address: string) {
+    const check = currentCheck(address);
+    if (!check?.ip || !check.country || !check.lastSuccess) return null;
+    const previous = check.lastSuccess !== check.testedAt;
+    const country = /^[A-Z]{2}$/.test(check.country) ? regions.of(check.country) : check.country;
+    return <div className="outbound-exit" title={new Date(check.lastSuccess).toLocaleString()}>
+      {previous && <span>{tr('上次成功', 'Last success')}</span>}
+      <span>{tr('出口 IP', 'Exit IP')} <bdi>{check.ip}</bdi></span>
+      <span>{country}</span>
+      <span>{check.latencyMs} ms</span>
+    </div>;
+  }
+  function testControl(address: string) {
+    const key = 'proxy-test:' + address;
+    const check = currentCheck(address);
+    const result: ModelTestEntry | undefined = busy.has(key)
+      ? { status: 'testing', summary: '', detail: '' }
+      : check && Date.now() - check.testedAt < 3 * 60 * 60 * 1000
+        ? { status: check.lastSuccess === check.testedAt ? 'pass' : 'fail', testedAt: check.testedAt, detail: check.detail, summary: '' }
+        : undefined;
+    const unavailable = !address && !status.systemProxy;
+    const label = !enabled ? tr('请先开启出站代理', 'Enable outbound proxy first')
+      : unavailable ? tr('未检测到系统代理', 'No system proxy detected')
+      : tr('测试连接', 'Test connection') + ' · ' + (address ? proxyLabel(config, address) : system);
+    return <div className="outbound-test">
+      <ModelStatus testState={result} />
+      <IconButton label={label} disabled={pending || !enabled || unavailable || result?.status === 'testing'}
+        onClick={() => void run(key, async () => {
+          checked(await api.testOutbound(address));
+          await refresh();
+        })}>
+        <PlugZap size={15} />
+      </IconButton>
+    </div>;
+  }
+  const choose = (address: string) => {
+    if (!pending && address !== selected) {
+      save(!enabled, address);
+      setQuery('');
+    }
+  };
+  const filtered = entries.filter(([addr, label]) =>
+    [label, describe(addr), ...accountsFor(addr), ...Array.from(usage.get(addr)?.keys() ?? [])].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+  return <>
+    <PageHeading title={tr('出站代理', 'Proxy')} description={tr('管理默认代理，查看每个代理关联的账号。', 'Manage the default proxy and view linked accounts.')}>
+      <Button variant="primary" disabled={pending} onClick={() => setAdding(true)}><Plus size={15}/>{tr('添加代理', 'Add proxy')}</Button>
     </PageHeading>
+    {adding && <AddProxyDialog onClose={() => setAdding(false)} onSaved={() => setQuery('')} />}
     <div className="panel page-panel"><div className="outbound-list">
-      <div className="outbound-global">
-        <div><h2>{tr('全局出站代理', 'Global outbound proxy')} <OutboundStatus active={outboundActive(global, status)} /></h2><p aria-live="polite">
-          {switchingTo !== null
-            ? tr(`正在切换至「${modeName(switchingTo)}」…`, `Switching to ${modeName(switchingTo)}…`)
-            : !global ? tr('自动模式跟随系统代理或环境变量。', 'Auto follows the system proxy or environment variables.')
-            : /^(direct|none|off)$/i.test(global) ? tr('直连模式不使用系统代理或环境变量。', 'Direct bypasses system and environment proxies.')
-            : tr(`当前使用「${modeName(global)}」。`, `Using ${modeName(global)}.`)}
-          {' '}{tr('单独设置的供应商和账号不受影响。', 'Provider and account overrides still apply.')}
-        </p></div>
-        <ProxyPicker value={switchingTo ?? global} disabled={pending} onChange={changeGlobal}/>
-      </div>
+      <OutboundSettings />
+      <section className="outbound-slot" aria-label={tr('默认代理', 'Default proxy')}>
+        <h2 className="outbound-slot-heading">{tr('默认代理', 'Default proxy')}</h2>
+        <div className="outbound-title">
+          <ProxyIcon address={selected} className="outbound-flag" />
+          <strong>{selected ? proxyLabel(config, selected) : system}</strong>
+          <span className="muted">{describe(selected)}</span>
+          <span className="outbound-total">{tr(selectedTotal + ' 个账号', selectedTotal + ' accounts')}</span>
+          {!enabled && <span className="muted">{tr('出站代理已关闭', 'Outbound proxy off')}</span>}
+          {testControl(selected)}
+        </div>
+        {exitDetails(selected)}
+        <ProxyAccounts key={selected} accounts={selectedAccounts} />
+      </section>
       <div className="outbound-toolbar"><strong>{tr('代理列表', 'Saved proxies')} <span>{entries.length}</span></strong>
-        {entries.length > 0 && <Input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={tr('搜索名称、地址或端点', 'Search name, address or endpoint')} />}
+        {entries.length > 0 && <Input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={tr('搜索名称、地址或账号', 'Search name, address or account')} />}
       </div>
       {!filtered.length && <div className="outbound-empty">
         <Globe size={24} strokeWidth={1.5}/>
-        <strong>{entries.length ? tr('没有匹配的代理', 'No matching proxies') : tr('暂无代理', 'No saved proxies')}</strong>
-        <p>{entries.length ? tr('试试其他名称、地址或端点。', 'Try another name, address or endpoint.') : tr('添加代理后，可在这里查看各端点使用的账号数量。', 'Add a proxy to see account counts by endpoint.')}</p>
+        <strong>{entries.length ? tr('没有匹配的代理', 'No matching proxies') : tr('暂无其他代理', 'No other proxies')}</strong>
+        <p>{entries.length ? tr('试试其他名称、地址或账号。', 'Try another name, address or account.') : tr('添加代理后，可在这里查看关联账号。', 'Add a proxy to see linked accounts.')}</p>
       </div>}
       {filtered.map(([address, label]) => {
-        const groups = Array.from(usage.get(address) ?? []);
-        const total = groups.reduce((sum, [, users]) => sum + users.length, 0);
-        const used = total > 0 || global === address || config.profiles.some(v => v.outboundProxy === address);
+        const accounts = accountsFor(address);
+        const total = accounts.length;
+        const used = total > 0 || config.profiles.some(v => v.outboundProxy === address);
         return <div className="outbound-row" key={address}>
-          <div className="outbound-title"><Globe size={16}/><strong>{label}</strong>{global === address && <span className="protocol-tag">{tr('全局', 'Global')}</span>}
-            <span className="muted">{safeAddress(address)}</span>
+          <div className="outbound-title"><ProxyIcon address={address} className="outbound-flag" /><strong>{label}</strong>
+            <span className="muted">{describe(address)}</span>
             <span className="outbound-total">{tr(total + ' 个账号', total + ' accounts')}</span>
-            <IconButton disabled={used || pending} label={used ? tr('请先解除关联', 'Unbind before deleting') : tr('删除代理', 'Delete proxy')} onClick={() => {
+            {testControl(address)}
+            <Button disabled={pending} onClick={() => choose(address)}>{tr('设为默认', 'Set as default')}</Button>
+            {address && <IconButton disabled={used || pending} label={used ? tr('请先解除关联', 'Unbind before deleting') : tr('删除代理', 'Delete proxy')} onClick={() => {
               if (!window.confirm(tr('删除代理 ', 'Delete proxy ') + label + '?')) return;
               void run('outbound', async () => { checked(await api.updateOutbound({url: address, remove:true})); await refresh(); });
-            }}><Trash2 size={15}/></IconButton>
+            }}><Trash2 size={15}/></IconButton>}
           </div>
-          {groups.map(([endpoint, accounts]) => <details key={endpoint}>
-            <summary>{endpoint} · {tr(accounts.length + ' 个账号', accounts.length + ' accounts')}</summary>
-            {accounts.map((account, i) => <p key={i}>{account}</p>)}
-          </details>)}
+          {exitDetails(address)}
+          <ProxyAccounts accounts={accounts} />
         </div>;
       })}
     </div></div>

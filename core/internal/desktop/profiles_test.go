@@ -1,11 +1,44 @@
 package desktop
 
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/clovapi/switcher/internal/config"
+	"github.com/clovapi/switcher/internal/profile"
 	"github.com/clovapi/switcher/internal/syslog"
 )
+
+func TestReplacementOnlyRetiresUnreferencedCredentials(t *testing.T) {
+	dir := t.TempDir()
+	old := profile.SubscriptionAccount{ID: "a", CredentialRef: filepath.Join(dir, "old.json")}
+	next := profile.SubscriptionAccount{ID: "a", CredentialRef: filepath.Join(dir, "new.json")}
+	before := []profile.SubscriptionAccount{old}
+	after := []profile.SubscriptionAccount{next}
+	if removed := removedSubscriptionAccounts(before, after); len(removed) != 1 || removed[0].CredentialRef != old.CredentialRef {
+		t.Fatalf("unexpected retired credentials: %+v", removed)
+	}
+	after = append(after, profile.SubscriptionAccount{ID: "b", CredentialRef: old.CredentialRef})
+	if len(removedSubscriptionAccounts(before, after)) != 0 {
+		t.Fatal("credential still in use by another account")
+	}
+}
+
+func TestCustomAccountProxySurvivesUIRoundTrip(t *testing.T) {
+	v := profile.Profile{Name: profile.CustomAPIProfileName, Kind: "api", ModelAdapter: "manual",
+		Models: []profile.Model{
+			{ID: "one", Model: "one", BaseURL: "https://one.example", APIKey: "a", OutboundProxy: "direct"},
+			{ID: "two", Model: "two", BaseURL: "https://two.example", APIKey: "b"},
+		}}
+	s := profile.Store{List: []profile.Profile{profile.NormalizeVendorProfile(vendorFromUI(vendorToUI(v)), 0)}}
+	s.Proxy.OutboundProxy = "http://localhost:9876"
+	for id, want := range map[string]string{"one": "direct", "two": s.Proxy.OutboundProxy} {
+		_, _, routes := s.FlatProfilesForUnifiedModel("custom/" + id)
+		if len(routes) != 1 || routes[0].OutboundProxy != want {
+			t.Fatalf("wrong proxy for %s", id)
+		}
+	}
+}
 
 func TestParseSaveInputIgnoresLegacyActive(t *testing.T) {
 	raw := []byte(`{

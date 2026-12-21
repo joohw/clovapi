@@ -35,6 +35,8 @@ func UpstreamAuthHeaders(a UpstreamAuth) http.Header {
 	isOpenCode := strings.Contains(strings.ToLower(strings.TrimSpace(a.UpstreamURL)), "opencode.ai")
 
 	switch a.Style {
+	case apistyle.GeminiDecision:
+		h.Set("x-goog-api-key", key)
 	case apistyle.Claude:
 		if key != "" && LooksLikeClaudeOAuthToken(key) {
 			h.Set("Authorization", "Bearer "+key)

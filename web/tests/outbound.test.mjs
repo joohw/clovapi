@@ -20,3 +20,22 @@ test('proxy counts reflect endpoints, overrides and inheritance without counting
   assert.equal(next.profiles[0].outboundProxy,'one');
   assert.equal(proxyUsage(next).get('one').get('https://example.org/v1').length,1);
 });
+
+test('system slot counts inherited accounts only while available and selected', () => {
+  const config = normalizeConfiguration({
+    profiles: [{kind:'api', name:'A', baseUrl:'https://example.org/v1', accounts:[
+      {id:'a',apiKey:'1'}, {id:'b',outboundProxy:'direct'}, {id:'c',outboundProxy:'other'},
+    ]}],
+    subscriptionAccounts:[{id:'s',providerId:'codex'}],
+  });
+  const system = '127.0.0.1:7897';
+  const groups = proxyUsage(config, system);
+  assert.equal(groups.get('').get('https://example.org/v1').length, 1);
+  assert.equal(groups.get('').get('codex').length, 1);
+  assert.equal(groups.get('other').size, 1);
+  assert.equal(groups.has('direct'), false);
+  assert.equal(proxyUsage(config, '').has(''), false);
+  config.proxy = {outboundProxy:'saved'};
+  assert.equal(proxyUsage(config, system).has(''), false);
+  assert.equal(proxyUsage(config, system).get('saved').size, 2);
+});

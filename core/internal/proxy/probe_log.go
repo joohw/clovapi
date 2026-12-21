@@ -28,7 +28,7 @@ func logProxyProbeIfNeeded(r *http.Request, pathOK bool, status int, detail stri
 	if !isProbeMethod(r.Method) {
 		return
 	}
-	syslog.LogProxyProbe(r.Method, inboundRequestPath(r), status, detail)
+	syslog.LogProxyProbe(r.Method, "[invalid route]", status, detail)
 }
 
 // isHostLevelLegacyV1Path matches bare /v1/... requests (no /{providerId} prefix).
@@ -45,9 +45,6 @@ func inboundRequestPath(r *http.Request) string {
 	path := r.URL.EscapedPath()
 	if path == "" {
 		path = r.URL.Path
-	}
-	if r.URL.RawQuery != "" {
-		return path + "?" + r.URL.RawQuery
 	}
 	return path
 }

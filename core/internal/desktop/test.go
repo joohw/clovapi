@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/clovapi/switcher/internal/apistyle"
 	"github.com/clovapi/switcher/internal/profile"
 	"github.com/clovapi/switcher/internal/provider"
 	"github.com/clovapi/switcher/internal/testclient"
@@ -107,9 +108,17 @@ func ensureProxyForTest(cfg profile.ProxyConfig) error {
 }
 
 // TestProviderModel probes connectivity via the local proxy ingress URLs.
-// Model tests intentionally hit both Responses and Messages ingress
-// routes so both core protocol paths are exercised.
+// Decision models use bounded questions instead of generative tool calls.
 func TestProviderModel(providerID, modelID string, portOverride int) TestResult {
+	return testProviderModel(providerID, modelID, portOverride, false)
+}
+
+// TestProviderModelOnce sends one model request through the local gateway.
+func TestProviderModelOnce(providerID, modelID string, portOverride int) TestResult {
+	return testProviderModel(providerID, modelID, portOverride, true)
+}
+
+func testProviderModel(providerID, modelID string, portOverride int, single bool) TestResult {
 	providerID = strings.TrimSpace(providerID)
 	modelID = strings.TrimSpace(modelID)
 	if providerID == "" || modelID == "" {
@@ -152,7 +161,17 @@ func TestProviderModel(providerID, modelID string, portOverride int) TestResult 
 	baseURL := provider.BuildUnifiedProxyBaseURL(proxyTestClientHost(proxyCfg.Host), proxyCfg.Port)
 	unifiedModel := providerID + "/" + pathModelID
 
-	if err := testclient.ProbeToolRoundTrip(baseURL, baseURL, defaultModelTestAPIKey, unifiedModel); err != nil {
+	probe := "responses + message"
+	if hit.Model.APIStyle.IsDecision() {
+		probe = hit.Model.APIStyle.String()
+		err = testclient.Probe(hit.Model.APIStyle, baseURL, defaultModelTestAPIKey, unifiedModel)
+	} else if single {
+		probe = "responses"
+		err = testclient.Probe(apistyle.OpenAIResponses, baseURL, defaultModelTestAPIKey, unifiedModel)
+	} else {
+		err = testclient.ProbeToolRoundTrip(baseURL, baseURL, defaultModelTestAPIKey, unifiedModel)
+	}
+	if err != nil {
 		return TestResult{
 			OK: true, Passed: false, Summary: "Test failed",
 			Text:  fmt.Sprintf("connectivity probe failed: %v", err),
@@ -161,6 +180,6 @@ func TestProviderModel(providerID, modelID string, portOverride int) TestResult 
 	}
 	return TestResult{
 		OK: true, Passed: true, Summary: "Test passed",
-		Text: fmt.Sprintf("Unified gateway probe passed for %s: responses + message.", unifiedModel),
+		Text: fmt.Sprintf("Unified gateway probe passed for %s: %s.", unifiedModel, probe),
 	}
 }

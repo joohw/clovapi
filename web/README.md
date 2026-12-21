@@ -17,6 +17,8 @@ npm run dev
 
 Open http://127.0.0.1:31873 in a browser. Vite hot reloads the UI and forwards `/api/admin` to Go on port 27484. The Go watcher rebuilds and restarts the management service and proxy when core source changes.
 
+On Windows, `npm run dev` starts the tray and gateway together. A successful Go rebuild replaces the tray process automatically. Failed builds leave the previous process running. If this project's Vite server is already running on port 31873, use `npm run dev -- --reuse-web` to start only the backend watcher. Exiting the tray ends its watcher.
+
 React Fast Refresh updates components while preserving compatible local state; CSS changes apply immediately. With `serve --dev`, port **27484** also forwards the UI and hot-reload WebSocket to Vite, so both development addresses show current source changes. An already-open embedded page needs one refresh to load the Vite client. Plain `serve` without `--dev` serves the embedded production build and does not hot reload. If Go is already running with `serve --dev`, `npm run dev:web` from the root starts just the frontend.
 
 ```sh

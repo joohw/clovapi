@@ -21,12 +21,13 @@ func boolPtr(v bool) *bool {
 }
 
 type UIModel struct {
-	ID       string `json:"id"`
-	Label    string `json:"label"`
-	Model    string `json:"model"`
-	APIStyle string `json:"apiStyle"`
-	BaseURL  string `json:"baseUrl,omitempty"`
-	APIKey   string `json:"apiKey,omitempty"`
+	ID            string `json:"id"`
+	Label         string `json:"label"`
+	Model         string `json:"model"`
+	APIStyle      string `json:"apiStyle"`
+	BaseURL       string `json:"baseUrl,omitempty"`
+	APIKey        string `json:"apiKey,omitempty"`
+	OutboundProxy string `json:"outboundProxy,omitempty"`
 }
 
 type UIAPIAccount struct {
@@ -52,6 +53,7 @@ type UIVendor struct {
 	Usage                  any            `json:"usage,omitempty"`
 	UsageSupported         bool           `json:"usageSupported,omitempty"`
 	Models                 []UIModel      `json:"models"`
+	DisabledModels         []string       `json:"disabledModels,omitempty"`
 }
 
 type UISubscriptionAccount struct {
@@ -125,6 +127,7 @@ type LoadResult struct {
 
 type SaveInput struct {
 	DeleteLocalSources   []string                `json:"deleteLocalSources,omitempty"`
+	IgnoreLocalSources   []string                `json:"ignoreLocalSources,omitempty"`
 	Profiles             []UIVendor              `json:"profiles"`
 	Proxy                *UIProxyConfig          `json:"proxy"`
 	SubscriptionAccounts []UISubscriptionAccount `json:"subscriptionAccounts,omitempty"`
@@ -150,12 +153,13 @@ func vendorToUI(p profile.Profile) UIVendor {
 	models := make([]UIModel, 0, len(p.Models))
 	for _, m := range p.Models {
 		models = append(models, UIModel{
-			ID:       m.ID,
-			Label:    m.Label,
-			Model:    m.Model,
-			APIStyle: string(m.APIStyle),
-			BaseURL:  m.BaseURL,
-			APIKey:   m.APIKey,
+			ID:            m.ID,
+			Label:         m.Label,
+			Model:         m.Model,
+			APIStyle:      string(m.APIStyle),
+			BaseURL:       m.BaseURL,
+			APIKey:        m.APIKey,
+			OutboundProxy: m.OutboundProxy,
 		})
 	}
 	adapter := strings.TrimSpace(p.ModelAdapter)
@@ -199,6 +203,7 @@ func vendorToUI(p profile.Profile) UIVendor {
 		LocalProvider:          p.LocalProvider,
 		SubscriptionProviderID: p.SubscriptionProviderID,
 		ModelAdapter:           adapter,
+		DisabledModels:         p.DisabledModels,
 		APIStyle:               string(p.APIStyle),
 		BaseURL:                p.BaseURL,
 		APIKey:                 p.APIKey,
@@ -214,12 +219,13 @@ func vendorFromUI(v UIVendor) profile.Profile {
 	models := make([]profile.Model, 0, len(v.Models))
 	for _, m := range v.Models {
 		models = append(models, profile.Model{
-			ID:       m.ID,
-			Label:    m.Label,
-			Model:    m.Model,
-			APIStyle: profile.NormalizeAPIStyle(m.APIStyle),
-			BaseURL:  m.BaseURL,
-			APIKey:   m.APIKey,
+			OutboundProxy: m.OutboundProxy,
+			ID:            m.ID,
+			Label:         m.Label,
+			Model:         m.Model,
+			APIStyle:      profile.NormalizeAPIStyle(m.APIStyle),
+			BaseURL:       m.BaseURL,
+			APIKey:        m.APIKey,
 		})
 	}
 	var accounts []profile.APIAccount
@@ -245,6 +251,7 @@ func vendorFromUI(v UIVendor) profile.Profile {
 		LocalProvider:          v.LocalProvider,
 		SubscriptionProviderID: v.SubscriptionProviderID,
 		ModelAdapter:           v.ModelAdapter,
+		DisabledModels:         v.DisabledModels,
 		APIStyle:               vendorStyle,
 		BaseURL:                v.BaseURL,
 		APIKey:                 v.APIKey,
@@ -312,20 +319,25 @@ func subscriptionAccountFromUI(input UISubscriptionAccount) profile.Subscription
 }
 
 func removedSubscriptionAccounts(before []profile.SubscriptionAccount, after []profile.SubscriptionAccount) []profile.SubscriptionAccount {
-	remaining := map[string]struct{}{}
-	for _, raw := range after {
-		account := subscriptionAccountFromUI(subscriptionAccountToUI(raw))
-		if account.ID != "" {
-			remaining[strings.ToLower(account.ID)] = struct{}{}
+	// A replacement keeps its account ID but changes the credential file.
+	pathKey := func(account profile.SubscriptionAccount) string {
+		path, err := resolveAuthCredentialRef(account.CredentialRef)
+		if err != nil || path == "" {
+			return ""
 		}
+		return strings.ToLower(filepath.Clean(path))
+	}
+	remaining := map[string]struct{}{}
+	for _, account := range after {
+		remaining[pathKey(account)] = struct{}{}
 	}
 	var removed []profile.SubscriptionAccount
-	for _, raw := range before {
-		account := subscriptionAccountFromUI(subscriptionAccountToUI(raw))
-		if account.ID == "" {
+	for _, account := range before {
+		key := pathKey(account)
+		if key == "" || account.ID == "" {
 			continue
 		}
-		if _, ok := remaining[strings.ToLower(account.ID)]; !ok {
+		if _, ok := remaining[key]; !ok {
 			removed = append(removed, account)
 		}
 	}
@@ -476,11 +488,27 @@ func LoadProfiles() LoadResult {
 
 // SaveProfiles merges UI payload into the on-disk store.
 func SaveProfiles(input SaveInput) SaveResult {
+	return saveProfilesWithOptions(input, discovery.Options{DisableLocalHTTP: true})
+}
+
+func saveProfilesWithOptions(input SaveInput, opts discovery.Options) SaveResult {
+	if len(input.DeleteLocalSources) > 0 && len(input.IgnoreLocalSources) > 0 {
+		return SaveResult{OK: false, Error: "choose one local removal scope"}
+	}
+	sourceIDs := input.IgnoreLocalSources
+	if len(input.DeleteLocalSources) > 0 {
+		sourceIDs = input.DeleteLocalSources
+	}
 	incoming := make([]profile.Profile, 0, len(input.Profiles))
 	incomingNames := map[string]struct{}{}
 	for _, v := range input.Profiles {
 		if _, _, perr := netproxy.ParseChoice(v.OutboundProxy); perr != nil {
 			return SaveResult{OK: false, Error: perr.Error()}
+		}
+		for _, model := range v.Models {
+			if _, _, err := netproxy.ParseChoice(model.OutboundProxy); err != nil {
+				return SaveResult{OK: false, Error: err.Error()}
+			}
 		}
 		p := vendorFromUI(v)
 		if !profile.IsAllowedStoreProfile(p) {
@@ -490,6 +518,7 @@ func SaveProfiles(input SaveInput) SaveResult {
 		incomingNames[strings.ToLower(p.Name)] = struct{}{}
 	}
 
+	var removed []profile.SubscriptionAccount
 	current, err := profile.WithLockedDesktopStore(func(current *profile.Store) (bool, error) {
 		before, err := json.Marshal(current)
 		if err != nil {
@@ -499,9 +528,9 @@ func SaveProfiles(input SaveInput) SaveResult {
 			return false, err
 		}
 		var localSources []discovery.Source
-		if len(input.DeleteLocalSources) > 0 {
-			scanned := discovery.Scan(current, discovery.Options{DisableLocalHTTP: true})
-			for _, id := range input.DeleteLocalSources {
+		if len(sourceIDs) > 0 {
+			scanned := discovery.Scan(current, opts)
+			for _, id := range sourceIDs {
 				found := false
 				for _, s := range scanned {
 					if s.ID == id && s.ManagedAccount != "" {
@@ -556,9 +585,7 @@ func SaveProfiles(input SaveInput) SaveResult {
 				}
 				current.Subscriptions = append(current.Subscriptions, account)
 			}
-			for _, account := range removedSubscriptionAccounts(beforeAccounts, current.Subscriptions) {
-				removeSubscriptionCredential(account)
-			}
+			removed = removedSubscriptionAccounts(beforeAccounts, current.Subscriptions)
 		}
 		if input.RouteBackends != nil {
 			current.RouteBackends = current.RouteBackends[:0]
@@ -591,8 +618,8 @@ func SaveProfiles(input SaveInput) SaveResult {
 			}
 		}
 		profile.NormalizeDesktopStore(current)
-		if !autoSyncDisabled() {
-			discovery.ReconcileAfterUserSave(current, discovery.Options{DisableLocalHTTP: true})
+		if !autoSyncDisabled() || len(localSources) > 0 {
+			discovery.ReconcileAfterUserSave(current, opts)
 		}
 		after, err := json.Marshal(current)
 		if err != nil {
@@ -603,15 +630,20 @@ func SaveProfiles(input SaveInput) SaveResult {
 				return false, fmt.Errorf("local configuration is still in use")
 			}
 		}
-		for _, s := range localSources {
-			if err := s.RemoveLocalEntry(); err != nil {
-				return false, err
+		if len(input.DeleteLocalSources) > 0 {
+			for _, s := range localSources {
+				if err := s.RemoveLocalEntry(); err != nil {
+					return false, err
+				}
 			}
 		}
 		return string(before) != string(after), nil
 	})
 	if err != nil {
 		return SaveResult{OK: false, Error: err.Error()}
+	}
+	for _, account := range removed {
+		removeSubscriptionCredential(account)
 	}
 	out := storeToUI(current)
 	return SaveResult{

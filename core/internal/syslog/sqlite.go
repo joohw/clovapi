@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS system_logs (
 	stream TEXT NOT NULL DEFAULT 'system',
 	message TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS idx_system_logs_stream_id ON system_logs(stream,id DESC);
 CREATE INDEX IF NOT EXISTS idx_system_logs_at ON system_logs(at DESC, id DESC);
 `
 
@@ -30,7 +31,9 @@ func DBPath() (string, error) {
 	return cfgpkg.SystemLogsDBPath()
 }
 
-func openDB(dbPath string) (*sql.DB, error) {
+func openDB(dbPath string) (*sql.DB, error) { return openDBWithTimeout(dbPath, 5000) }
+
+func openDBWithTimeout(dbPath string, busyMS int) (*sql.DB, error) {
 	p := strings.TrimSpace(dbPath)
 	if p == "" {
 		return nil, errors.New("system log db path is empty")
@@ -38,7 +41,7 @@ func openDB(dbPath string) (*sql.DB, error) {
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		return nil, err
 	}
-	dsn := "file:" + p + "?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)"
+	dsn := "file:" + p + "?_pragma=busy_timeout(" + strconv.Itoa(busyMS) + ")&_pragma=journal_mode(WAL)"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
@@ -59,12 +62,19 @@ func insertEntry(db *sql.DB, entry Entry) error {
 	if db == nil {
 		return errors.New("system log db is nil")
 	}
-	_, err := db.Exec(
+	result, err := db.Exec(
 		`INSERT INTO system_logs (at, stream, message) VALUES (?, ?, ?)`,
 		entry.At,
 		strings.TrimSpace(entry.Stream),
 		entry.Message,
 	)
+	if err == nil {
+		// Prune only forwarding summaries, leaving configuration and diagnostics intact.
+		if id, e := result.LastInsertId(); e == nil && id%100 == 0 {
+			_, err = db.Exec(`DELETE FROM system_logs WHERE stream='forward' AND id <=
+    (SELECT id FROM system_logs WHERE stream='forward' ORDER BY id DESC LIMIT 1 OFFSET 10000)`)
+		}
+	}
 	return err
 }
 
@@ -78,11 +88,22 @@ func scanEntry(rows *sql.Rows) (Entry, error) {
 	return entry, nil
 }
 
-func listEntries(db *sql.DB, limit int) ([]Entry, error) {
+func listEntries(db *sql.DB, limit int) ([]Entry, error) { return listFiltered(db, limit, "") }
+
+func listFiltered(db *sql.DB, limit int, category string) ([]Entry, error) {
 	if db == nil {
 		return nil, errors.New("system log db is nil")
 	}
-	query := `SELECT id, at, stream, message FROM system_logs ORDER BY at DESC, id DESC`
+	query := `SELECT id, at, stream, message FROM system_logs`
+	switch category {
+	case "forward":
+		query += " WHERE stream='forward'"
+	case "config":
+		query += " WHERE stream='config'"
+	case "system":
+		query += " WHERE stream NOT IN ('forward','config')"
+	}
+	query += " ORDER BY at DESC, id DESC"
 	args := []any{}
 	if limit > 0 {
 		query += ` LIMIT ?`

@@ -31,7 +31,15 @@ func agentIngress(next http.Handler) http.Handler {
 func (a *routeActivity) observe(req *http.Request) (*http.Request, func(), func()) {
 	agent, _ := req.Context().Value(agentIngressKey{}).(bool)
 	var response, finish func()
-	req = netproxy.ObserveRoute(req, func(proxied bool) {
+	log := requestLog(req.Context())
+	req = netproxy.ObserveRoute(req, func(endpoint string) {
+		proxied := endpoint != ""
+		if log != nil {
+			log.path = "direct"
+			if proxied {
+				log.path = "proxy=" + endpoint
+			}
+		}
 		if finish != nil {
 			finish()
 		}

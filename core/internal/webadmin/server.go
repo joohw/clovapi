@@ -232,14 +232,15 @@ func (s *Server) dispatch(r *http.Request, body []byte) (any, error) {
 		return desktop.ListVendorModelsWithCredential(p.Vendor, p.CredentialRef), nil
 	case "/api/admin/profiles/preview-models":
 		var draft struct {
-			BaseURL  string `json:"baseUrl"`
-			APIKey   string `json:"apiKey"`
-			APIStyle string `json:"apiStyle"`
+			BaseURL       string `json:"baseUrl"`
+			APIKey        string `json:"apiKey"`
+			APIStyle      string `json:"apiStyle"`
+			OutboundProxy string `json:"outboundProxy"`
 		}
 		if err := json.Unmarshal(body, &draft); err != nil {
 			return nil, err
 		}
-		return desktop.PreviewCustomModels(r.Context(), draft.BaseURL, draft.APIKey, draft.APIStyle), nil
+		return desktop.PreviewCustomModels(r.Context(), draft.BaseURL, draft.APIKey, draft.APIStyle, draft.OutboundProxy), nil
 	case "/api/admin/profiles/usage":
 		return desktop.QueryVendorUsageWithCredential(p.Vendor, p.CredentialRef), nil
 	case "/api/admin/profiles/test":

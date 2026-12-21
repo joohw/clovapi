@@ -18,11 +18,12 @@ export type ManagementAPI = {
   proxyStart(port?: number, host?: string): Promise<ProxyStatusResult>;
   proxyConfigSave(payload: ProxyConfig): Promise<{ ok?: boolean; proxy?: ProxyConfig; error?: string }>;
   proxyStop(options?: { suppressAutostart?: boolean }): Promise<{ ok?: boolean; error?: string }>;
-  proxyLogsList(payload?: { limit?: number }): Promise<ProxyLogsResult>;
+  proxyLogsList(payload?: { limit?: number; category?: string }): Promise<ProxyLogsResult>;
   proxyLogsClear(): Promise<ProxyLogsResult>;
   profilesLoad(): Promise<ProfilesLoadResult>;
   profilesSave(payload: {
     deleteLocalSources?: string[];
+    ignoreLocalSources?: string[];
     profiles: Vendor[];
     proxy?: ProxyConfig;
     subscriptionAccounts?: SubscriptionAccount[];
@@ -31,7 +32,7 @@ export type ManagementAPI = {
   }): Promise<ProfilesSaveResult>;
   profilesTest(payload: string | ProfileTestPayload): Promise<ProfileTestResult>;
   profilesListModels(vendorName: string, credentialRef?: string): Promise<ListVendorModelsResult>;
-  previewModels(draft: { baseUrl: string; apiKey: string; apiStyle: string }, signal: AbortSignal): Promise<ListVendorModelsResult>;
+  previewModels(draft: { baseUrl: string; apiKey: string; apiStyle: string; outboundProxy?: string }, signal: AbortSignal): Promise<ListVendorModelsResult>;
   profilesModels(): Promise<ModelListResult>;
   profilesUsage(vendorName: string, credentialRef?: string): Promise<VendorUsageResult>;
   profilesCatalog(): Promise<ModelAdaptersResult>;
@@ -141,6 +142,7 @@ export type ModelTestStatus = "testing" | "pass" | "fail";
 
 export type ModelTestEntry = {
   status: ModelTestStatus;
+  latencyMs?: number;
   summary: string;
   detail: string;
   /** Unix timestamp (ms) when the test finished; used for 3h validity */
@@ -201,6 +203,8 @@ export type DiscoveredSource = {
   name: string;
   managedVendor?: string;
   managedAccount?: string;
+  envNames?: string[];
+  userEnv?: boolean;
   sourceTool: string;
   sourcePath?: string;
   accountName?: string;
@@ -309,6 +313,7 @@ export type AgentActionResult = {
 };
 
 export type VendorModel = {
+  outboundProxy?: string;
   id: string;
   label: string;
   model: string;
@@ -397,6 +402,7 @@ export type Vendor = {
   usageSupported?: boolean;
   outboundProxy?: string;
   models: VendorModel[];
+  disabledModels?: string[];
 };
 
 export type PresetCategory = "official" | "coding-plan" | "aggregator";

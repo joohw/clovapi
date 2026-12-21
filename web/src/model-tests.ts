@@ -22,8 +22,15 @@ export function useConnectionTests(storageKey: string) {
     setTests(current => ({ ...current, [key]: { status: 'testing', summary: '', detail: '' } }));
     let entry: ModelTestEntry;
     try {
+      const started = performance.now();
       const result = checked(await request());
-      entry = { status: result.passed ? 'pass' : 'fail', summary: result.summary || result.error || tr('测试完成', 'Test complete'), detail: result.error || result.text || '', testedAt: Date.now() };
+      entry = {
+        status: result.passed ? 'pass' : 'fail',
+        latencyMs: Math.round(performance.now() - started),
+        summary: result.summary || result.error || tr('测试完成', 'Test complete'),
+        detail: result.error || result.text || '',
+        testedAt: Date.now(),
+      };
     } catch (error) {
       entry = { status: 'fail', summary: error instanceof Error ? error.message : String(error), detail: '', testedAt: Date.now() };
     }

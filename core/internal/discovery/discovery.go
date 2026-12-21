@@ -31,6 +31,8 @@ type Source struct {
 	Name          string          `json:"name"`
 	SourceTool    string          `json:"sourceTool"`
 	SourcePath    string          `json:"sourcePath,omitempty"`
+	EnvNames      []string        `json:"envNames,omitempty"`
+	UserEnv       bool            `json:"userEnv,omitempty"`
 	AccountName   string          `json:"accountName,omitempty"`
 	Email         string          `json:"email,omitempty"`
 	Plan          string          `json:"plan,omitempty"`
@@ -44,6 +46,7 @@ type Source struct {
 
 	// internal unserialized secret for server-side import only
 	apiKey         string
+	envValues      map[string]string
 	entryKey       string
 	ManagedVendor  string `json:"managedVendor,omitempty"`
 	ManagedAccount string `json:"managedAccount,omitempty"`
@@ -113,7 +116,7 @@ func Scan(store *profile.Store, opts Options) []Source {
 		}
 		seenIDs[src.ID] = true
 		src.AlreadyAdded = isAlreadyInStore(store, src)
-		if store != nil && src.SourcePath != "" && slices.Contains(store.AutoImportedIDs, src.ID) {
+		if store != nil && (src.SourcePath != "" || len(src.EnvNames) > 0) && slices.Contains(store.AutoImportedIDs, src.ID) {
 			if src.Kind == "subscription" {
 				for _, a := range store.Subscriptions {
 					if a.ProviderID == src.ProviderID && sameLocalPath(a.CredentialRef, src.SourcePath) {
@@ -1119,9 +1122,13 @@ func scanEnvProviders(opts Options) []Source {
 			continue
 		}
 		baseURL := spec.BaseURL
+		names := []string{spec.KeyEnv}
+		values := map[string]string{spec.KeyEnv: apiKey}
 		if spec.BaseURLEnv != "" {
 			if override := strings.TrimSpace(opts.EnvLookup(spec.BaseURLEnv)); override != "" {
 				baseURL = override
+				names = append(names, spec.BaseURLEnv)
+				values[spec.BaseURLEnv] = override
 			}
 		}
 		if isSelfGatewayURL(baseURL, opts.ProxyPort) {
@@ -1133,6 +1140,9 @@ func scanEnvProviders(opts Options) []Source {
 			ProviderID:    spec.PresetID,
 			Name:          spec.Name,
 			SourceTool:    "Env $" + spec.KeyEnv,
+			EnvNames:      names,
+			UserEnv:       matchesUserEnvironment(values),
+			envValues:     values,
 			BaseURL:       strings.TrimRight(baseURL, "/"),
 			APIStyle:      spec.APIStyle,
 			APIKeyPreview: maskKey(apiKey),

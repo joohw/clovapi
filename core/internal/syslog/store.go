@@ -25,12 +25,14 @@ type Store struct {
 	db     *sql.DB
 }
 
-func NewStore() *Store {
+func NewStore() *Store { return newStore(5000) }
+
+func newStore(busyMS int) *Store {
 	dbPath, err := DBPath()
 	if err != nil {
 		return &Store{}
 	}
-	db, err := openDB(dbPath)
+	db, err := openDBWithTimeout(dbPath, busyMS)
 	if err != nil {
 		return &Store{dbPath: dbPath}
 	}
@@ -110,7 +112,12 @@ func (s *Store) Close() error {
 }
 
 func Write(stream, message string) {
-	store := NewStore()
+	// A busy log database should not stall completion of an upstream response.
+	timeout := 5000
+	if stream == "forward" {
+		timeout = 50
+	}
+	store := newStore(timeout)
 	if store == nil || store.db == nil {
 		return
 	}
@@ -122,13 +129,18 @@ func Writef(stream, format string, args ...any) {
 	Write(stream, fmt.Sprintf(format, args...))
 }
 
-func List(limit int) ([]Entry, error) {
+func List(limit int) ([]Entry, error) { return ListCategory(limit, "") }
+
+func ListCategory(limit int, category string) ([]Entry, error) {
 	store := NewStore()
 	if store == nil || store.db == nil {
 		return nil, fmt.Errorf("system log store unavailable")
 	}
 	defer store.Close()
-	entries := store.ListRecent(limit)
+	entries, err := listFiltered(store.db, limit, category)
+	if err != nil {
+		return nil, err
+	}
 	if entries == nil {
 		return []Entry{}, nil
 	}
@@ -141,8 +153,7 @@ func Clear() error {
 		return fmt.Errorf("system log store unavailable")
 	}
 	defer store.Close()
-	store.Clear()
-	return nil
+	return clearDB(store.db)
 }
 
 func Append(entries []Entry) error {

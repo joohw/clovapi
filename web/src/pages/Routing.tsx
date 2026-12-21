@@ -4,7 +4,7 @@ import { SortableList, SortableRow } from '../components/SortableList';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { ChevronRight, GitFork, Pencil, PlugZap, Plus, Power, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
+import { ChevronRight, GitFork, Pencil, PlugZap, Plus, Power, Sparkles, Trash2 } from 'lucide-react';
 import { useApp } from '../context';
 import { defaultGroupMembers, MAX_GROUP_MODELS, groupSlug, pickGroupMember, removeRoutingGroup, reorderGroupMember, saveRoutingGroup } from '../domain';
 import type { BackendHealth, ModelListItem, RoutingGroup, RoutingGroupMember, RoutingStrategy } from '../types';
@@ -86,9 +86,6 @@ export function Routing() {
       title={tr('路由', 'Routing')}
       description={tr('将多个供应商与模型编排为一组路由配置，让 Agent 通过单一模型 ID 自动故障转移、轮询或一键切换。', 'Group models across providers into one virtual model ID for agent failover, rotation, or instant switching.')}
     >
-      <IconButton label={tr('刷新健康状态', 'Refresh health')} onClick={() => void loadHealth()}>
-        <RefreshCw size={15} />
-      </IconButton>
       <Button variant="primary" onClick={() => setEditor({})}>
         <Plus size={15} />
         {tr('新建路由组', 'New group')}
@@ -119,15 +116,15 @@ export function Routing() {
                 </div>
               </div>
               <div className="actions">
-                <IconButton
-                  label={group.enabled ? tr('停用路由组', 'Disable group') : tr('启用路由组', 'Enable group')}
-                  onClick={() => void run(`toggle-group:${group.id}`, () => mutate(current => ({
+                {!group.enabled && <IconButton
+                  label={tr('启用路由组', 'Enable group')}
+                  onClick={() => void run(`enable-group:${group.id}`, () => mutate(current => ({
                     ...current,
-                    routingGroups: current.routingGroups.map(g => g.id === group.id ? { ...g, enabled: !g.enabled } : g),
+                    routingGroups: current.routingGroups.map(g => g.id === group.id ? { ...g, enabled: true } : g),
                   })))}
                 >
                   <Power size={14} />
-                </IconButton>
+                </IconButton>}
                 <IconButton label={tr('编辑路由组', 'Edit group')} onClick={() => setEditor({ group })}>
                   <Pencil size={14} />
                 </IconButton>
@@ -269,34 +266,38 @@ function RoutingGroupEditor({
   const initialDescription = groupDescription(group?.description || '', tr);
   const [description, setDescription] = useState(initialDescription);
   const [strategy, setStrategy] = useState<RoutingStrategy>(group?.strategy || 'priority');
-  const [members, setMembers] = useState<RoutingGroupMember[]>(() => group?.members ?? defaultGroupMembers(availableModels));
+  const [members, setMembers] = useState<RoutingGroupMember[]>(() => group ? [] : defaultGroupMembers(availableModels));
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const ok = await run('save-group', async () => {
-      if (members.length === 0) throw new Error(tr('请至少添加一个成员模型', 'Add at least one model to this group'));
-      await mutate(current => saveRoutingGroup(current, {
-        id: id.trim(),
-        name: name.trim(),
-        description: description === initialDescription ? group?.description : description.trim(),
-        strategy,
-        pick: group?.pick,
-        enabled: group?.enabled ?? true,
-        members,
-      }, group?.id));
+      if (!group && !members.length) throw new Error(tr('请至少添加一个成员模型', 'Add at least one model to this group'));
+      await mutate(current => {
+        const latest = group && current.routingGroups.find(item => item.id === group.id);
+        if (group && !latest) throw new Error(tr('路由组已删除', 'Group removed'));
+        return saveRoutingGroup(current, {
+          id: id.trim(),
+          name: name.trim(),
+          description: description === initialDescription ? latest?.description : description.trim(),
+          strategy,
+          pick: latest?.pick,
+          enabled: latest?.enabled ?? true,
+          members: latest?.members ?? members,
+        }, group?.id);
+      });
     }, tr('路由组已保存', 'Routing group saved'));
     if (ok) onClose();
   };
 
   return (
     <Dialog
-      wide
+      wide={!group}
       title={group ? tr('编辑路由组', 'Edit routing group') : tr('新建路由组', 'New routing group')}
-      description={tr('编排多个模型作为一个统一虚拟模型供 Agent 调用。', 'Configure an ordered model pool exposed as one virtual model ID for agents.')}
+      description={group ? undefined : tr('编排多个模型作为一个统一虚拟模型供 Agent 调用。', 'Configure an ordered model pool exposed as one virtual model ID for agents.')}
       onClose={onClose}
     >
       <form onSubmit={submit}>
-        <div className="form-grid">
+        <div className="form-grid" style={group ? { gridTemplateColumns: '1fr' } : undefined}>
           <label className="field">
             {tr('路由组名称', 'Group name')}
             <Input
@@ -324,9 +325,6 @@ function RoutingGroupEditor({
             />
             <small>{tr(`客户端传入 group/${id || 'coding'} 或 ${id || 'coding'}`, `Call via group/${id || 'coding'} or ${id || 'coding'}`)}</small>
           </label>
-        </div>
-
-        <div className="form-grid">
           <label className="field">
             {tr('路由策略', 'Routing strategy')}
             <Select value={strategy} onValueChange={v => setStrategy(v as RoutingStrategy)}>
@@ -346,24 +344,26 @@ function RoutingGroupEditor({
           </label>
         </div>
 
-        <MemberPicker models={availableModels} members={members} onAdd={member => setMembers([...members, member])} />
+        {!group && <>
+          <MemberPicker models={availableModels} members={members} onAdd={member => setMembers([...members, member])} />
 
-        {members.length > 0 && (
-          <div className="routing-editor-members">
-            <SortableList members={members} scrollable onMove={(from, to) => setMembers(arrayMove(members, from, to))}>{(member, index) => (
-              <SortableRow dragWholeRow id={member.id} className="routing-member-row">
-                <span className="account-order">{index + 1}</span>
-                <ProviderIcon id={member.providerId} small />
-                <div className="routing-member-info">
-                  <strong>{member.providerId}/{member.modelId}</strong>
-                </div>
-                <div className="row-actions">
-                  <IconButton label={tr('移除成员', 'Remove')} onClick={() => setMembers(current => current.filter(m => m.id !== member.id))}><Trash2 size={13} /></IconButton>
-                </div>
-              </SortableRow>
-            )}</SortableList>
-          </div>
-        )}
+          {members.length > 0 && (
+            <div className="routing-editor-members">
+              <SortableList members={members} scrollable onMove={(from, to) => setMembers(arrayMove(members, from, to))}>{(member, index) => (
+                <SortableRow dragWholeRow id={member.id} className="routing-member-row">
+                  <span className="account-order">{index + 1}</span>
+                  <ProviderIcon id={member.providerId} small />
+                  <div className="routing-member-info">
+                    <strong>{member.providerId}/{member.modelId}</strong>
+                  </div>
+                  <div className="row-actions">
+                    <IconButton label={tr('移除成员', 'Remove')} onClick={() => setMembers(current => current.filter(m => m.id !== member.id))}><Trash2 size={13} /></IconButton>
+                  </div>
+                </SortableRow>
+              )}</SortableList>
+            </div>
+          )}
+        </>}
 
         <div className="dialog-actions">
           <Button onClick={onClose} disabled={busy.has('save-group')}>{tr('取消', 'Cancel')}</Button>

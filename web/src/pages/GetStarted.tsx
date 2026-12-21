@@ -65,6 +65,11 @@ function GatewayControls() {
     : tr(`发送真实测试请求至 ${modelId}`, `Send a live test request to ${modelId}`);
   const [outcome, setOutcome] = useState<{ passed: boolean; detail: string } | null>(null);
   useEffect(() => setOutcome(null), [modelId, status.running, status.port]);
+  useEffect(() => {
+    if (testing || !outcome?.passed) return;
+    const timer = window.setTimeout(() => setOutcome(null), 1500);
+    return () => window.clearTimeout(timer);
+  }, [testing, outcome]);
   const test = () => run('gateway-test', async () => {
     if (!target) return;
     setOutcome(null);

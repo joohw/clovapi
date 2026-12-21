@@ -78,12 +78,13 @@ func NormalizeModelEntry(raw Model, index int) Model {
 		model = id
 	}
 	return Model{
-		ID:       id,
-		Label:    label,
-		Model:    model,
-		APIStyle: NormalizeAPIStyle(string(raw.APIStyle)),
-		BaseURL:  strings.TrimSpace(raw.BaseURL),
-		APIKey:   strings.TrimSpace(raw.APIKey),
+		ID:            id,
+		Label:         label,
+		Model:         model,
+		APIStyle:      NormalizeAPIStyle(string(raw.APIStyle)),
+		BaseURL:       strings.TrimSpace(raw.BaseURL),
+		APIKey:        strings.TrimSpace(raw.APIKey),
+		OutboundProxy: strings.TrimSpace(raw.OutboundProxy),
 	}
 }
 
@@ -185,6 +186,7 @@ func NormalizeVendorProfile(p Profile, index int) Profile {
 		APIKey:                 apiKey,
 		Model:                  aggregateModel,
 		Models:                 models,
+		DisabledModels:         p.DisabledModels,
 		Accounts:               accounts,
 		OutboundProxy:          outboundProxy,
 		UsageQuery:             normalizeUsageQuery(p.UsageQuery, kind),
@@ -443,12 +445,15 @@ func FindVendorModel(s *Store, vendorName, modelID string) (VendorModelHit, bool
 		mid := strings.ToLower(strings.TrimSpace(m.ID))
 		upstream := strings.ToLower(strings.TrimSpace(m.Model))
 		if mid == id || upstream == id {
+			if vendor.ModelDisabled(m.ID) {
+				return VendorModelHit{}, false
+			}
 			return VendorModelHit{Vendor: vendor, Model: m}, true
 		}
 	}
 	if strings.EqualFold(strings.TrimSpace(vendor.Kind), "subscription") {
 		wire := strings.TrimSpace(modelID)
-		if wire != "" && !strings.EqualFold(wire, "default") {
+		if wire != "" && !strings.EqualFold(wire, "default") && !vendor.ModelDisabled(wire) {
 			return VendorModelHit{
 				Vendor: vendor,
 				Model: NormalizeModelEntry(Model{
@@ -483,11 +488,11 @@ func FindProviderModel(s *Store, providerID, modelID string) (VendorModelHit, bo
 		}
 		for i, raw := range p.Models {
 			m := NormalizeModelEntry(raw, i)
-			if strings.EqualFold(strings.TrimSpace(m.Model), modelID) {
+			if strings.EqualFold(strings.TrimSpace(m.Model), modelID) && !p.ModelDisabled(m.ID) {
 				return VendorModelHit{Vendor: p, Model: m}, true
 			}
 		}
-		if strings.EqualFold(modelID, "default") && len(p.Models) > 0 {
+		if strings.EqualFold(modelID, "default") && len(p.Models) > 0 && !p.ModelDisabled(p.Models[0].ID) {
 			return VendorModelHit{Vendor: p, Model: NormalizeModelEntry(p.Models[0], 0)}, true
 		}
 	}

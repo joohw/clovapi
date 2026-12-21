@@ -263,6 +263,18 @@ test('custom group removal preserves other keys and refuses stale selections', (
 });
 
 
+test('custom account proxy follows key replacement without changing other accounts', () => {
+  const vendor = { name: 'Custom API', kind: 'api', baseUrl: 'https://example.com', apiKey: 'a',
+    models: [{ id: 'one' }, { id: 'two' }, { id: 'three', apiKey: 'b' }] };
+  const [first] = groupCustomModels(vendor);
+  const saved = editCustomGroup({ profiles: [vendor], routeBackends: [] }, first.customAccount, first.models,
+    { ...first.customAccount, outboundProxy: 'direct' });
+  const [group] = groupCustomModels(saved.profiles[0]);
+  const replaced = editCustomGroup(saved, group.customAccount, group.models, { baseUrl: vendor.baseUrl, apiKey: 'new' });
+  assert.deepEqual(replaced.profiles[0].models.map(m => [m.apiKey, m.outboundProxy]),
+    [['new', 'direct'], ['new', 'direct'], ['b', undefined]]);
+});
+
 test('custom preview recognizes aliases and allocates IDs across endpoints before saving', () => {
   const draft = [{ id: 'kept', label: 'Manual', model: 'gpt-one', apiStyle: 'responses' }];
   const upstream = ['gpt-one', 'org/two', 'org-two'].map(model => ({ id: model, model, label: model, apiStyle: 'chat' }));

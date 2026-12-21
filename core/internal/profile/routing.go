@@ -273,6 +273,9 @@ func (s *Store) DerivedRouteBackends() []DerivedRouteBackend {
 				accLabel := firstNonEmpty(acc.Label, vendor.Name)
 				for i, raw := range vendor.Models {
 					model := NormalizeModelEntry(raw, i)
+					if vendor.ModelDisabled(model.ID) {
+						continue
+					}
 					id := DerivedRouteBackendID(sourceType, accID, providerID, model.ID)
 					enabled, priority, weight := routeBackendPreference(s, id)
 					out = append(out, DerivedRouteBackend{
@@ -294,6 +297,9 @@ func (s *Store) DerivedRouteBackends() []DerivedRouteBackend {
 		}
 		for i, raw := range vendor.Models {
 			model := NormalizeModelEntry(raw, i)
+			if vendor.ModelDisabled(model.ID) {
+				continue
+			}
 			id := DerivedRouteBackendID(sourceType, sourceID, providerID, model.ID)
 			enabled, priority, weight := routeBackendPreference(s, id)
 			out = append(out, DerivedRouteBackend{
@@ -318,6 +324,9 @@ func (s *Store) DerivedRouteBackends() []DerivedRouteBackend {
 		}
 		for i, rawModel := range acc.Models {
 			model := NormalizeModelEntry(rawModel, i)
+			if s.ModelDisabled(acc.ProviderID, model.ID) {
+				continue
+			}
 			id := DerivedRouteBackendID("subscription", acc.ID, acc.ProviderID, model.ID)
 			enabled, priority, weight := routeBackendPreference(s, id)
 			out = append(out, DerivedRouteBackend{

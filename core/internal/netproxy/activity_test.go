@@ -23,9 +23,9 @@ func TestObserveRouteHTTP2Reuse(t *testing.T) {
 			t.Fatal(err)
 		}
 		calls := 0
-		req = ObserveRoute(req, func(proxied bool) {
+		req = ObserveRoute(req, func(endpoint string) {
 			calls++
-			if proxied {
+			if endpoint != "" {
 				t.Error("unexpected proxy")
 			}
 		})

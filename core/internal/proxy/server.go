@@ -242,6 +242,11 @@ func (s *Server) handleDebugProfiles(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDebugSystemLog(w http.ResponseWriter, r *http.Request) {
+	host, _, _ := net.SplitHostPort(r.RemoteAddr)
+	if !net.ParseIP(host).IsLoopback() {
+		http.NotFound(w, r)
+		return
+	}
 	switch r.Method {
 	case http.MethodGet, http.MethodHead:
 		limit := queryIntDefault(r, "limit", syslog.DefaultListLimit)
@@ -576,6 +581,13 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request) {
 		path = r.URL.Path
 	}
 	ingress, pathOK := provider.ParseProxyIngressPath(path)
+	var log *forwardLog
+	if pathOK && shouldTransformProxyMethod(r.Method) {
+		log = &forwardLog{ResponseWriter: w, started: time.Now(), stage: "read_body"}
+		w = log
+		r = r.WithContext(context.WithValue(r.Context(), forwardKey{}, log))
+		defer log.record(r)
+	}
 
 	payload, bodyErr := readInboundBody(r)
 	_ = r.Body.Close()
@@ -591,6 +603,10 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request) {
 		logProxyProbeIfNeeded(r, pathOK, http.StatusNotFound, msg)
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": msg})
 		return
+	}
+	if log != nil {
+		log.stage = "method"
+		log.resolved = syslog.SafeID(ingress.APIStyle)
 	}
 	if apistyle.Style(ingress.APIStyle).IsDecision() && r.Method != http.MethodPost {
 		w.Header().Set("Allow", "POST")
@@ -614,12 +630,14 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	log.stage = "load_profiles"
 	store, err := s.loadStore()
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to load profiles.json"})
 		return
 	}
 
+	log.stage = "missing_model"
 	if strings.TrimSpace(ingress.ModelID) == "" {
 		ingress.ModelID = modelIDFromIngressPayload(payload, ingress)
 	}
@@ -628,6 +646,7 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	log.stage = "resolve_route"
 	var routes []proxyresolve.ForwardRoute
 	if ingress.Unified {
 		routes, err = proxyresolve.ResolveUnifiedForwardRoutes(store, ingress.ModelID, ingress.APIStyle, ingress.PathSuffix)
@@ -653,9 +672,11 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "decision and generative protocols cannot be mixed"})
 		return
 	}
+	log.resolved = syslog.SafeID(routes[0].ProviderID) + "/" + syslog.SafeID(routes[0].ModelID)
 	if s.Usage != nil {
 		routes = s.Usage.OrderRoutes(routes)
 		if len(routes) == 0 {
+			log.stage = "usage_exhausted"
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "all route backends are unavailable: usage exhausted"})
 			return
 		}
@@ -666,6 +687,7 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request) {
 
 	contentType := strings.ToLower(strings.TrimSpace(r.Header.Get("Content-Type")))
 	if contentType != "" && !strings.Contains(contentType, "json") {
+		log.stage = "content_type"
 		writeJSON(w, http.StatusUnsupportedMediaType, map[string]string{"error": "Content-Type must be application/json"})
 		return
 	}
@@ -673,6 +695,9 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request) {
 	var lastErr string
 	for i, route := range routes {
 		if route.APIKey == "" {
+			log.endAttempt()
+			log.attempt(route)
+			log.stage = "missing_credentials"
 			lastErr = "resolved profile has no upstream credentials"
 			if i < len(routes)-1 {
 				continue
@@ -698,12 +723,19 @@ func (s *Server) tryProxyRoute(
 	canRetry, canRefresh bool,
 	lastErr *string,
 ) bool {
+	log := requestLog(r.Context())
+	if log == nil {
+		log = &forwardLog{}
+	}
+	log.endAttempt()
+	log.attempt(route)
 	ingressIR, err := protocol.DecodeRequestForStyle(route.IngressStyle, payload)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return true
 	}
 	downstreamStream := ingressIR.Stream
+	log.streamed = downstreamStream
 	isGeminiCodeAssist := route.Source == "subscription:gemini-cli"
 	upstreamURL := route.UpstreamURL
 	var (
@@ -763,6 +795,7 @@ func (s *Server) tryProxyRoute(
 	upResp, err := s.upstreamHTTPForRoute(route).Do(upReq)
 	if err != nil {
 		failure := classifyUpstreamRequestFailure(r.Context(), err)
+		log.stage = failure.Kind
 		if failure.Status != 0 {
 			s.Health.MarkFailure(route, failure.Status, failure.Detail)
 		}
@@ -777,6 +810,8 @@ func (s *Server) tryProxyRoute(
 		return true
 	}
 	responseStarted()
+	log.upstream = upResp.StatusCode
+	log.stage = "response"
 	if isRetryableRouteStatus(upResp.StatusCode) {
 		s.Health.MarkFailure(route, upResp.StatusCode, fmt.Sprintf("HTTP %d", upResp.StatusCode))
 		if canRetry {
@@ -813,17 +848,21 @@ func (s *Server) tryProxyRoute(
 		}
 		w.WriteHeader(upResp.StatusCode)
 		if isGeminiCodeAssist {
-			_ = protocol.TranscodeGeminiCodeAssistSSEToIngress(r.Context(), route.IngressStyle, ir.Model, buf, w)
+			err = protocol.TranscodeGeminiCodeAssistSSEToIngress(r.Context(), route.IngressStyle, ir.Model, buf, w)
 		} else if route.IngressStyle == apistyle.OpenAIResponses && route.EgressStyle == apistyle.OpenAIResponses {
-			_ = protocol.CopyPlaintextSSEToDownstream(r.Context(), buf, w)
+			err = protocol.CopyPlaintextSSEToDownstream(r.Context(), buf, w)
 		} else {
-			_ = protocol.TranscodePlaintextSSEToIngress(r.Context(), route.IngressStyle, route.EgressStyle, ir.Model, buf, w)
+			err = protocol.TranscodePlaintextSSEToIngress(r.Context(), route.IngressStyle, route.EgressStyle, ir.Model, buf, w)
+		}
+		if err != nil {
+			log.stage = "stream_error"
 		}
 		return true
 	}
 
 	upBody, err := io.ReadAll(io.LimitReader(buf, maxUpstreamBufferedBody+1))
 	if err != nil {
+		log.stage = "read_response"
 		writeUpstreamRequestFailure(w, classifyUpstreamRequestFailure(r.Context(), fmt.Errorf("read upstream response: %w", err)))
 		return true
 	}
@@ -927,7 +966,9 @@ func (s *Server) tryProxyRoute(
 		}
 	}
 	w.WriteHeader(upStatus)
-	_ = protocol.WriteSSEFromBufferedIR(route.IngressStyle, ir.Model, ev, w)
+	if err := protocol.WriteSSEFromBufferedIR(route.IngressStyle, ir.Model, ev, w); err != nil {
+		log.stage = "stream_error"
+	}
 	return true
 }
 

@@ -141,7 +141,8 @@ func saveNoLock(s *Store) error {
 	if err != nil {
 		return err
 	}
-	if existing, readErr := os.ReadFile(p); readErr == nil && bytes.Equal(existing, data) {
+	existing, readErr := os.ReadFile(p)
+	if readErr == nil && bytes.Equal(existing, data) {
 		return nil
 	}
 	tmp := p + ".tmp"
@@ -153,7 +154,7 @@ func saveNoLock(s *Store) error {
 		syslog.Write("stderr", fmt.Sprintf("profiles save failed: %v", err))
 		return err
 	}
-	syslog.Write("system", s.LogSavedMessage())
+	logSaved(existing, s)
 	return nil
 }
 

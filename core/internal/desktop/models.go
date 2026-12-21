@@ -332,6 +332,9 @@ func ListModels() ModelListResult {
 	items := make([]ModelListItem, 0)
 	seen := map[string]bool{}
 	appendModel := func(vendorName, vendorKind, providerID string, model profile.Model) {
+		if s.ModelDisabled(providerID, model.ID) {
+			return
+		}
 		unifiedID := providerID + "/" + model.ID
 		key := strings.ToLower(unifiedID)
 		if seen[key] {

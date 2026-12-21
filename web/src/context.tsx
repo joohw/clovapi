@@ -132,13 +132,14 @@ function useAppState(api: ManagementAPI, info: Info) {
 
   // Reload within the serialized mutation, so editing one model never writes
   // an old snapshot over another completed model/account change.
-  const mutate = (change: (current: Configuration) => Configuration, deleteLocalSources?: string[]): Promise<void> => {
+  const mutate = (change: (current: Configuration) => Configuration,
+    removal?: { deleteLocalSources: string[] } | { ignoreLocalSources: string[] }): Promise<void> => {
     const next = mutationTail.current.catch(() => {}).then(async () => {
       const fresh = normalizeConfiguration(checked(await api.profilesLoad()));
       const changed = change(fresh);
       const saved: ProfilesLoadResult = checked(await api.profilesSave({
         profiles: changed.profiles,
-        deleteLocalSources,
+        ...removal,
         proxy: changed.proxy,
         subscriptionAccounts: changed.subscriptionAccounts,
         routeBackends: changed.routeBackends,

@@ -157,8 +157,8 @@ func ClientFor(choice string, selfProxyPort int) *http.Client {
 
 type routeObserverKey struct{}
 
-// ObserveRoute reports the transport's actual proxy selection, including SOCKS.
-func ObserveRoute(req *http.Request, observer func(bool)) *http.Request {
+// ObserveRoute reports the actual credential-free proxy endpoint, or empty for direct.
+func ObserveRoute(req *http.Request, observer func(endpoint string)) *http.Request {
 	return req.WithContext(context.WithValue(req.Context(), routeObserverKey{}, observer))
 }
 
@@ -177,8 +177,12 @@ func (t *routeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	if observe, ok := req.Context().Value(routeObserverKey{}).(func(bool)); ok {
-		observe(proxy != nil)
+	if observe, ok := req.Context().Value(routeObserverKey{}).(func(string)); ok {
+		endpoint := ""
+		if proxy != nil {
+			endpoint = proxy.Scheme + "://" + proxy.Host
+		}
+		observe(endpoint)
 	}
 	ctx := context.WithValue(req.Context(), selectedRoute{}, selectedRoute{proxy})
 	return t.Transport.RoundTrip(req.WithContext(ctx))

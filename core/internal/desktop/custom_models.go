@@ -15,7 +15,7 @@ import (
 
 // PreviewCustomModels reads a draft endpoint without persisting credentials or
 // merging anything into the shared Custom API profile.
-func PreviewCustomModels(ctx context.Context, baseURL, key, style string) ListModelsResult {
+func PreviewCustomModels(ctx context.Context, baseURL, key, style, outboundProxy string) ListModelsResult {
 	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
 	key = strings.TrimSpace(key)
 	u, err := url.Parse(baseURL)
@@ -43,7 +43,7 @@ func PreviewCustomModels(ctx context.Context, baseURL, key, style string) ListMo
 		style = "message"
 	}
 	headers := vendorModelFetchHeaders(profile.Profile{APIKey: key, BaseURL: baseURL}, style)
-	client := *netproxy.ClientFor(store.Proxy.ResolveOutbound("", ""), store.Proxy.Port)
+	client := *netproxy.ClientFor(store.Proxy.ResolveOutbound(outboundProxy, ""), store.Proxy.Port)
 	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 		if req.URL.Scheme != u.Scheme || !strings.EqualFold(req.URL.Host, u.Host) || len(via) > 4 {
 			return http.ErrUseLastResponse

@@ -183,7 +183,7 @@ function normalizeURLForPresetMatch(raw: string): string {
   return raw.trim().toLowerCase().replace(/\/+$/, '');
 }
 
-export type CustomAccount = { baseUrl: string; apiKey: string };
+export type CustomAccount = { baseUrl: string; apiKey: string; outboundProxy?: string };
 export type CustomGroup = { customAccount: CustomAccount; models: VendorModel[] };
 
 export function groupCustomModels(vendor: Vendor) {
@@ -194,7 +194,7 @@ export function groupCustomModels(vendor: Vendor) {
     const identity = JSON.stringify([baseUrl.replace(/\/+$/, ''), apiKey]);
     const group = groups.get(identity);
     if (group) group.models.push(model);
-    else groups.set(identity, { customAccount: { baseUrl, apiKey }, models: [model] });
+    else groups.set(identity, { customAccount: { baseUrl, apiKey, ...(model.outboundProxy && { outboundProxy: model.outboundProxy }) }, models: [model] });
   }
   return [...groups.values()];
 }
@@ -249,11 +249,13 @@ export function editCustomGroup(
   const remaining = vendor.models.filter(model => !ids.has(model.id));
   const used = new Set(remaining.map(model => model.id.toLowerCase()));
   const updated = new Map<string, VendorModel>();
+  const outboundProxy = next.outboundProxy ?? account?.outboundProxy;
   for (const model of draft) {
     const id = model.id.trim();
     if (!id || used.has(id.toLowerCase())) throw new Error('Missing or duplicate model ID: ' + id);
     used.add(id.toLowerCase());
-    updated.set(id, { ...model, id, baseUrl: next.baseUrl, apiKey: next.apiKey });
+    updated.set(id, { ...model, id, baseUrl: next.baseUrl, apiKey: next.apiKey,
+      ...(outboundProxy !== undefined && { outboundProxy }) });
   }
 
   const merged = vendor.models.flatMap(model => {
@@ -486,6 +488,12 @@ export function proxyUsage(config: Configuration, systemProxy?: string) {
   };
   for (const vendor of config.profiles) {
     if (vendor.kind !== 'api') continue;
+    if (vendor.name === 'Custom API') {
+      for (const { customAccount } of groupCustomModels(vendor)) {
+        record(customAccount.outboundProxy || vendor.outboundProxy, customAccount.baseUrl, vendor.name);
+      }
+      continue;
+    }
     const accounts = effectiveAPIAccounts(vendor);
     if (!accounts.length && vendor.baseUrl) record(vendor.outboundProxy, vendor.baseUrl, vendor.name);
     for (const account of accounts) {

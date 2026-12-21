@@ -126,22 +126,20 @@ func TestAutoSyncRespectsUserRemovalAndPrunesLoggedOutNativeAccount(t *testing.T
 	}
 
 	// 2. User removes that account via SaveProfiles -> ReconcileAfterUserSave marks it ignored.
-	saved := SaveProfiles(SaveInput{
+	managed := scanLocalSourcesWithOptions(opts)
+	if len(managed.Sources) != 1 || managed.Sources[0].ManagedAccount != res.SubscriptionAccounts[0].ID {
+		t.Fatal("expected a managed local subscription")
+	}
+	saved := saveProfilesWithOptions(SaveInput{
+		IgnoreLocalSources:   []string{managed.Sources[0].ID},
 		Profiles:             res.Profiles,
 		SubscriptionAccounts: []UISubscriptionAccount{},
-	})
+	}, opts)
 	if !saved.OK {
 		t.Fatalf("SaveProfiles failed: %+v", saved)
 	}
-	storeAfterDelete, err := profile.LoadDesktop()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !discovery.ReconcileAfterUserSave(storeAfterDelete, opts) {
-		t.Fatalf("expected ReconcileAfterUserSave to mark removed source ignored")
-	}
-	if err := profile.SaveDesktop(storeAfterDelete); err != nil {
-		t.Fatal(err)
+	if _, err := os.Stat(codexAuth); err != nil {
+		t.Fatalf("configuration-only removal must keep the original file: %v", err)
 	}
 
 	// 3. Subsequent automatic sync respects user's removal and does NOT re-add it.
@@ -167,6 +165,45 @@ func TestAutoSyncRespectsUserRemovalAndPrunesLoggedOutNativeAccount(t *testing.T
 	pruned := syncLocalSourcesWithOptions(opts, false)
 	if !pruned.OK || len(pruned.SubscriptionAccounts) != 0 {
 		t.Fatalf("expected missing native auth.json to prune account, got %+v", pruned)
+	}
+}
+
+func TestDeleteManagedLocalFileAndIgnoreRecreatedSource(t *testing.T) {
+	config.SetDirOverride(t.TempDir())
+	t.Cleanup(func() { config.SetDirOverride("") })
+	opts := discovery.Options{HomeDir: t.TempDir(), EnvLookup: func(string) string { return "" }, DisableLocalHTTP: true}
+	path := filepath.Join(opts.HomeDir, ".local", "share", "opencode", "auth.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	writeSource := func() {
+		if err := os.WriteFile(path, []byte(`{"opencode-go":{"type":"api","key":"test-key-123456"}}`), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeSource()
+	res := syncLocalSourcesWithOptions(opts, false)
+	scan := scanLocalSourcesWithOptions(opts)
+	if !res.OK || len(scan.Sources) != 1 || scan.Sources[0].ManagedVendor == "" {
+		t.Fatal("expected one managed API source")
+	}
+	src := scan.Sources[0]
+	var keep []UIVendor
+	for _, v := range res.Profiles {
+		if v.Name != src.ManagedVendor {
+			keep = append(keep, v)
+		}
+	}
+	saved := saveProfilesWithOptions(SaveInput{Profiles: keep, DeleteLocalSources: []string{src.ID}}, opts)
+	if !saved.OK {
+		t.Fatal(saved.Error)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("expected the now-empty local file to be removed")
+	}
+	writeSource()
+	if sync := syncLocalSourcesWithOptions(opts, false); !sync.OK || sync.ImportedCount != 0 {
+		t.Fatal("recreated source should remain ignored until manually imported")
 	}
 }
 

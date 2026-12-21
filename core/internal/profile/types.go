@@ -34,6 +34,7 @@ type Profile struct {
 	AccountID              string         `json:"account_id,omitempty"` // ChatGPT account id for Codex subscription upstream
 	Model                  string         `json:"model,omitempty"`      // required for new profiles; used for probes and proxy defaults
 	Models                 []Model        `json:"models,omitempty"`
+	DisabledModels         []string       `json:"disabled_models,omitempty"`
 	Accounts               []APIAccount   `json:"accounts,omitempty"`
 	OutboundProxy          string         `json:"outbound_proxy,omitempty"`
 	UsageQuery             *UsageQuery    `json:"usage_query,omitempty"`
@@ -54,12 +55,13 @@ type UsageQuery struct {
 
 // Model is a desktop-compatible model entry nested under a vendor profile.
 type Model struct {
-	ID       string         `json:"id,omitempty"`
-	Label    string         `json:"label,omitempty"`
-	Model    string         `json:"model,omitempty"`
-	APIStyle apistyle.Style `json:"api_style,omitempty"`
-	BaseURL  string         `json:"base_url,omitempty"`
-	APIKey   string         `json:"api_key,omitempty"`
+	ID            string         `json:"id,omitempty"`
+	Label         string         `json:"label,omitempty"`
+	Model         string         `json:"model,omitempty"`
+	APIStyle      apistyle.Style `json:"api_style,omitempty"`
+	BaseURL       string         `json:"base_url,omitempty"`
+	APIKey        string         `json:"api_key,omitempty"`
+	OutboundProxy string         `json:"outbound_proxy,omitempty"`
 }
 
 // SubscriptionAccount is one official subscription login/account. Credentials

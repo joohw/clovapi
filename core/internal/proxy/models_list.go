@@ -86,7 +86,9 @@ func buildAggregateModelsListBody(store *profile.Store) string {
 			continue
 		}
 		if len(p.Models) == 0 && strings.TrimSpace(p.Model) != "" {
-			add(providerID, p.Model)
+			if !p.ModelDisabled(p.Model) {
+				add(providerID, p.Model)
+			}
 		}
 	}
 	return marshalModelsList(rows)
@@ -102,7 +104,7 @@ func vendorModelIDs(providerID, modelID string, store *profile.Store) []string {
 	var ids []string
 	add := func(id string) {
 		id = strings.TrimSpace(id)
-		if id == "" || seen[id] {
+		if id == "" || seen[id] || (store != nil && store.ModelDisabled(providerID, id)) {
 			return
 		}
 		seen[id] = true
@@ -117,7 +119,7 @@ func vendorModelIDs(providerID, modelID string, store *profile.Store) []string {
 				m := profile.NormalizeModelEntry(raw, i)
 				add(m.ID)
 			}
-			if len(ids) == 0 {
+			if len(p.Models) == 0 {
 				add(p.Model)
 			}
 			break

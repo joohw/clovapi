@@ -66,7 +66,7 @@ export default function App() {
       <div className="sidebar-bottom">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button type="button" className="nav-item sidebar-settings-trigger"><SettingsIcon size={18} />{tr('设置', 'Settings')}</button>
+              <button type="button" className="nav-item sidebar-settings-trigger"><SettingsIcon size={18} />{tr('设置&反馈', 'Settings & Feedback')}</button>
             </DropdownMenuTrigger>
             <DropdownMenuContent side="top" align="start" sideOffset={8}>
               <DropdownMenuItem onSelect={() => navigate('settings')}>{tr('打开设置页面', 'Open settings page')}</DropdownMenuItem>
@@ -90,6 +90,11 @@ export default function App() {
                   </DropdownMenuRadioGroup>
                 </DropdownMenuSubContent>
               </DropdownMenuSub>
+              <DropdownMenuItem asChild>
+                <a href="https://github.com/joohw/clovapi/issues/new" target="_blank" rel="noopener noreferrer">
+                  {tr('提交反馈（GitHub）', 'Send feedback (GitHub)')}
+                </a>
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
       </div>

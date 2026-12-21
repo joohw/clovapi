@@ -116,7 +116,7 @@ func (s *Store) FlatProfilesForProviderModel(providerID, modelID string) []Profi
 				continue
 			}
 			if p, ok := flattenRouteProfile(s, vendor, m, providerID, routeSourceIDForVendor(vendor)); ok {
-				p.OutboundProxy = s.Proxy.ResolveOutbound("", vendor.OutboundProxy)
+				p.OutboundProxy = s.Proxy.ResolveOutbound(m.OutboundProxy, vendor.OutboundProxy)
 				if enabled, _, _ := routeBackendPreference(s, p.RouteBackendID); !enabled {
 					continue
 				}
@@ -132,7 +132,7 @@ func (s *Store) FlatProfilesForProviderModel(providerID, modelID string) []Profi
 				APIStyle: vendor.APIStyle,
 			}, 0)
 			if p, ok := flattenRouteProfile(s, vendor, m, providerID, routeSourceIDForVendor(vendor)); ok {
-				p.OutboundProxy = s.Proxy.ResolveOutbound("", vendor.OutboundProxy)
+				p.OutboundProxy = s.Proxy.ResolveOutbound(m.OutboundProxy, vendor.OutboundProxy)
 				if enabled, _, _ := routeBackendPreference(s, p.RouteBackendID); !enabled {
 					continue
 				}
@@ -147,6 +147,9 @@ func (s *Store) FlatProfilesForProviderModel(providerID, modelID string) []Profi
 		}
 		for i, rawModel := range acc.Models {
 			m := NormalizeModelEntry(rawModel, i)
+			if s.ModelDisabled(acc.ProviderID, m.ID) {
+				continue
+			}
 			if !modelEntryMatches(m, modelID) && !(strings.EqualFold(modelID, "default") && i == 0) {
 				continue
 			}
@@ -177,11 +180,11 @@ func (s *Store) FlatProfilesForProviderModel(providerID, modelID string) []Profi
 // FlatProfilesForUnifiedModel resolves an aggregate gateway model identifier.
 //
 // Resolution order:
-// 1. Explicit `group/<id>` routing group prefix.
-// 2. Explicit `provider/model` syntax (splitting on the first slash so nested
-//    model names like `openrouter/anthropic/claude-sonnet-4` work naturally).
-// 3. Bare `<id>` matching an enabled RoutingGroup.
-// 4. Bare model IDs across all enabled providers and subscription accounts.
+//  1. Explicit `group/<id>` routing group prefix.
+//  2. Explicit `provider/model` syntax (splitting on the first slash so nested
+//     model names like `openrouter/anthropic/claude-sonnet-4` work naturally).
+//  3. Bare `<id>` matching an enabled RoutingGroup.
+//  4. Bare model IDs across all enabled providers and subscription accounts.
 func (s *Store) FlatProfilesForUnifiedModel(requested string) (resolvedProviderID string, resolvedModelID string, profiles []Profile) {
 	if s == nil {
 		return "", "", nil
@@ -260,7 +263,7 @@ func (s *Store) FlatProfilesForUnifiedModel(requested string) (resolvedProviderI
 				continue
 			}
 			if p, ok := flattenRouteProfile(s, vendor, m, pid, routeSourceIDForVendor(vendor)); ok {
-				p.OutboundProxy = s.Proxy.ResolveOutbound("", vendor.OutboundProxy)
+				p.OutboundProxy = s.Proxy.ResolveOutbound(m.OutboundProxy, vendor.OutboundProxy)
 				if enabled, _, _ := routeBackendPreference(s, p.RouteBackendID); !enabled {
 					continue
 				}
@@ -276,7 +279,7 @@ func (s *Store) FlatProfilesForUnifiedModel(requested string) (resolvedProviderI
 				APIStyle: vendor.APIStyle,
 			}, 0)
 			if p, ok := flattenRouteProfile(s, vendor, m, pid, routeSourceIDForVendor(vendor)); ok {
-				p.OutboundProxy = s.Proxy.ResolveOutbound("", vendor.OutboundProxy)
+				p.OutboundProxy = s.Proxy.ResolveOutbound(m.OutboundProxy, vendor.OutboundProxy)
 				if enabled, _, _ := routeBackendPreference(s, p.RouteBackendID); !enabled {
 					continue
 				}
@@ -292,6 +295,9 @@ func (s *Store) FlatProfilesForUnifiedModel(requested string) (resolvedProviderI
 		}
 		for i, rawModel := range acc.Models {
 			m := NormalizeModelEntry(rawModel, i)
+			if s.ModelDisabled(acc.ProviderID, m.ID) {
+				continue
+			}
 			if !modelEntryMatches(m, req) {
 				continue
 			}
@@ -346,6 +352,9 @@ func routeSourceIDForVendor(vendor Profile) string {
 }
 
 func flattenRouteProfile(s *Store, vendor Profile, m Model, providerID string, sourceID string) (Profile, bool) {
+	if vendor.ModelDisabled(m.ID) {
+		return Profile{}, false
+	}
 	p := flattenRouteProfileUnchecked(vendor, m, providerID, sourceID)
 	HydrateSubscriptionCredentials(&p)
 	return p, strings.TrimSpace(p.BaseURL) != "" && p.APIStyle != ""
@@ -399,4 +408,23 @@ func firstStyle(values ...apistyle.Style) apistyle.Style {
 		}
 	}
 	return ""
+}
+
+func (p Profile) ModelDisabled(id string) bool {
+	for _, disabled := range p.DisabledModels {
+		if strings.EqualFold(strings.TrimSpace(disabled), id) {
+			return true
+		}
+	}
+	return false
+}
+
+// ModelDisabled also covers subscription models cached on individual accounts.
+func (s *Store) ModelDisabled(providerID, id string) bool {
+	for _, p := range s.List {
+		if len(p.DisabledModels) > 0 && strings.EqualFold(ProviderIDFromStoreProfile(p), providerID) && p.ModelDisabled(id) {
+			return true
+		}
+	}
+	return false
 }

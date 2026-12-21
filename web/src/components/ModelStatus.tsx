@@ -23,10 +23,13 @@ export function ModelStatus({ testState, health: h }: {
     return <span className="test-state"><span className="tiny-dash" />{tr('未测', 'Untested')}</span>;
   }
 
+  const latencyMs = (h?.state === 'healthy' ? h.latencyMs : undefined)
+    ?? (testState?.status === 'pass' ? testState.latencyMs : undefined);
   const details = [
     testState && [
       tr('手动测试', 'Manual test'),
       testState.testedAt && new Date(testState.testedAt).toLocaleString(),
+      testState.latencyMs != null && `${testState.latencyMs} ms`,
       testState.detail || testState.summary,
     ].filter(Boolean).join(' · '),
     h && [
@@ -46,7 +49,7 @@ export function ModelStatus({ testState, health: h }: {
             {isCooling ? tr(`冷却中 ${coolingSec}s`, `Cooling ${coolingSec}s`) : latestFailure ? (
               <><CircleAlert size={12} />{tr('失败', 'Failed')}</>
             ) : (
-              <><Check size={12} />{h?.state === 'healthy' && h.latencyMs ? `${h.latencyMs}ms` : tr('正常', 'Healthy')}</>
+              <><Check size={12} />{latencyMs != null ? `${latencyMs} ms` : tr('正常', 'Healthy')}</>
             )}
           </span>
         </Tooltip.Trigger>

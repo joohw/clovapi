@@ -9,6 +9,12 @@ import (
 
 // RemoveLocalEntry edits only the fields owned by the discovered source.
 func (s Source) RemoveLocalEntry() error {
+	if len(s.EnvNames) > 0 {
+		if !s.UserEnv || len(s.envValues) == 0 {
+			return fmt.Errorf("no matching user environment variables for %s", s.Name)
+		}
+		return removeUserEnvironment(s.envValues)
+	}
 	info, err := os.Lstat(s.SourcePath)
 	if err != nil {
 		return err

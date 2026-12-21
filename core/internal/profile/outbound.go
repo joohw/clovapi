@@ -45,7 +45,7 @@ func (s *Store) DirectProviderCount() int {
 			if err != nil || target.Hostname() == "" {
 				continue
 			}
-			proxy, err := netproxy.ForRequest(&http.Request{URL: target}, choice, s.Proxy.Port)
+			proxy, err := netproxy.ForRequest(&http.Request{URL: target}, s.Proxy.ResolveOutbound(m.OutboundProxy, choice), s.Proxy.Port)
 			if err == nil && proxy == nil {
 				direct[id] = true
 				return

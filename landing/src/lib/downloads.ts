@@ -1,4 +1,4 @@
-export const RELEASE_VERSION = "0.2.27";
+export const RELEASE_VERSION = "0.2.28";
 export const RELEASE_TAG = `v${RELEASE_VERSION}`;
 
 const GITHUB_RELEASE_BASE = `https://github.com/joohw/clovapi/releases/download/${RELEASE_TAG}`;

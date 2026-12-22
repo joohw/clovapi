@@ -7,6 +7,43 @@ import (
 	"github.com/clovapi/switcher/internal/provider"
 )
 
+func TestRetireGeminiPreservesOtherProvidersAndRoutes(t *testing.T) {
+	const endpoint = "https://generativelanguage.googleapis.com/v1beta"
+	retired := DerivedRouteBackendID("subscription", "old", "gemini-cli", "model")
+	retiredAPI := DerivedRouteBackendID("api", "acc", "google-gemini", "model")
+	keep := DerivedRouteBackendID("api", "acc", "relay", "gemini-model")
+	s := NormalizeDesktopStore(&Store{
+		List: []Profile{
+			{Kind: "subscription", Name: "Gemini Subscription", SubscriptionProviderID: "gemini-cli"},
+			{Kind: "api", Name: "Google Gemini", BaseURL: endpoint},
+			{Kind: "api", Name: "Relay", APIStyle: apistyle.Gemini, BaseURL: "https://relay.example"},
+		},
+		Subscriptions: []SubscriptionAccount{{ID: "old", ProviderID: "gemini-cli"}, {ID: "keep", ProviderID: "codex"}},
+		RouteBackends: []RouteBackend{{ID: retired}, {ID: keep}, {ID: retiredAPI}},
+		Routes:        []SmartRoute{{ProviderID: "gemini-cli"}, {BackendIDs: []string{retired, keep}}},
+		RoutingGroups: []RoutingGroup{{ID: "test", Pick: "old", Members: []RoutingGroupMember{
+			{ID: "old", ProviderID: "gemini-cli", ModelID: "model"},
+			{ID: "api", ProviderID: "google-gemini", ModelID: "model"},
+			{ID: "keep", ProviderID: "relay", ModelID: "gemini-model"},
+		}}},
+	})
+	if s.Index("Gemini Subscription") >= 0 || s.Index("Google Gemini") >= 0 || s.Index("Relay") < 0 ||
+		len(s.Subscriptions) != 1 || s.Subscriptions[0].ID != "keep" {
+		t.Fatal("incorrect provider or subscription cleanup")
+	}
+	g := s.RoutingGroups[0]
+	if g.Pick != "" || len(g.Members) != 1 || g.Members[0].ID != "keep" ||
+		len(s.RouteBackends) != 1 || s.RouteBackends[0].ID != keep ||
+		len(s.Routes) != 1 || len(s.Routes[0].BackendIDs) != 1 || s.Routes[0].BackendIDs[0] != keep {
+		t.Fatal("incorrect route cleanup")
+	}
+	mixed := Profile{Kind: "api", Name: "Google Gemini", BaseURL: endpoint,
+		Accounts: []APIAccount{{BaseURL: endpoint}, {BaseURL: "https://relay.example"}}}
+	if isLegacyGeminiPreset(mixed) {
+		t.Fatal("should preserve mixed custom endpoints")
+	}
+}
+
 func TestMergeVendorModelsRefreshesRawIDLabel(t *testing.T) {
 	merged := MergeVendorModels([]Model{
 		{

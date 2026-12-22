@@ -17,17 +17,14 @@ import (
 const (
 	anthropicOAuthBaseURL = "https://api.anthropic.com"
 	codexBackendBaseURL   = "https://chatgpt.com/backend-api"
-	geminiCodeAssistURL   = "https://cloudcode-pa.googleapis.com"
 	copilotDefaultBaseURL = "https://api.githubcopilot.com"
 )
 
 var (
 	claudeCredentialsPathOverride  string
 	codexCredentialsPathOverride   string
-	geminiCredentialsPathOverride  string
 	copilotCredentialsPathOverride string
 	claudeRefreshMu                sync.Mutex
-	geminiRefreshMu                sync.Mutex
 	copilotRefreshMu               sync.Mutex
 )
 
@@ -39,11 +36,6 @@ func SetClaudeCredentialsPathOverride(path string) {
 // SetCodexCredentialsPathOverride pins Codex OAuth file path (tests only).
 func SetCodexCredentialsPathOverride(path string) {
 	codexCredentialsPathOverride = strings.TrimSpace(path)
-}
-
-// SetGeminiCredentialsPathOverride pins Gemini OAuth file path (tests only).
-func SetGeminiCredentialsPathOverride(path string) {
-	geminiCredentialsPathOverride = strings.TrimSpace(path)
 }
 
 // SetCopilotCredentialsPathOverride pins Copilot OAuth file path (tests only).
@@ -95,16 +87,6 @@ func claudeCredentialsPath() (string, error) {
 	return config.ClaudeSubscriptionAuthPath()
 }
 
-type geminiAuthFile struct {
-	AccessToken  string  `json:"access_token"`
-	RefreshToken string  `json:"refresh_token"`
-	ExpiresAt    float64 `json:"expiry_date"`
-	ProjectID    string  `json:"project_id"`
-	Email        string  `json:"email"`
-	DisplayName  string  `json:"display_name"`
-	Plan         string  `json:"plan"`
-}
-
 type copilotAuthFile struct {
 	GitHubToken  string  `json:"github_token"`
 	CopilotToken string  `json:"copilot_token"`
@@ -114,13 +96,6 @@ type copilotAuthFile struct {
 	DisplayName  string  `json:"display_name"`
 	Email        string  `json:"email"`
 	Plan         string  `json:"plan"`
-}
-
-func geminiAuthPath() (string, error) {
-	if geminiCredentialsPathOverride != "" {
-		return geminiCredentialsPathOverride, nil
-	}
-	return config.GeminiSubscriptionAuthPath()
 }
 
 func copilotAuthPath() (string, error) {
@@ -290,62 +265,6 @@ func loadCodexSubscriptionCredentialsFromPath(path string) (subscriptionCredenti
 	}, true
 }
 
-func geminiTokenValid(raw geminiAuthFile) bool {
-	if strings.TrimSpace(raw.AccessToken) == "" {
-		return false
-	}
-	if raw.ExpiresAt > 0 && float64(time.Now().UnixMilli()) > raw.ExpiresAt {
-		return false
-	}
-	return true
-}
-
-func loadGeminiSubscriptionCredentials() (subscriptionCredentials, bool) {
-	path, err := geminiAuthPath()
-	if err != nil {
-		return subscriptionCredentials{}, false
-	}
-	return loadGeminiSubscriptionCredentialsFromPath(path)
-}
-
-func loadGeminiSubscriptionCredentialsFromPath(path string) (subscriptionCredentials, bool) {
-	return readGeminiCredentials(path, "")
-}
-func readGeminiCredentials(path, rejected string) (subscriptionCredentials, bool) {
-	var raw geminiAuthFile
-	if !readJSONFile(path, &raw) {
-		return subscriptionCredentials{}, false
-	}
-	if !geminiTokenValid(raw) || strings.TrimSpace(raw.AccessToken) == rejected {
-		if strings.TrimSpace(raw.RefreshToken) == "" {
-			return subscriptionCredentials{}, false
-		}
-		geminiRefreshMu.Lock()
-		var current geminiAuthFile
-		if !readJSONFile(path, &current) {
-			geminiRefreshMu.Unlock()
-			return subscriptionCredentials{}, false
-		}
-		if geminiTokenValid(current) && strings.TrimSpace(current.AccessToken) != rejected {
-			raw = current
-		} else {
-			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-			_, _, ok := subscriptionauth.RefreshGeminiToken(ctx, current.RefreshToken, path)
-			cancel()
-			if !ok || !readJSONFile(path, &raw) || !geminiTokenValid(raw) {
-				geminiRefreshMu.Unlock()
-				return subscriptionCredentials{}, false
-			}
-		}
-		geminiRefreshMu.Unlock()
-	}
-	return subscriptionCredentials{
-		BaseURL:   geminiCodeAssistURL,
-		APIKey:    strings.TrimSpace(raw.AccessToken),
-		AccountID: strings.TrimSpace(raw.ProjectID),
-	}, true
-}
-
 func copilotTokenValid(raw copilotAuthFile) bool {
 	if strings.TrimSpace(raw.CopilotToken) == "" {
 		return false
@@ -417,8 +336,6 @@ func HydrateSubscriptionCredentials(p *Profile) {
 		creds, ok = loadClaudeSubscriptionCredentials()
 	case "codex":
 		creds, ok = loadCodexSubscriptionCredentials()
-	case "gemini-cli":
-		creds, ok = loadGeminiSubscriptionCredentials()
 	case "copilot":
 		creds, ok = loadCopilotSubscriptionCredentials()
 	default:
@@ -446,8 +363,6 @@ func subscriptionCredentialPathFromRef(ref string, providerID string) (string, e
 			return claudeCredentialsPath()
 		case "codex":
 			return codexAuthPath()
-		case "gemini-cli":
-			return geminiAuthPath()
 		case "copilot":
 			return copilotAuthPath()
 		}
@@ -479,8 +394,6 @@ func RefreshRejectedSubscription(providerID, ref, rejected string) (string, stri
 		if ok {
 			return strings.TrimSpace(raw.ClaudeAiOauth.AccessToken), "", true
 		}
-	case "gemini-cli":
-		c, ok = readGeminiCredentials(path, rejected)
 	case "copilot":
 		c, ok = readCopilotCredentials(path, rejected)
 	}
@@ -505,8 +418,6 @@ func HydrateSubscriptionAccountCredentials(p *Profile, account SubscriptionAccou
 		creds, ok = loadClaudeSubscriptionCredentialsFromPath(path)
 	case "codex":
 		creds, ok = loadCodexSubscriptionCredentialsFromPath(path)
-	case "gemini-cli":
-		creds, ok = loadGeminiSubscriptionCredentialsFromPath(path)
 	case "copilot":
 		creds, ok = loadCopilotSubscriptionCredentialsFromPath(path)
 	default:
@@ -603,16 +514,6 @@ func ResolveSubscriptionAccountMeta(account SubscriptionAccount) SubscriptionAcc
 			AccountName: firstNonEmpty(displayName, email),
 			Email:       email,
 			Plan:        plan,
-		}
-	case "gemini-cli":
-		var raw geminiAuthFile
-		if !readJSONFile(path, &raw) {
-			return SubscriptionAccountMeta{}
-		}
-		return SubscriptionAccountMeta{
-			AccountName: firstNonEmpty(raw.DisplayName, raw.Email),
-			Email:       strings.TrimSpace(raw.Email),
-			Plan:        strings.TrimSpace(raw.Plan),
 		}
 	case "copilot":
 		var raw copilotAuthFile

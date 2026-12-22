@@ -83,6 +83,7 @@ func TestScanAndImportReusesNativeClaudeAndCodexAndSkipsSelfLoop(t *testing.T) {
 	}
 
 	env := map[string]string{
+		"GEMINI_API_KEY":   "excluded-key",
 		"DEEPSEEK_API_KEY": "sk-ds-987654321",
 		"OPENAI_API_KEY":   "sk-local-self",
 		"OPENAI_BASE_URL":  "http://127.0.0.1:27483/v1", // self-loop -> skipped
@@ -104,6 +105,9 @@ func TestScanAndImportReusesNativeClaudeAndCodexAndSkipsSelfLoop(t *testing.T) {
 		}
 	}
 	joined := strings.Join(gotIDs, ",")
+	if strings.Contains(joined, "api:env:gemini") {
+		t.Fatal("must not import a Gemini API key")
+	}
 	for _, wantSub := range []string{"sub:claude-code:", "api:claude-settings:", "sub:codex:", "api:opencode:", "api:env:deepseek"} {
 		if !strings.Contains(joined, wantSub) {
 			t.Fatalf("missing expected source %q in %v", wantSub, gotIDs)

@@ -3,8 +3,13 @@ package provider
 import "testing"
 
 func TestRegistryMatchesDesktopFixedProviders(t *testing.T) {
+	for _, preset := range Presets() {
+		if preset.ID == "gemini" {
+			t.Fatal("unexpected Gemini API key preset")
+		}
+	}
 	ids := FixedProviderIDs()
-	want := []string{"claude-code", "codex", "gemini-cli", "copilot", "ollama", "custom"}
+	want := []string{"claude-code", "codex", "copilot", "ollama", "custom"}
 	if len(ids) != len(want) {
 		t.Fatalf("provider count = %d, want %d (%v)", len(ids), len(want), ids)
 	}

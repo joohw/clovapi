@@ -136,8 +136,18 @@ type ProxyCheck struct {
 	SystemAddress string `json:"systemAddress,omitempty"`
 }
 
+// GoogleOneModel is a public entry returned by the local Antigravity agent.
+type GoogleOneModel struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+}
+
 // Store is persisted JSON.
 type Store struct {
+	// Authentication stays entirely with agy.
+	GoogleOne           bool                  `json:"google_one,omitempty"`
+	GoogleOneModels     []GoogleOneModel      `json:"google_one_models,omitempty"`
+	GoogleOneReset      int64                 `json:"google_one_reset,omitempty"`
 	ProxyChecks         map[string]ProxyCheck `json:"proxy_checks,omitempty"`
 	SavedProxies        map[string]string     `json:"saved_proxies,omitempty"`
 	Version             int                   `json:"version"`

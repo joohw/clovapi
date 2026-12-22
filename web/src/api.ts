@@ -113,6 +113,8 @@ export async function initializeAPI() {
   const info = await request<Info>("info");
   if (!info.ok) throw new Error(info.error || "Cannot connect to the local management service");
   const api: ManagementAPI = {
+    googleOneStatus: (details, signal) => request(details ? 'google-one/details' : 'google-one/status', {}, signal),
+    googleOneLogin: () => request('google-one/login'),
     testOutbound: url => request("outbound/test", { url }),
     updateOutbound: payload => request("outbound/update", payload),
     profilesLoad: () => request("profiles/load"),

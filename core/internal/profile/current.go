@@ -37,6 +37,9 @@ func (s *Store) HasProviderID(providerID string) bool {
 	if provider.IsFixedProviderID(target) {
 		return true
 	}
+	if s != nil && s.GoogleOne && target == provider.GoogleOneProviderID {
+		return true
+	}
 	if s == nil {
 		return false
 	}
@@ -75,6 +78,17 @@ func (s *Store) FlatProfilesForProviderModel(providerID, modelID string) []Profi
 	modelID = strings.TrimSpace(modelID)
 	if providerID == "" || modelID == "" {
 		return nil
+	}
+	if s.GoogleOne && providerID == provider.GoogleOneProviderID {
+		hit, ok := FindProviderModel(s, providerID, modelID)
+		id := DerivedRouteBackendID("agent", providerID, providerID, modelID)
+		if enabled, _, _ := routeBackendPreference(s, id); !ok || !enabled {
+			return nil
+		}
+		return []Profile{{
+			Name: providerID + "/" + modelID, Model: modelID, Kind: "agent", APIStyle: hit.Model.APIStyle,
+			RouteBackendID: id, RouteSourceType: "agent", RouteSourceID: providerID, RouteSourceLabel: hit.Vendor.Name,
+		}}
 	}
 	subscriptionProviders := s.explicitSubscriptionProviders()
 	for _, vendor := range s.List {

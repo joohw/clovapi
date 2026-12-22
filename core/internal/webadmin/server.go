@@ -271,6 +271,16 @@ func (s *Server) dispatch(r *http.Request, body []byte) (any, error) {
 		return logs(body, true)
 	case "/api/admin/auth/status":
 		return desktop.AuthStatus(), nil
+	case "/api/admin/google-one/status", "/api/admin/google-one/details":
+		details := r.URL.Path == "/api/admin/google-one/details"
+		status, err := agents.CheckGoogleOne(r.Context(), details)
+		if err == nil && details && r.Context().Err() == nil {
+			err = desktop.RefreshGoogleOneCatalog(status.Models, status.Tiers)
+		}
+		return map[string]any{"ok": true, "status": status}, err
+	case "/api/admin/google-one/login":
+		err := agents.LoginGoogleOne()
+		return map[string]bool{"ok": err == nil}, err
 	case "/api/admin/auth/logout":
 		return desktop.AuthLogout(p.Provider), nil
 	case "/api/admin/auth/login":

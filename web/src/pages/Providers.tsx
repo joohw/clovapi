@@ -1,14 +1,17 @@
 import { ModelStatus } from '../components/ModelStatus';
-import { quotaDisplay, defaultProxyAddress, endpointKey, proxyUsage } from '../domain';
+import { Usage } from '../components/Usage';
+import { defaultProxyAddress, endpointKey, proxyUsage } from '../domain';
 import { ProxyPicker, proxyLabel, useProxyOptions } from './Outbound';
 import { Input } from '@/components/ui/input';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ChevronDown, Eye, EyeOff, FolderSearch, Globe, LoaderCircle, Pencil, PlugZap, Plus, RefreshCw, ArrowRightLeft, List, LogOut, Search, Trash2 } from 'lucide-react';
 import { checked, useApp } from '../context';
-import { type Configuration, type CustomAccount, type CustomGroup, editCustomGroup, effectiveAPIAccounts, groupCustomModels, maskAPIKey, matchVendorPreset, providerId, removeAccount, removeAPIAccount, removeCustomGroup, removeVendor, reorderAccounts, reorderAPIAccounts, sliceProviderModels, upsertAPIAccount, upsertVendor } from '../domain';
+import { type Configuration, type CustomAccount, type CustomGroup, editCustomGroup, effectiveAPIAccounts, groupCustomModels, maskAPIKey, matchVendorPreset, providerId, removeAccount, removeAPIAccount, removeCustomGroup, removeVendor, reorderAccounts, reorderAPIAccounts, upsertAPIAccount, upsertVendor } from '../domain';
 import type { APIAccount, DiscoveredSource, Preset, PresetCategory, SubscriptionAccount, Vendor, VendorModel, VendorUsageResult } from '../types';
 import { CustomAPIForm } from './CustomAPIEditor';
+import { ProviderModelList } from '../components/ProviderModelList';
+import { GoogleOne, useGoogleOne } from './GoogleOne';
 import { SortableList, SortableRow } from '../components/SortableList';
 import { useModelTests } from '../model-tests';
 import { Button, Confirm, CopyButton, Dialog, Empty, IconButton, PageHeading, ProviderIcon, ProviderName } from '../components/common';
@@ -80,6 +83,7 @@ export function Providers() {
   const [replacement, setReplacement] = useState<KeyTarget | null>(null);
   const [apiAccountEditor, setApiAccountEditor] = useState<{ vendor: Vendor } | null>(null);
   const [discoveryOpen, setDiscoveryOpen] = useState(false);
+  const [googleOneOpen, setGoogleOneOpen] = useState(false);
   const [discovered, setDiscovered] = useState<DiscoveredSource[]>([]);
   const [confirm, setConfirm] = useState<{ title: string; description: string; action: () => Promise<void> } | null>(null);
   const [localDelete, setLocalDelete] = useState<{ title: string; description: string; removeLocal: boolean; sources: DiscoveredSource[]; change: (current: Configuration) => Configuration } | null>(null);
@@ -99,7 +103,6 @@ export function Providers() {
   });
 
   const [usage, setUsage] = useState<Record<string, VendorUsageResult>>({});
-  const [expandedVendors, setExpandedVendors] = useState<Record<string, boolean>>({});
   const usageFetchedAt = useRef<Record<string, number>>({});
   const { tests, test } = useModelTests();
 
@@ -135,7 +138,7 @@ export function Providers() {
   });
 
   const ollamaVendor = config.profiles.find(vendor => vendor.kind === 'local' || providerId(vendor) === 'ollama');
-  const subscriptionVendors = ['codex', 'claude-code', 'gemini-cli', 'copilot'].map(id => ({
+  const subscriptionVendors = ['codex', 'claude-code', 'copilot'].map(id => ({
     id, vendor: config.profiles.find(vendor => vendor.kind === 'subscription' && vendor.subscriptionProviderId === id),
   }));
 
@@ -147,13 +150,15 @@ export function Providers() {
       || subscriptions.some(item => item.id === id && item.loggedIn) || busy.has(`login:${id}`);
   }), [config.profiles, config.subscriptionAccounts, subscriptions, busy]);
 
-  const totalModels = useMemo(() => visibleVendors.reduce((sum, vendor) => {
+  const query = search.trim().toLowerCase();
+  const googleOne = useGoogleOne(googleOneOpen, query);
+  const totalModels = googleOne.modelCount + useMemo(() => visibleVendors.reduce((sum, vendor) => {
     const id = providerId(vendor);
     const accounts = vendor.kind === 'subscription' ? config.subscriptionAccounts.filter(a => a.providerId === id) : [];
     return sum + collectVendorModels(vendor, accounts).length;
   }, 0), [visibleVendors, config.subscriptionAccounts]);
 
-  const query = search.trim().toLowerCase();
+  const providerCount = visibleVendors.length + Number(Boolean(config.googleOne));
   const groups = useMemo(() => visibleVendors.flatMap(vendor => {
       const id = providerId(vendor);
       const accounts = vendor.kind === 'subscription'
@@ -289,7 +294,7 @@ export function Providers() {
         <DropdownMenuLabel>{tr('API 供应商', 'API Providers')}</DropdownMenuLabel>
         <DropdownMenuItem onSelect={() => setProviderEditor({ category: 'official' })}>
           <ProviderIcon id="openai" small />
-          <span>{tr('官方 API（OpenAI / Anthropic / Gemini / Grok / DeepSeek / MiniMax…）', 'Official API (OpenAI / Anthropic / Gemini / Grok / DeepSeek…)')}</span>
+          <span>{tr('官方 API（OpenAI / Anthropic / Grok / DeepSeek / MiniMax…）', 'Official API (OpenAI / Anthropic / Grok / DeepSeek…)')}</span>
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => setProviderEditor({ category: 'coding-plan' })}>
           <ProviderIcon id="minimax-code" small />
@@ -300,7 +305,7 @@ export function Providers() {
           <span>{tr('聚合网关 / 平台（OpenRouter / SiliconFlow / Groq…）', 'Aggregator / Platform (OpenRouter / SiliconFlow / Groq…)')}</span>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuLabel>{tr('官方订阅（OAuth）', 'Subscriptions (OAuth)')}</DropdownMenuLabel>
+        <DropdownMenuLabel>{tr('官方订阅', 'Subscriptions')}</DropdownMenuLabel>
         {subscriptionVendors.map(({ id, vendor }) => (
           <DropdownMenuItem
             key={id}
@@ -308,9 +313,13 @@ export function Providers() {
             onSelect={() => { if (vendor) void addAccount(vendor); }}
           >
             <ProviderIcon id={id} small />
-            <span><ProviderName id={id} /> {id === 'gemini-cli' ? tr('Code Assist（需组织许可）', 'Code Assist (organization license required)') : tr('订阅', 'subscription')}</span>
+            <span><ProviderName id={id} /> {tr('订阅', 'subscription')}</span>
           </DropdownMenuItem>
         ))}
+        <DropdownMenuItem onSelect={() => setGoogleOneOpen(true)}>
+          <ProviderIcon id="gemini" small />
+          <span>{tr('Gemini 个人订阅（Google One）', 'Gemini personal plan (Google One)')}</span>
+        </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuLabel>{tr('自定义 API 与本地模型', 'Custom API & Local Models')}</DropdownMenuLabel>
         <DropdownMenuItem onSelect={() => setProviderEditor({ category: 'custom' })}>
@@ -342,10 +351,10 @@ export function Providers() {
       {renderAddMenu('end')}
     </PageHeading>
 
-    {visibleVendors.length > 0 && (
+    {providerCount > 0 && (
       <div className="provider-toolbar">
         <span className="provider-summary muted">
-          {tr(`${visibleVendors.length} 个供应商 · ${totalModels} 个模型`, `${visibleVendors.length} providers · ${totalModels} models`)}
+          {tr(`${providerCount} 个供应商 · ${totalModels} 个模型`, `${providerCount} providers · ${totalModels} models`)}
         </span>
         <label className="search">
           <Search size={16} />
@@ -360,6 +369,7 @@ export function Providers() {
     )}
 
     <div className="provider-list" role="region" tabIndex={0} aria-label={tr('已添加的供应商', 'Added providers')}>
+      {(googleOneOpen || config.googleOne) && <GoogleOne open={googleOneOpen} setOpen={setGoogleOneOpen} connection={googleOne} tests={tests} test={test} />}
       {filteredEntries.length ? filteredEntries.map(({ vendor, id, accounts, key, customAccount, vendorModels, shownAccounts, shownModels }) => {
         const isNamedAPI = vendor.kind === 'api' && vendor.name !== 'Custom API';
         const isCustomAPI = vendor.kind === 'api' && vendor.name === 'Custom API';
@@ -601,60 +611,40 @@ export function Providers() {
               </div>
             )}
 
-            {shownModels.length > 0 ? (() => {
-              const isExpanded = Boolean(expandedVendors[key]);
-              const { visibleModels, hiddenCount, hasMore } = sliceProviderModels(shownModels, isExpanded);
-              return (
-                <div className={`provider-model-list ${(vendor.kind === 'subscription' || vendor.kind === 'local' || customAccount || (isNamedAPI && apiAccounts.length > 0)) ? 'with-accounts' : ''}`}>
-                  {visibleModels.map(model => {
-                    const unifiedId = `${id}/${model.id}`;
-                    const displayName = model.label || model.model || model.id;
-                    const upstreamNote = model.model && model.model !== model.id ? ` → ${model.model}` : '';
-                    const result = tests[unifiedId];
-                    return <div className="provider-model-row" key={model.id}>
-                      <div className="provider-model-name" title={`${displayName} (${unifiedId}${upstreamNote})`}>
-                        <strong>{unifiedId}</strong>
-                      </div>
-                      <ModelStatus testState={result} />
-                      <span className="protocol-tag">{model.apiStyle}</span>
-                      <div className="row-actions">
-                        <CopyButton value={unifiedId} label={`${tr('复制模型 ID', 'Copy model ID')}: ${unifiedId}`} />
-                        <IconButton
-                          label={`${tr('测试连接', 'Test connection')}: ${unifiedId}`}
-                          disabled={result?.status === 'testing' || busy.has(`test:${unifiedId}`)}
-                          onClick={() => void test(id, model.id)}
-                        >
-                          <PlugZap size={13} />
-                        </IconButton>
-                        {customModels ? <IconButton label={tr('编辑模型列表', 'Edit model list')} onClick={() => openModels()}>
-                          <Pencil size={13} />
-                        </IconButton> : <IconButton label={`${tr('禁用模型', 'Disable model')}: ${unifiedId}`}
-                          disabled={busy.has(`toggle-model:${vendor.name}/${model.id}`)}
-                          onClick={() => void setModelDisabled(vendor, model.id, true)}>
-                          <EyeOff size={13} />
-                        </IconButton>}
-                      </div>
-                    </div>;
-                  })}
-                  {hasMore && (
-                    <div className="provider-models-toggle">
-                      <button
-                        type="button"
-                        className="provider-models-toggle-btn"
-                        onClick={() => setExpandedVendors(current => ({ ...current, [key]: !isExpanded }))}
-                      >
-                        <span>
-                          {isExpanded
-                            ? tr('收起部分模型', 'Show fewer')
-                            : tr(`展开其余 ${hiddenCount} 个模型`, `Show ${hiddenCount} more`)}
-                        </span>
-                        <ChevronDown size={14} className={isExpanded ? 'rotate-180' : ''} />
-                      </button>
+            {shownModels.length > 0 ? (
+              <ProviderModelList models={shownModels} withAccounts={vendor.kind !== 'api' || !!customAccount || (isNamedAPI && apiAccounts.length > 0)}>
+                {model => {
+                  const unifiedId = `${id}/${model.id}`;
+                  const displayName = model.label || model.model || model.id;
+                  const upstreamNote = model.model && model.model !== model.id ? ` → ${model.model}` : '';
+                  const result = tests[unifiedId];
+                  return <div className="provider-model-row" key={model.id}>
+                    <div className="provider-model-name" title={`${displayName} (${unifiedId}${upstreamNote})`}>
+                      <strong>{unifiedId}</strong>
                     </div>
-                  )}
-                </div>
-              );
-            })() : !query && !vendor.disabledModels?.length && (vendor.kind !== 'subscription' || accounts.length > 0) && (
+                    <ModelStatus testState={result} />
+                    <span className="protocol-tag">{model.apiStyle}</span>
+                    <div className="row-actions">
+                      <CopyButton value={unifiedId} label={`${tr('复制模型 ID', 'Copy model ID')}: ${unifiedId}`} />
+                      <IconButton
+                        label={`${tr('测试连接', 'Test connection')}: ${unifiedId}`}
+                        disabled={result?.status === 'testing' || busy.has(`test:${unifiedId}`)}
+                        onClick={() => void test(id, model.id)}
+                      >
+                        <PlugZap size={13} />
+                      </IconButton>
+                      {customModels ? <IconButton label={tr('编辑模型列表', 'Edit model list')} onClick={() => openModels()}>
+                        <Pencil size={13} />
+                      </IconButton> : <IconButton label={`${tr('禁用模型', 'Disable model')}: ${unifiedId}`}
+                        disabled={busy.has(`toggle-model:${vendor.name}/${model.id}`)}
+                        onClick={() => void setModelDisabled(vendor, model.id, true)}>
+                        <EyeOff size={13} />
+                      </IconButton>}
+                    </div>
+                  </div>;
+                }}
+              </ProviderModelList>
+            ) : !query && !vendor.disabledModels?.length && (vendor.kind !== 'subscription' || accounts.length > 0) && (
               <div className="subtle-empty">
                 {isCustomAPI
                   ? tr('暂无模型，请自动读取或手动添加模型。', 'No models yet. Fetch models or add one manually.')
@@ -663,7 +653,7 @@ export function Providers() {
             )}
           </div>
         </section>;
-      }) : (
+      }) : !googleOne.visible && (
         <div className="panel provider-empty">
           {query ? (
             <Empty
@@ -808,48 +798,6 @@ function DiscoveryDialog({
         <Button onClick={onRescan} disabled={busy}><RefreshCw size={14} />{tr('重新扫描', 'Rescan')}</Button>
       </div>
     </Dialog>
-  );
-}
-
-function Usage({ value }: { value?: VendorUsageResult }) {
-  const { tr } = useApp();
-  if (!value) return null;
-  const today = new Date().toDateString();
-  const labels: Record<string, string> = {
-    five_hour: tr('5 小时', '5 hours'),
-    weekly_limit: tr('每周', 'Weekly'),
-    seven_day: tr('每周', 'Weekly'),
-    monthly_limit: tr('每月', 'Monthly'),
-  };
-  const tiers = value.usage?.tiers;
-  const summary = value.text || value.usage?.data?.map(row => `${row.planName || ''} ${row.remaining ?? row.total ?? '—'} ${row.unit || ''}`.trim()).filter(Boolean).join(' · ');
-  if (!tiers?.length && !summary) return null;
-  return (
-    <div className="usage-content">
-      {tiers?.map(tier => {
-        const { used, state } = quotaDisplay(tier.utilization);
-        const name = labels[tier.name] || tier.name;
-        const reset = tier.resetsAt ? new Date(tier.resetsAt) : null;
-        const percent = Math.min(99.9, Math.round(used * 10) / 10);
-        return (
-          <div className="usage-tier" key={tier.name} data-state={state}>
-            <span>{name}</span>
-            <span className="quota-track" role="meter" title={tr(`${Number((100 - used).toFixed(2))}% 剩余`, `${Number((100 - used).toFixed(2))}% left`)} aria-label={name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={used}>
-              <span style={{ width: `${used}%` }} />
-            </span>
-            <span className="quota-value">{state === 'exhausted' ? tr('100% 已用完', '100% exhausted') : tr(`${percent}% 已用`, `${percent}% used`)}</span>
-            {reset && Number.isFinite(reset.getTime()) && (
-              <time dateTime={tier.resetsAt} title={tr('重置时间', 'Resets at') + ' ' + reset.toLocaleString()}>
-                <RefreshCw size={11} aria-label={tr('重置时间', 'Resets at')} />
-                {reset.toDateString() !== today && `${reset.getMonth() + 1}/${reset.getDate()} `}
-                {reset.toTimeString().slice(0, 5)}
-              </time>
-            )}
-          </div>
-        );
-      })}
-      {!tiers?.length && summary && <span>{summary}</span>}
-    </div>
   );
 }
 
@@ -1041,7 +989,6 @@ export function ProviderEditor({
                 </button>
               ))}
             </div>
-            {selectedPreset === 'gemini' && <p className="preset-note muted">{tr('个人账号请使用 Google AI Studio 的 API Key，API 单独计费。', 'For personal accounts, use a Google AI Studio API key. API billing is separate.')} <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">Google AI Studio ↗</a></p>}
             {selectedPreset === 'xai' && <p className="preset-note muted">{tr('请使用 xAI API Key。', 'Use an xAI API key.')} <a href="https://console.x.ai/" target="_blank" rel="noreferrer">xAI Console ↗</a></p>}
             {selectedPresetDef?.note && <p className="preset-note muted">{selectedPresetDef.note}</p>}
           </>}

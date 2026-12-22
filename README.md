@@ -2,7 +2,7 @@
 
 极简、轻量、高速的本地统一 AI API 网关与多供应商聚合管理器。
 
-将 OpenAI、Anthropic、Google Gemini、DeepSeek、Kimi、GLM、Ark、Qwen、OpenRouter、SiliconFlow、Groq、xAI 以及 Claude/Codex OAuth 订阅、Ollama 本地模型聚合为**一个本地统一入口**：
+将 OpenAI、Anthropic、DeepSeek、Kimi、GLM、Ark、Qwen、OpenRouter、SiliconFlow、Groq、xAI 以及 Claude/Codex OAuth 订阅、Ollama 本地模型聚合为**一个本地统一入口**。
 
 - **统一 OpenAI Base URL**：`http://127.0.0.1:27483/v1`（`/v1/models`、`/v1/chat/completions`、`/v1/responses`）
 - **统一 Anthropic / Gemini 入口**：`http://127.0.0.1:27483`（`/v1/messages`、`/v1beta/models/{model}:generateContent`）
@@ -21,6 +21,10 @@ npm run build
 ```
 
 浏览器打开 `http://127.0.0.1:27484`，在「供应商」页面选择内置预设并填入 API Key 即可自动拉取模型列表；随后在「模型库」复制统一 Base URL 与模型 ID 接入任意客户端（Cursor、Claude Code、Codex、OpenCode、Cherry Studio 等）。
+
+**Gemini 个人订阅（Google One）** 安装 [Antigravity CLI](https://antigravity.google/docs/getting-started/?tab=cli) 后，在「供应商」→「添加供应商」中用个人 Google 账号登录。刷新订阅卡片可同步 Gemini 模型和额度。复制 `agy/模型ID` 或将它加入路由组，本机客户端即可通过 `/v1/chat/completions`、`/v1/responses` 或 `/v1/messages` 提交文本任务，也可使用 SSE 流式响应。
+
+每个请求都由[官方 agy 无头模式](https://antigravity.google/docs/cli/headless/)在单独的临时工作目录中完成。登录凭据由 agy 管理，网关仅缓存模型列表和额度耗尽时的重置时间。请用回环地址连接，仅支持文本任务。客户端工具调用、附件、采样参数和跨请求会话续接不受支持。使用个人订阅时请遵守 [Google 对第三方工具的规定](https://antigravity.google/docs/faq/)。
 
 ### 2. 纯 CLI 用法
 

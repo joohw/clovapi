@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/clovapi/switcher/internal/subscriptionauth"
 	"io"
 	"net"
 	"net/http"
@@ -15,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/clovapi/switcher/internal/agents"
 	"github.com/clovapi/switcher/internal/apistyle"
 	"github.com/clovapi/switcher/internal/buildinfo"
 	"github.com/clovapi/switcher/internal/desktop"
@@ -24,12 +24,15 @@ import (
 	"github.com/clovapi/switcher/internal/protocol"
 	"github.com/clovapi/switcher/internal/provider"
 	"github.com/clovapi/switcher/internal/proxyresolve"
+	"github.com/clovapi/switcher/internal/subscriptionauth"
 	"github.com/clovapi/switcher/internal/syslog"
 )
 
 type Server struct {
-	activity routeActivity
-	Config   profile.ProxyConfig
+	googleOneTask  func(context.Context, string, string, func(string) error) (agents.GoogleOneResult, error)
+	googleOneSlots chan struct{}
+	activity       routeActivity
+	Config         profile.ProxyConfig
 	// ProfileLoader resolves persisted Desktop v4 profiles; defaults to profile.LoadDesktop when nil (set in ctor).
 	ProfileLoader func() (*profile.Store, error)
 	// HTTPClient optionally overrides the per-route client for tests.
@@ -72,9 +75,11 @@ func NewServer(cfg profile.ProxyConfig) *Server {
 		cfg.Port = profile.DefaultProxyPort
 	}
 	s := &Server{
-		Config:        cfg,
-		ProfileLoader: profile.LoadDesktop,
-		Health:        newRouteHealthTracker(),
+		googleOneTask:  agents.RunGoogleOneTask,
+		googleOneSlots: make(chan struct{}, 2),
+		Config:         cfg,
+		ProfileLoader:  profile.LoadDesktop,
+		Health:         newRouteHealthTracker(),
 	}
 	s.Usage = NewUsagePoller(s)
 	mux := http.NewServeMux()
@@ -114,12 +119,7 @@ func (s *Server) handleAggregateModels(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to load profiles.json"})
 		return
 	}
-	body := buildAggregateModelsListBody(store)
-	w.Header().Set("content-type", "application/json")
-	w.WriteHeader(http.StatusOK)
-	if r.Method != http.MethodHead {
-		_, _ = w.Write([]byte(body))
-	}
+	s.serveIngressModels(w, r, provider.Ingress{Unified: true}, store)
 }
 
 func (s *Server) handleDebugRoutes(w http.ResponseWriter, r *http.Request) {
@@ -694,6 +694,12 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request) {
 
 	var lastErr string
 	for i, route := range routes {
+		if route.Source == proxyresolve.GoogleOneAgent {
+			if s.tryGoogleOne(w, r, route, payload, store.GoogleOneReset, i < len(routes)-1) {
+				return
+			}
+			continue
+		}
 		if route.APIKey == "" {
 			log.endAttempt()
 			log.attempt(route)
@@ -736,37 +742,19 @@ func (s *Server) tryProxyRoute(
 	}
 	downstreamStream := ingressIR.Stream
 	log.streamed = downstreamStream
-	isGeminiCodeAssist := route.Source == "subscription:gemini-cli"
-	upstreamURL := route.UpstreamURL
-	var (
-		upJSON []byte
-		ir     protocol.Request
-	)
-	if isGeminiCodeAssist {
-		ir = ingressIR
-		ir.Model = route.EffectiveModel
-		upJSON, err = protocol.EncodeRequestGeminiCodeAssist(ir, route.AccountID)
-		if ir.Stream {
-			upstreamURL = strings.Replace(upstreamURL, ":generateContent", ":streamGenerateContent?alt=sse", 1)
-		}
-	} else {
-		forceUpstreamStream := route.Source == "subscription:codex"
-		upJSON, ir, err = protocol.PrepareUpstreamRequest(route.IngressStyle, route.EgressStyle, payload, protocol.PrepareOptions{
-			Model:       route.EffectiveModel,
-			ForceStream: forceUpstreamStream,
-			Configure: func(ir *protocol.Request) {
-				applyUpstreamRequestPolicy(ir, route.Source)
-			},
-		})
-	}
+	forceUpstreamStream := route.Source == "subscription:codex"
+	upJSON, ir, err := protocol.PrepareUpstreamRequest(route.IngressStyle, route.EgressStyle, payload, protocol.PrepareOptions{
+		Model:       route.EffectiveModel,
+		ForceStream: forceUpstreamStream,
+		Configure: func(ir *protocol.Request) {
+			applyUpstreamRequestPolicy(ir, route.Source)
+		},
+	})
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return true
 	}
-	upReq, err := http.NewRequestWithContext(r.Context(), http.MethodPost, upstreamURL, bytes.NewReader(upJSON))
-	if !isGeminiCodeAssist {
-		upReq, err = http.NewRequestWithContext(r.Context(), r.Method, upstreamURL, bytes.NewReader(upJSON))
-	}
+	upReq, err := http.NewRequestWithContext(r.Context(), r.Method, route.UpstreamURL, bytes.NewReader(upJSON))
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "invalid upstream URL"})
 		return true
@@ -847,9 +835,7 @@ func (s *Server) tryProxyRoute(
 			}
 		}
 		w.WriteHeader(upResp.StatusCode)
-		if isGeminiCodeAssist {
-			err = protocol.TranscodeGeminiCodeAssistSSEToIngress(r.Context(), route.IngressStyle, ir.Model, buf, w)
-		} else if route.IngressStyle == apistyle.OpenAIResponses && route.EgressStyle == apistyle.OpenAIResponses {
+		if route.IngressStyle == apistyle.OpenAIResponses && route.EgressStyle == apistyle.OpenAIResponses {
 			err = protocol.CopyPlaintextSSEToDownstream(r.Context(), buf, w)
 		} else {
 			err = protocol.TranscodePlaintextSSEToIngress(r.Context(), route.IngressStyle, route.EgressStyle, ir.Model, buf, w)
@@ -901,22 +887,6 @@ func (s *Server) tryProxyRoute(
 		return true
 	}
 	if !downstreamStream {
-		if isGeminiCodeAssist {
-			ev := protocol.MaterializeGeminiCodeAssistNonStream(upStatus, upBody)
-			outJSON, encErr := protocol.EncodeNonStreamJSONResponseForStyle(route.IngressStyle, ev)
-			if encErr != nil {
-				writeJSON(w, http.StatusBadGateway, map[string]string{"error": encErr.Error()})
-				return true
-			}
-			for k, vv := range protocol.MergeMinimalJSONReplyHeaders(outJSON) {
-				for _, v := range vv {
-					w.Header().Add(strings.TrimSpace(http.CanonicalHeaderKey(k)), v)
-				}
-			}
-			w.WriteHeader(upStatus)
-			_, _ = w.Write(outJSON)
-			return true
-		}
 		// The reader above has already decoded any Content-Encoding layer. Remove
 		// that header before finalization so the non-stream response is not decoded
 		// twice. This path also aggregates an unexpected upstream SSE response into
@@ -944,12 +914,7 @@ func (s *Server) tryProxyRoute(
 		return true
 	}
 
-	var ev []protocol.ResponseEvent
-	if isGeminiCodeAssist {
-		ev = protocol.MaterializeGeminiCodeAssistNonStream(upStatus, upBody)
-	} else {
-		ev = protocol.MaterializePlainUpstreamEvents(route.EgressStyle, upStatus, upBody)
-	}
+	ev := protocol.MaterializePlainUpstreamEvents(route.EgressStyle, upStatus, upBody)
 	if upStatus >= 400 {
 		for k, vv := range protocol.MergeMinimalSSEStreamingErrorHeaders() {
 			for _, v := range vv {

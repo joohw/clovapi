@@ -124,7 +124,7 @@ func ResolveUnifiedForwardRoutes(store *profile.Store, requestedModel, ingressAP
 		}
 		src := sourceFromProfile(&flat)
 		suffix := UpstreamPathSuffix(egress, src)
-		if pathHint != "" && egress == apistyle.Gemini && src != "subscription:gemini-cli" {
+		if pathHint != "" && egress == apistyle.Gemini {
 			suffix = pathHint
 		}
 		ctx := IngressContext{
@@ -166,7 +166,7 @@ func forwardRouteFromFlat(ctx IngressContext, flat profile.Profile) (ForwardRout
 	if p, _, ok := strings.Cut(strings.TrimSpace(flat.Name), "/"); ok && p != "" {
 		providerID = p
 	}
-	return ForwardRoute{
+	route := ForwardRoute{
 		ProviderID:     providerID,
 		ModelID:        ctx.ModelID,
 		BackendID:      strings.TrimSpace(flat.RouteBackendID),
@@ -183,5 +183,9 @@ func forwardRouteFromFlat(ctx IngressContext, flat profile.Profile) (ForwardRout
 		OutboundProxy:  strings.TrimSpace(flat.OutboundProxy),
 		BaseNormalized: NormalizeBaseURL(flat.BaseURL),
 		UpstreamURL:    JoinURL(NormalizeBaseURL(flat.BaseURL), suffix),
-	}, true
+	}
+	if src == GoogleOneAgent {
+		route.UpstreamURL = ""
+	}
+	return route, true
 }

@@ -4,12 +4,18 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"unicode/utf16"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
+
+func hideCommandWindow(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+}
 
 func launchCommand(target launchTarget) *exec.Cmd {
 	if target.kind == "app" && strings.EqualFold(filepath.Ext(target.path), ".exe") {
@@ -20,9 +26,16 @@ func launchCommand(target launchTarget) *exec.Cmd {
 	if target.kind == "terminal" {
 		args = append(args, "-NoExit")
 	}
-	args = append(args, "-Command", "& $env:CLOVAPI_AGENT_EXECUTABLE")
+	script := "& $env:CLOVAPI_AGENT_EXECUTABLE"
+	env := append(os.Environ(), "CLOVAPI_AGENT_EXECUTABLE="+target.path)
+	for i, arg := range target.args {
+		key := "CLOVAPI_AGENT_ARG_" + strconv.Itoa(i)
+		script += " $env:" + key
+		env = append(env, key+"="+arg)
+	}
+	args = append(args, "-Command", script)
 	cmd := exec.Command(filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe"), args...)
-	cmd.Env = append(os.Environ(), "CLOVAPI_AGENT_EXECUTABLE="+target.path)
+	cmd.Env = env
 
 	return cmd
 }

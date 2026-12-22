@@ -31,7 +31,7 @@ func platformDirs(opts Options) []string {
 	}
 	for key, rels := range map[string][]string{
 		"APPDATA":      {"npm"},
-		"LOCALAPPDATA": {"pnpm", "Volta/bin", "cursor-agent", "Programs/Microsoft VS Code/bin", "Programs/Zed/bin", "Microsoft/WindowsApps", "fnm/aliases/default"},
+		"LOCALAPPDATA": {"agy/bin", "pnpm", "Volta/bin", "cursor-agent", "Programs/Microsoft VS Code/bin", "Programs/Zed/bin", "Microsoft/WindowsApps", "fnm/aliases/default"},
 		"ProgramFiles": {"Microsoft VS Code/bin", "nodejs"},
 	} {
 		if root := opts.EnvLookup(key); filepath.IsAbs(root) {

@@ -411,12 +411,12 @@ export function reorderGroupMember(config: Configuration, groupId: string, from:
 
 export const PROVIDER_MODELS_COLLAPSE_LIMIT = 5;
 
-export function sliceProviderModels(
-  models: VendorModel[],
+export function sliceProviderModels<T>(
+  models: T[],
   expanded: boolean,
   limit = PROVIDER_MODELS_COLLAPSE_LIMIT,
 ): {
-  visibleModels: VendorModel[];
+  visibleModels: T[];
   hiddenCount: number;
   hasMore: boolean;
 } {

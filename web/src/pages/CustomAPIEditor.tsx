@@ -33,7 +33,7 @@ function ProviderFields({ locked, name, setName, apiStyle, setApiStyle }: {
             <SelectItem value="chat">OpenAI Chat Completions</SelectItem>
             <SelectItem value="responses">OpenAI Responses</SelectItem>
             <SelectItem value="message">Anthropic Messages</SelectItem>
-            <SelectItem value="gemini">Google Gemini</SelectItem>
+            <SelectItem value="gemini">{tr('Gemini 协议', 'Gemini protocol')}</SelectItem>
             <SelectItem value="decision">OpenAI Decisions</SelectItem>
             <SelectItem value="gemini-decision">Gemini Decisions</SelectItem>
             <SelectItem value="systemone">TypeSafe Jev</SelectItem>

@@ -130,6 +130,12 @@ function useAppState(api: ManagementAPI, info: Info) {
     finally { busyRef.current.delete(key); setBusy(new Set(busyRef.current)); }
   };
 
+  const refreshModels = useCallback(async () => {
+    const result = checked(await api.profilesModels());
+    setModels(result.models || []);
+    if (result.gatewayUrl) setGatewayUrl(result.gatewayUrl);
+  }, [api]);
+
   // Reload within the serialized mutation, so editing one model never writes
   // an old snapshot over another completed model/account change.
   const mutate = (change: (current: Configuration) => Configuration,
@@ -138,6 +144,7 @@ function useAppState(api: ManagementAPI, info: Info) {
       const fresh = normalizeConfiguration(checked(await api.profilesLoad()));
       const changed = change(fresh);
       const saved: ProfilesLoadResult = checked(await api.profilesSave({
+        googleOne: changed.googleOne === fresh.googleOne ? undefined : changed.googleOne,
         profiles: changed.profiles,
         ...removal,
         proxy: changed.proxy,
@@ -146,9 +153,7 @@ function useAppState(api: ManagementAPI, info: Info) {
         routingGroups: changed.routingGroups,
       }));
       setConfig(normalizeConfiguration(saved));
-      const checkedModels = checked(await api.profilesModels());
-      setModels(checkedModels.models || []);
-      if (checkedModels.gatewayUrl) setGatewayUrl(checkedModels.gatewayUrl);
+      await refreshModels();
     });
     mutationTail.current = next;
     return next;
@@ -179,7 +184,7 @@ function useAppState(api: ManagementAPI, info: Info) {
     api, info,
     locale, localePreference, setLocale, setLocalePreference,
     theme, resolvedTheme, setTheme,
-    tr, config, models, gatewayUrl, presets, status, subscriptions, loading, error, toast, setToast, busy, run, refresh, mutate, saveOutbound, notify, copy,
+    tr, config, models, gatewayUrl, presets, status, subscriptions, loading, error, toast, setToast, busy, run, refresh, refreshModels, mutate, saveOutbound, notify, copy,
   };
 }
 

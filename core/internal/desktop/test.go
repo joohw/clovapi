@@ -165,7 +165,7 @@ func testProviderModel(providerID, modelID string, portOverride int, single bool
 	if hit.Model.APIStyle.IsDecision() {
 		probe = hit.Model.APIStyle.String()
 		err = testclient.Probe(hit.Model.APIStyle, baseURL, defaultModelTestAPIKey, unifiedModel)
-	} else if single {
+	} else if single || hit.Vendor.Kind == "agent" {
 		probe = "responses"
 		err = testclient.Probe(apistyle.OpenAIResponses, baseURL, defaultModelTestAPIKey, unifiedModel)
 	} else {

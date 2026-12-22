@@ -7,6 +7,7 @@ import (
 	"github.com/clovapi/switcher/internal/config"
 	"github.com/clovapi/switcher/internal/profile"
 	"github.com/clovapi/switcher/internal/syslog"
+	"github.com/clovapi/switcher/internal/usage"
 )
 
 func TestReplacementOnlyRetiresUnreferencedCredentials(t *testing.T) {
@@ -102,6 +103,41 @@ func TestParseSaveInputPreservesSubscriptionRoutingFields(t *testing.T) {
 	}
 	if len(input.RouteBackends) != 1 || input.RouteBackends[0].SourceID != "codex-personal" {
 		t.Fatalf("unexpected route backends: %+v", input.RouteBackends)
+	}
+}
+
+func TestGoogleOneCatalogLifecycle(t *testing.T) {
+	config.SetDirOverride(t.TempDir())
+	t.Cleanup(func() { config.SetDirOverride("") })
+	enabled := true
+	first := SaveProfiles(SaveInput{GoogleOne: &enabled})
+	if !first.OK || !first.GoogleOne {
+		t.Fatalf("could not add plan: %s", first.Error)
+	}
+	models := []profile.GoogleOneModel{{ID: "gemini-test", Label: "Gemini Test"}}
+	if err := RefreshGoogleOneCatalog(models, []usage.Tier{{Utilization: 100, ResetsAt: "2026-12-22T19:41:15Z"}}); err != nil {
+		t.Fatal(err)
+	}
+	other := SaveProfiles(SaveInput{Profiles: first.Profiles})
+	if !other.OK || !other.GoogleOne {
+		t.Fatal("unrelated save cleared Google One")
+	}
+	s, err := profile.LoadDesktop()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.GoogleOne || len(s.Subscriptions) > 0 || len(s.DerivedRouteBackends()) != 1 || s.GoogleOneReset != 1797968475 {
+		t.Fatal("expected public agent catalog and quota reset only")
+	}
+	enabled = false
+	if result := SaveProfiles(SaveInput{Profiles: first.Profiles, GoogleOne: &enabled}); !result.OK || result.GoogleOne {
+		t.Fatalf("could not remove plan: %s", result.Error)
+	}
+	if err := RefreshGoogleOneCatalog(models, nil); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := profile.Load(); err != nil || s.GoogleOneReset != 0 || len(s.GoogleOneModels) != 0 {
+		t.Fatal("late refresh restored the removed plan")
 	}
 }
 

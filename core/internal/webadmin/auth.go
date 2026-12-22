@@ -25,7 +25,7 @@ type loginJob struct {
 
 func (s *Server) startLogin(provider, ref string) (any, error) {
 	switch provider {
-	case "codex", "claude-code", "gemini-cli", "copilot":
+	case "codex", "claude-code", "copilot":
 	default:
 		return nil, fmt.Errorf("unsupported subscription provider")
 	}

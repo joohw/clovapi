@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/clovapi/switcher/internal/apistyle"
 	"github.com/clovapi/switcher/internal/config"
@@ -15,6 +16,33 @@ import (
 	"github.com/clovapi/switcher/internal/profile"
 	"github.com/clovapi/switcher/internal/usage"
 )
+
+// RefreshGoogleOneCatalog stores only public agent selections and a known
+// quota deadline. Login state and account credentials remain with agy.
+func RefreshGoogleOneCatalog(models []profile.GoogleOneModel, tiers []usage.Tier) error {
+	_, err := profile.WithLockedStore(func(s *profile.Store) (bool, error) {
+		if !s.GoogleOne {
+			return false, nil
+		}
+		var reset int64
+		for _, tier := range tiers {
+			if tier.Utilization >= 100 {
+				if at, err := time.Parse(time.RFC3339, tier.ResetsAt); err == nil {
+					reset = max(reset, at.Unix())
+				}
+			}
+		}
+		if len(tiers) == 0 && len(models) > 0 {
+			reset = s.GoogleOneReset
+		}
+		if slices.Equal(s.GoogleOneModels, models) && s.GoogleOneReset == reset {
+			return false, nil
+		}
+		s.GoogleOneModels, s.GoogleOneReset = models, reset
+		return true, nil
+	})
+	return err
+}
 
 func boolPtr(v bool) *bool {
 	return &v
@@ -112,6 +140,7 @@ type UIProxyConfig struct {
 }
 
 type LoadResult struct {
+	GoogleOne            bool                          `json:"googleOne,omitempty"`
 	ProxyChecks          map[string]profile.ProxyCheck `json:"proxyChecks,omitempty"`
 	SavedProxies         map[string]string             `json:"savedProxies"`
 	OK                   bool                          `json:"ok"`
@@ -126,6 +155,7 @@ type LoadResult struct {
 }
 
 type SaveInput struct {
+	GoogleOne            *bool                   `json:"googleOne,omitempty"`
 	DeleteLocalSources   []string                `json:"deleteLocalSources,omitempty"`
 	IgnoreLocalSources   []string                `json:"ignoreLocalSources,omitempty"`
 	Profiles             []UIVendor              `json:"profiles"`
@@ -136,6 +166,7 @@ type SaveInput struct {
 }
 
 type SaveResult struct {
+	GoogleOne            bool                          `json:"googleOne,omitempty"`
 	ProxyChecks          map[string]profile.ProxyCheck `json:"proxyChecks,omitempty"`
 	SavedProxies         map[string]string             `json:"savedProxies"`
 	OK                   bool                          `json:"ok"`
@@ -454,6 +485,7 @@ func storeToUI(s *profile.Store) LoadResult {
 		groups = append(groups, routingGroupToUI(g))
 	}
 	return LoadResult{
+		GoogleOne:    s.GoogleOne,
 		OK:           true,
 		Path:         path,
 		Version:      s.Version,
@@ -554,6 +586,9 @@ func saveProfilesWithOptions(input SaveInput, opts discovery.Options) SaveResult
 			}
 		}
 		current.List = append(incoming, preserved...)
+		if input.GoogleOne != nil {
+			current.GoogleOne = *input.GoogleOne
+		}
 
 		if input.Proxy != nil {
 			if _, _, perr := netproxy.ParseChoice(input.Proxy.OutboundProxy); perr != nil {
@@ -647,6 +682,7 @@ func saveProfilesWithOptions(input SaveInput, opts discovery.Options) SaveResult
 	}
 	out := storeToUI(current)
 	return SaveResult{
+		GoogleOne:            out.GoogleOne,
 		OK:                   true,
 		Path:                 out.Path,
 		SavedProxies:         out.SavedProxies,

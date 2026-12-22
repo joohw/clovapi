@@ -13,8 +13,6 @@ func UpstreamPathSuffix(egress apistyle.Style, upstreamSource string) string {
 	switch strings.TrimSpace(upstreamSource) {
 	case "subscription:codex":
 		return "/codex/responses"
-	case "subscription:gemini-cli":
-		return "/v1internal:generateContent"
 	case "subscription:copilot":
 		return "/chat/completions"
 	}

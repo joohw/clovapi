@@ -9,7 +9,10 @@ import (
 	"strings"
 )
 
-type launchTarget struct{ path, kind string }
+type launchTarget struct {
+	path, kind string
+	args       []string
+}
 
 func resolveLaunch(def agentDef, opts Options) launchTarget {
 	path := commandPath(def, opts)
@@ -19,10 +22,10 @@ func resolveLaunch(def agentDef, opts Options) launchTarget {
 	if def.ID == "opencode" && runtime.GOOS == "windows" && strings.EqualFold(filepath.Base(path), "OpenCode.exe") {
 		cli := filepath.Join(filepath.Dir(path), "resources", "opencode-cli.exe")
 		if info, err := os.Stat(cli); err == nil && info.Mode().IsRegular() {
-			return launchTarget{cli, "terminal"}
+			return launchTarget{path: cli, kind: "terminal"}
 		}
 		if info, err := os.Stat(filepath.Join(filepath.Dir(path), "resources")); err == nil && info.IsDir() {
-			return launchTarget{path, "app"}
+			return launchTarget{path: path, kind: "app"}
 		}
 	}
 	base := filepath.Base(path)
@@ -31,9 +34,9 @@ func resolveLaunch(def agentDef, opts Options) launchTarget {
 		(def.ID == "antigravity" && !strings.EqualFold(command, "agy")) ||
 		strings.Contains(filepath.ToSlash(path), ".app/Contents/MacOS/")
 	if desktop {
-		return launchTarget{path, "app"}
+		return launchTarget{path: path, kind: "app"}
 	}
-	return launchTarget{path, "terminal"}
+	return launchTarget{path: path, kind: "terminal"}
 }
 
 // Only resolve a registered ID locally. Never accept command text from the UI.

@@ -73,15 +73,6 @@ func CodexSubscriptionAuthPath() (string, error) {
 	return filepath.Join(d, "codex.json"), nil
 }
 
-// GeminiSubscriptionAuthPath returns clovapi's own Gemini OAuth credentials file.
-func GeminiSubscriptionAuthPath() (string, error) {
-	d, err := SubscriptionDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(d, "gemini.json"), nil
-}
-
 // CopilotSubscriptionAuthPath returns clovapi's own GitHub Copilot OAuth credentials file.
 func CopilotSubscriptionAuthPath() (string, error) {
 	d, err := SubscriptionDir()

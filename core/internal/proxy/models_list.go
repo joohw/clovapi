@@ -10,6 +10,11 @@ import (
 )
 
 func (s *Server) serveIngressModels(w http.ResponseWriter, r *http.Request, ingress provider.Ingress, store *profile.Store) {
+	if store != nil && store.GoogleOne && !localAgentRequest(r) {
+		visible := *store
+		visible.GoogleOne = false
+		store = &visible
+	}
 	var body string
 	if ingress.Unified {
 		body = buildAggregateModelsListBody(store)
@@ -111,6 +116,12 @@ func vendorModelIDs(providerID, modelID string, store *profile.Store) []string {
 		ids = append(ids, id)
 	}
 	if store != nil {
+		if store.GoogleOne && providerID == provider.GoogleOneProviderID {
+			for _, m := range store.GoogleOneModels {
+				add(m.ID)
+			}
+			return ids
+		}
 		for _, p := range store.List {
 			if !strings.EqualFold(profile.ProviderIDFromStoreProfile(p), strings.TrimSpace(providerID)) {
 				continue

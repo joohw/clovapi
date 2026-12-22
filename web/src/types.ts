@@ -1,6 +1,15 @@
 export {};
 
+export type GoogleOneStatus = {
+  state: 'missing' | 'signed-out' | 'signed-in' | 'other';
+  email?: string;
+  tiers?: NonNullable<VendorUsageResult['usage']>['tiers'];
+  models?: { id: string; label: string }[];
+};
+
 export type ManagementAPI = {
+  googleOneStatus(details: boolean, signal: AbortSignal): Promise<{ ok?: boolean; status?: GoogleOneStatus; error?: string }>;
+  googleOneLogin(): Promise<{ ok?: boolean; error?: string }>;
   testOutbound(url: string): Promise<ProfileTestResult>;
   updateOutbound(payload: {url: string; name?: string; remove?: boolean}): Promise<{ok: boolean; error?: string; tested?: boolean; passed?: boolean}>;
   which(command: string): Promise<{ ok?: boolean; exists?: boolean; path?: string; error?: string }>;
@@ -22,6 +31,7 @@ export type ManagementAPI = {
   proxyLogsClear(): Promise<ProxyLogsResult>;
   profilesLoad(): Promise<ProfilesLoadResult>;
   profilesSave(payload: {
+    googleOne?: boolean;
     deleteLocalSources?: string[];
     ignoreLocalSources?: string[];
     profiles: Vendor[];
@@ -103,6 +113,7 @@ export type ProxyLogsResult = {
 };
 
 export type ProfilesLoadResult = {
+  googleOne?: boolean;
   savedProxies?: Record<string, string>;
   proxyChecks?: Record<string, {
     ip?: string; country?: string; latencyMs: number; testedAt: number;

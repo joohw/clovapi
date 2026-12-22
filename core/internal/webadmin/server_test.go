@@ -37,6 +37,18 @@ func adminRequest(handler http.Handler, path, body string) *httptest.ResponseRec
 	handler.ServeHTTP(w, req)
 	return w
 }
+func TestRejectRetiredGeminiEndpoints(t *testing.T) {
+	h := testServer().Handler()
+	for _, tc := range []struct{ path, body string }{
+		{"auth/login", `{"provider":"gemini-cli"}`},
+		{"google-one/launch", `{}`},
+	} {
+		if w := adminRequest(h, tc.path, tc.body); w.Code != http.StatusBadRequest {
+			t.Errorf("unexpected %s response: %d", tc.path, w.Code)
+		}
+	}
+}
+
 func TestManagementRejectsCrossOriginAndRemoteRequests(t *testing.T) {
 	h := testServer().Handler()
 	for _, tc := range []struct{ name, remote, host, origin, header string }{

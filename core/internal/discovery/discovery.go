@@ -894,7 +894,6 @@ var openCodeAuthPresetMap = map[string]string{
 	"opencode":               "opencode-zen",
 	"openai":                 "openai",
 	"anthropic":              "anthropic",
-	"google":                 "gemini",
 	"deepseek":               "deepseek",
 	"xai":                    "xai",
 	"mistral":                "mistral",
@@ -1096,7 +1095,6 @@ type envProviderSpec struct {
 var envProviderSpecs = []envProviderSpec{
 	{KeyEnv: "OPENAI_API_KEY", BaseURLEnv: "OPENAI_BASE_URL", PresetID: "openai", Name: "OpenAI", BaseURL: "https://api.openai.com/v1", APIStyle: apistyle.OpenAIResponses},
 	{KeyEnv: "ANTHROPIC_API_KEY", BaseURLEnv: "ANTHROPIC_BASE_URL", PresetID: "anthropic", Name: "Anthropic", BaseURL: "https://api.anthropic.com", APIStyle: apistyle.Claude},
-	{KeyEnv: "GEMINI_API_KEY", PresetID: "gemini", Name: "Google Gemini", BaseURL: "https://generativelanguage.googleapis.com/v1beta", APIStyle: apistyle.Gemini},
 	{KeyEnv: "DEEPSEEK_API_KEY", PresetID: "deepseek", Name: "DeepSeek", BaseURL: "https://api.deepseek.com/v1", APIStyle: apistyle.OpenAIChat},
 	{KeyEnv: "OPENROUTER_API_KEY", PresetID: "openrouter", Name: "OpenRouter", BaseURL: "https://openrouter.ai/api/v1", APIStyle: apistyle.OpenAIChat},
 	{KeyEnv: "MOONSHOT_API_KEY", PresetID: "kimi", Name: "Kimi (Moonshot)", BaseURL: "https://api.moonshot.cn/v1", APIStyle: apistyle.OpenAIChat},

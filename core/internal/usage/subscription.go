@@ -3,8 +3,6 @@ package usage
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/clovapi/switcher/internal/profile"
-	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -15,7 +13,6 @@ var usageTextNow = time.Now
 const (
 	SubscriptionClaudeCode = "claude-code"
 	SubscriptionCodex      = "codex"
-	SubscriptionGemini     = "gemini-cli"
 	SubscriptionCopilot    = "copilot"
 
 	tierSevenDay       = "seven_day"
@@ -238,8 +235,6 @@ func QuerySubscriptionUsage(providerID, accessToken, accountID string) Result {
 		return queryClaudeSubscriptionUsage(key)
 	case SubscriptionCodex:
 		return queryCodexSubscriptionUsage(key, accountID)
-	case SubscriptionGemini:
-		return queryGeminiSubscriptionUsage(key, accountID)
 	case SubscriptionCopilot:
 		return queryCopilotSubscriptionUsage(firstNonEmptyUsage(accountID, key))
 	default:
@@ -254,76 +249,6 @@ func firstNonEmptyUsage(values ...string) string {
 		}
 	}
 	return ""
-}
-
-func httpPostJSON(url string, headers map[string]string, payload any) ([]byte, int, error) {
-	raw, _ := json.Marshal(payload)
-	client := &http.Client{Transport: profile.DefaultOutboundTransport(), Timeout: 10 * time.Second}
-	req, err := http.NewRequest(http.MethodPost, url, strings.NewReader(string(raw)))
-	if err != nil {
-		return nil, 0, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json")
-	for k, v := range headers {
-		req.Header.Set(k, v)
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, 0, err
-	}
-	defer resp.Body.Close()
-	body, err := io.ReadAll(resp.Body)
-	return body, resp.StatusCode, err
-}
-
-func queryGeminiSubscriptionUsage(accessToken, projectID string) Result {
-	if strings.TrimSpace(accessToken) == "" {
-		return Result{Success: false, Kind: "subscription", Error: "Gemini access token is empty"}
-	}
-	reqBody := map[string]any{}
-	if pid := strings.TrimSpace(projectID); pid != "" {
-		reqBody["project"] = pid
-	}
-	body, status, err := httpPostJSON("https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota", map[string]string{
-		"Authorization": "Bearer " + strings.TrimSpace(accessToken),
-	}, reqBody)
-	if err != nil {
-		return Result{Success: false, Kind: "subscription", Error: "Network error: " + err.Error()}
-	}
-	if status == http.StatusUnauthorized || status == http.StatusForbidden {
-		return Result{Success: false, Kind: "subscription", Error: fmt.Sprintf("Authentication failed (HTTP %d)", status)}
-	}
-	if status < 200 || status >= 300 {
-		return Result{Success: false, Kind: "subscription", Error: fmt.Sprintf("API error (HTTP %d): %s", status, string(body))}
-	}
-	var payload struct {
-		Buckets []struct {
-			ModelID           string   `json:"modelId"`
-			RemainingFraction *float64 `json:"remainingFraction"`
-			ResetTime         string   `json:"resetTime"`
-		} `json:"buckets"`
-	}
-	if err := json.Unmarshal(body, &payload); err != nil {
-		return Result{Success: false, Kind: "subscription", Error: "Failed to parse response: " + err.Error()}
-	}
-	tiers := make([]Tier, 0, len(payload.Buckets))
-	seen := map[string]bool{}
-	for _, b := range payload.Buckets {
-		mid := strings.TrimSpace(b.ModelID)
-		if mid == "" || b.RemainingFraction == nil || seen[mid] {
-			continue
-		}
-		seen[mid] = true
-		used := (1 - *b.RemainingFraction) * 100
-		if used < 0 {
-			used = 0
-		} else if used > 100 {
-			used = 100
-		}
-		tiers = append(tiers, Tier{Name: mid, Utilization: used, ResetsAt: strings.TrimSpace(b.ResetTime)})
-	}
-	return resultWithTiers("subscription", tiers)
 }
 
 func queryCopilotSubscriptionUsage(githubToken string) Result {

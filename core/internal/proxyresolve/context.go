@@ -31,7 +31,7 @@ func JoinURL(base, pathSuffix string) string {
 		}
 		return b + p
 	}
-	if strings.HasPrefix(p, "/codex/") || strings.HasPrefix(p, "/v1internal:") {
+	if strings.HasPrefix(p, "/codex/") {
 		return b + p
 	}
 	if strings.Contains(strings.ToLower(b), "githubcopilot.com") && !strings.HasPrefix(p, "/v1/") {
@@ -142,6 +142,10 @@ func ResolveIngressContext(store *profile.Store, providerID, modelID, ingressAPI
 	egress := flat.APIStyle
 
 	src := sourceFromProfile(&flat)
+	if src == GoogleOneAgent {
+		return IngressContext{ProviderID: providerID, ModelID: modelID, IngressStyle: ingress,
+			EgressStyle: egress, Source: src, EffectiveUpstreamModel: effModel, AuthSummary: AuthSummary{Scheme: "agy_login"}}, nil
+	}
 	pathSuffix := UpstreamPathSuffix(egress, src)
 	if !egress.IsDecision() && len(pathSuffixHints) > 0 && strings.TrimSpace(pathSuffixHints[0]) != "" {
 		pathSuffix = pathSuffixHints[0]
@@ -161,6 +165,8 @@ func ResolveIngressContext(store *profile.Store, providerID, modelID, ingressAPI
 	return out, nil
 }
 
+const GoogleOneAgent = "agent:agy"
+
 func sourceFromProfile(p *profile.Profile) string {
 	if p == nil {
 		return ""
@@ -170,6 +176,8 @@ func sourceFromProfile(p *profile.Profile) string {
 	lp := strings.TrimSpace(strings.ToLower(p.LocalProvider))
 	name := strings.TrimSpace(p.Name)
 	switch {
+	case k == "agent" && p.APIStyle == "agy":
+		return GoogleOneAgent
 	case k == "subscription" && sp != "":
 		return "subscription:" + sp
 	case k == "local" && lp != "":

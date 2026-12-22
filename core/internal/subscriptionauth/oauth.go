@@ -23,7 +23,6 @@ import (
 const (
 	ProviderClaudeCode = "claude-code"
 	ProviderCodex      = "codex"
-	ProviderGemini     = "gemini-cli"
 	ProviderCopilot    = "copilot"
 
 	// callbackHost is the single source of truth for the OAuth loopback host.
@@ -51,10 +50,6 @@ const (
 	codexScope        = "openid profile email offline_access"
 	codexAuthClaim    = "https://api.openai.com/auth"
 
-	geminiAuthorizeURL = "https://accounts.google.com/o/oauth2/v2/auth"
-	geminiCallbackPath = "/oauth2callback"
-	geminiScopes       = "https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile"
-
 	copilotClientID       = "Iv1.b507a08c87ecfe98"
 	copilotScope          = "read:user"
 	copilotDefaultBaseURL = "https://api.githubcopilot.com"
@@ -69,9 +64,6 @@ const (
 // Token/profile URLs are vars (not const) so tests can point them at local servers.
 var (
 	claudeTokenURL          = "https://platform.claude.com/v1/oauth/token"
-	geminiTokenURL          = "https://oauth2.googleapis.com/token"
-	geminiUserInfoURL       = "https://www.googleapis.com/oauth2/v2/userinfo"
-	geminiCodeAssistBaseURL = "https://cloudcode-pa.googleapis.com"
 	copilotDeviceCodeURL    = "https://github.com/login/device/code"
 	copilotAccessTokenURL   = "https://github.com/login/oauth/access_token"
 	copilotTokenExchangeURL = "https://api.github.com/copilot_internal/v2/token"
@@ -143,12 +135,6 @@ func LoginWithPrompt(ctx context.Context, providerID, credentialPath string, onP
 		})
 	case ProviderCodex:
 		authorizeURL, err = loginCodex(ctx, credentialPath, func(u string) {
-			if onPrompt != nil {
-				onPrompt(LoginPrompt{AuthorizeURL: u})
-			}
-		})
-	case ProviderGemini:
-		authorizeURL, err = loginGemini(ctx, credentialPath, func(u string) {
 			if onPrompt != nil {
 				onPrompt(LoginPrompt{AuthorizeURL: u})
 			}

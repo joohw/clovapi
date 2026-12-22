@@ -33,3 +33,12 @@ func TestWindowsAgentLaunch(t *testing.T) {
 		t.Fatal("accepted command instead of registered ID")
 	}
 }
+
+func TestWindowsAgyLoginArgument(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "Agent & Tools", "agy.exe")
+	cmd := launchCommand(launchTarget{path: path, kind: "terminal", args: []string{"login"}})
+	if !slices.Contains(cmd.Env, "CLOVAPI_AGENT_EXECUTABLE="+path) || !slices.Contains(cmd.Env, "CLOVAPI_AGENT_ARG_0=login") ||
+		cmd.Args[len(cmd.Args)-1] != "& $env:CLOVAPI_AGENT_EXECUTABLE $env:CLOVAPI_AGENT_ARG_0" {
+		t.Fatal("agy login arguments must be passed separately")
+	}
+}

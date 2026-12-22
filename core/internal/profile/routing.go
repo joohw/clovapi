@@ -13,7 +13,6 @@ import (
 const (
 	DefaultCodexSubscriptionAccountID   = "codex-default"
 	DefaultClaudeSubscriptionAccountID  = "claude-default"
-	DefaultGeminiSubscriptionAccountID  = "gemini-default"
 	DefaultCopilotSubscriptionAccountID = "copilot-default"
 )
 
@@ -50,14 +49,6 @@ func defaultSubscriptionAccount(providerID string) (SubscriptionAccount, bool) {
 			ProviderID:    provider.ClaudeCodeProviderID,
 			Label:         provider.ClaudeCodeVendorName,
 			CredentialRef: "subscription/claude.json",
-			Status:        "unknown",
-		}, true
-	case provider.GeminiProviderID:
-		return SubscriptionAccount{
-			ID:            DefaultGeminiSubscriptionAccountID,
-			ProviderID:    provider.GeminiProviderID,
-			Label:         provider.GeminiVendorName,
-			CredentialRef: "subscription/gemini.json",
 			Status:        "unknown",
 		}, true
 	case provider.CopilotProviderID:
@@ -180,8 +171,6 @@ func isDefaultCompatibilitySubscriptionAccount(acc SubscriptionAccount) bool {
 		return strings.TrimSpace(acc.ID) == DefaultCodexSubscriptionAccountID
 	case provider.ClaudeCodeProviderID:
 		return strings.TrimSpace(acc.ID) == DefaultClaudeSubscriptionAccountID
-	case provider.GeminiProviderID:
-		return strings.TrimSpace(acc.ID) == DefaultGeminiSubscriptionAccountID
 	case provider.CopilotProviderID:
 		return strings.TrimSpace(acc.ID) == DefaultCopilotSubscriptionAccountID
 	default:
@@ -244,6 +233,18 @@ func (s *Store) DerivedRouteBackends() []DerivedRouteBackend {
 	}
 	subscriptionProviders := s.explicitSubscriptionProviders()
 	var out []DerivedRouteBackend
+	if s.GoogleOne {
+		const pid = provider.GoogleOneProviderID
+		for _, m := range s.GoogleOneModels {
+			id := DerivedRouteBackendID("agent", pid, pid, m.ID)
+			enabled, priority, weight := routeBackendPreference(s, id)
+			out = append(out, DerivedRouteBackend{
+				ID: id, SourceType: "agent", SourceID: pid, SourceLabel: provider.GoogleOneVendorName,
+				ProviderID: pid, ModelID: m.ID, UpstreamModel: m.ID, APIStyle: "agy",
+				Enabled: enabled, Priority: priority, Weight: weight,
+			})
+		}
+	}
 	for _, vendor := range s.List {
 		providerID := ProviderIDFromStoreProfile(vendor)
 		if providerID == "" {
@@ -377,8 +378,6 @@ func subscriptionAPIStyleForProvider(providerID string) apistyle.Style {
 	switch strings.TrimSpace(providerID) {
 	case provider.CodexProviderID:
 		return apistyle.OpenAIResponses
-	case provider.GeminiProviderID:
-		return apistyle.Gemini
 	case provider.CopilotProviderID:
 		return apistyle.OpenAIChat
 	default:

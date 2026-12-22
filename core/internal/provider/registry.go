@@ -11,16 +11,16 @@ import (
 )
 
 const (
+	GoogleOneProviderID  = "agy"
+	GoogleOneVendorName  = "Gemini (Google One)"
 	ClaudeCodeProviderID = "claude-code"
 	CodexProviderID      = "codex"
-	GeminiProviderID     = "gemini-cli"
 	CopilotProviderID    = "copilot"
 	OllamaProviderID     = "ollama"
 	CustomAPIProviderID  = "custom"
 
 	ClaudeCodeVendorName = "Claude Subscription"
 	CodexVendorName      = "Codex Subscription"
-	GeminiVendorName     = "Gemini Subscription"
 	CopilotVendorName    = "Copilot Subscription"
 	OllamaVendorName     = "Ollama"
 	CustomAPIVendorName  = "Custom API"
@@ -56,7 +56,6 @@ type Ingress struct {
 var registry = []Definition{
 	{ID: ClaudeCodeProviderID, VendorName: ClaudeCodeVendorName, Kind: "subscription", SubscriptionProviderID: ClaudeCodeProviderID},
 	{ID: CodexProviderID, VendorName: CodexVendorName, Kind: "subscription", SubscriptionProviderID: CodexProviderID},
-	{ID: GeminiProviderID, VendorName: GeminiVendorName, Kind: "subscription", SubscriptionProviderID: GeminiProviderID},
 	{ID: CopilotProviderID, VendorName: CopilotVendorName, Kind: "subscription", SubscriptionProviderID: CopilotProviderID},
 	{ID: OllamaProviderID, VendorName: OllamaVendorName, Kind: "local", LocalProvider: OllamaProviderID},
 	{ID: CustomAPIProviderID, VendorName: CustomAPIVendorName, Kind: "api"},
@@ -67,7 +66,6 @@ var presets = []Preset{
 	{ID: "typesafe", Name: "TypeSafe", Category: "official", BaseURL: "https://api.typesafe.ai/v1", APIStyle: string(apistyle.SystemOne), DefaultModel: "jev-latest", ModelAdapter: "openai-compatible"},
 	{ID: "openai", Name: "OpenAI", Category: "official", BaseURL: "https://api.openai.com/v1", APIStyle: string(apistyle.OpenAIResponses), DefaultModel: "gpt-4.1", ModelAdapter: "openai-compatible"},
 	{ID: "anthropic", Name: "Anthropic", Category: "official", BaseURL: "https://api.anthropic.com", APIStyle: string(apistyle.Claude), DefaultModel: "claude-sonnet-4-5", ModelAdapter: "openai-compatible"},
-	{ID: "gemini", Name: "Google Gemini", Category: "official", BaseURL: "https://generativelanguage.googleapis.com/v1beta", APIStyle: string(apistyle.Gemini), DefaultModel: "gemini-2.5-pro", ModelAdapter: "openai-compatible"},
 	{ID: "deepseek", Name: "DeepSeek", Category: "official", BaseURL: "https://api.deepseek.com/v1", APIStyle: string(apistyle.OpenAIChat), DefaultModel: "deepseek-chat", ModelAdapter: "openai-compatible"},
 	{ID: "kimi", Name: "Kimi (Moonshot)", Category: "official", BaseURL: "https://api.moonshot.cn/v1", APIStyle: string(apistyle.OpenAIChat), DefaultModel: "kimi-k2.5", ModelAdapter: "openai-compatible"},
 	{ID: "glm", Name: "Zhipu GLM", Category: "official", BaseURL: "https://open.bigmodel.cn/api/paas/v4", APIStyle: string(apistyle.OpenAIChat), DefaultModel: "glm-4.7", ModelAdapter: "openai-compatible"},

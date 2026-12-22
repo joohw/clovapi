@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -23,7 +24,6 @@ var subscriptionVendorDefs = []struct {
 }{
 	{SubscriptionProviderID: provider.ClaudeCodeProviderID, Name: provider.ClaudeCodeVendorName},
 	{SubscriptionProviderID: provider.CodexProviderID, Name: provider.CodexVendorName},
-	{SubscriptionProviderID: provider.GeminiProviderID, Name: provider.GeminiVendorName},
 	{SubscriptionProviderID: provider.CopilotProviderID, Name: provider.CopilotVendorName},
 }
 
@@ -411,7 +411,7 @@ func FindStoreVendorProfile(s *Store, vendorName string) (Profile, bool) {
 
 func isKnownSubscriptionProviderID(id string) bool {
 	switch strings.TrimSpace(id) {
-	case provider.ClaudeCodeProviderID, provider.CodexProviderID, provider.GeminiProviderID, provider.CopilotProviderID:
+	case provider.ClaudeCodeProviderID, provider.CodexProviderID, provider.CopilotProviderID:
 		return true
 	default:
 		return false
@@ -422,8 +422,6 @@ func subscriptionDefaultAPIStyle(vendor Profile) apistyle.Style {
 	switch strings.TrimSpace(vendor.SubscriptionProviderID) {
 	case provider.CodexProviderID:
 		return apistyle.OpenAIResponses
-	case provider.GeminiProviderID:
-		return apistyle.Gemini
 	case provider.CopilotProviderID:
 		return apistyle.OpenAIChat
 	default:
@@ -477,6 +475,17 @@ func FindProviderModel(s *Store, providerID, modelID string) (VendorModelHit, bo
 	providerID = strings.TrimSpace(providerID)
 	modelID = strings.TrimSpace(modelID)
 	if providerID == "" || modelID == "" {
+		return VendorModelHit{}, false
+	}
+	if s.GoogleOne && providerID == provider.GoogleOneProviderID {
+		for _, m := range s.GoogleOneModels {
+			if m.ID == modelID {
+				return VendorModelHit{
+					Vendor: Profile{Kind: "agent", Name: provider.GoogleOneVendorName},
+					Model:  Model{ID: m.ID, Label: m.Label, Model: m.ID, APIStyle: "agy"},
+				}, true
+			}
+		}
 		return VendorModelHit{}, false
 	}
 	for _, p := range s.List {
@@ -934,28 +943,74 @@ func EnsureDefaultOllamaProfile(s *Store) bool {
 	return changed
 }
 
-func enforceAllowedProfiles(s *Store) bool {
-	if s == nil {
-		return false
-	}
-	before := len(s.List)
-	filtered := s.List[:0]
-	for _, p := range s.List {
-		if IsAllowedStoreProfile(p) {
-			filtered = append(filtered, p)
-		}
-	}
-	s.List = filtered
-	return len(s.List) != before
-}
-
 // FinalizeDesktopStore applies desktop defaults and sanitization in-place.
 func FinalizeDesktopStore(s *Store) {
 	if s == nil {
 		return
 	}
 	EnsureDefaultOllamaProfile(s)
-	enforceAllowedProfiles(s)
+	removedAgent := !s.GoogleOne && len(s.GoogleOneModels) > 0
+	if !s.GoogleOne {
+		s.GoogleOneModels = nil
+		s.GoogleOneReset = 0
+	}
+	removedAPI := false
+	s.List = slices.DeleteFunc(s.List, func(p Profile) bool {
+		if isLegacyGeminiPreset(p) {
+			removedAPI = true
+			return true
+		}
+		return !IsAllowedStoreProfile(p)
+	})
+	pruneGeminiRoutes(s, removedAPI, removedAgent)
+}
+
+func isLegacyGeminiPreset(p Profile) bool {
+	const endpoint = "https://generativelanguage.googleapis.com/v1beta"
+	if p.Kind != "api" || p.Name != "Google Gemini" || p.ModelAdapter == "manual" || strings.TrimRight(p.BaseURL, "/") != endpoint {
+		return false
+	}
+	// A named custom provider can mix endpoints. Preserve such configurations.
+	for _, account := range p.Accounts {
+		if strings.TrimRight(account.BaseURL, "/") != endpoint {
+			return false
+		}
+	}
+	return true
+}
+
+// Do not transfer Code Assist or preset routes to the personal account.
+func pruneGeminiRoutes(s *Store, removedAPI, removedAgent bool) {
+	s.Subscriptions = slices.DeleteFunc(s.Subscriptions, func(a SubscriptionAccount) bool {
+		return a.ProviderID == "gemini-cli"
+	})
+	removed := func(id string) bool {
+		return id == "gemini-cli" || (removedAPI && id == "google-gemini") || (removedAgent && id == provider.GoogleOneProviderID)
+	}
+	removedBackend := func(id string) bool {
+		_, rest, _ := strings.Cut(id, "__")
+		_, rest, _ = strings.Cut(rest, "__")
+		providerID, _, ok := strings.Cut(rest, "__")
+		return ok && removed(providerID)
+	}
+	s.RouteBackends = slices.DeleteFunc(s.RouteBackends, func(b RouteBackend) bool { return removedBackend(b.ID) })
+	for i := range s.Routes {
+		r := &s.Routes[i]
+		r.BackendIDs = slices.DeleteFunc(r.BackendIDs, removedBackend)
+	}
+	s.Routes = slices.DeleteFunc(s.Routes, func(r SmartRoute) bool { return removed(r.ProviderID) })
+	for i := range s.RoutingGroups {
+		g := &s.RoutingGroups[i]
+		g.Members = slices.DeleteFunc(g.Members, func(m RoutingGroupMember) bool {
+			if !removed(m.ProviderID) {
+				return false
+			}
+			if g.Pick == m.ID {
+				g.Pick = ""
+			}
+			return true
+		})
+	}
 }
 
 // NormalizeDesktopStore normalizes all vendor profiles and applies desktop defaults.

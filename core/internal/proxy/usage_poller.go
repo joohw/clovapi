@@ -354,8 +354,6 @@ func defaultSubscriptionSourceID(providerID, fallback string) string {
 		return profile.DefaultCodexSubscriptionAccountID
 	case provider.ClaudeCodeProviderID:
 		return profile.DefaultClaudeSubscriptionAccountID
-	case provider.GeminiProviderID:
-		return profile.DefaultGeminiSubscriptionAccountID
 	case provider.CopilotProviderID:
 		return profile.DefaultCopilotSubscriptionAccountID
 	default:
